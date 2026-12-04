@@ -18,7 +18,7 @@ class ResPartner(models.Model):
     _inherit = 'res.partner'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', string='Shopify Instance (Connector)', index=True, copy=False,
+        'luumos.shopify.instance', string='Shopify Store', index=True, copy=False,
     )
     luumos_shopify_external_id = fields.Char(
         string='Shopify GID', index=True, copy=False,
@@ -526,8 +526,8 @@ class ResPartner(models.Model):
             instance = target._luumos_shopify_resolve_export_instance()
             if not instance:
                 raise UserError(_(
-                    'Cannot resolve a Shopify instance for "%s". Set its Shopify '
-                    'Instance, or ensure exactly one active instance exists.'
+                    'Cannot resolve a Shopify store for "%s". Set its Shopify '
+                    'Store, or ensure exactly one active store exists.'
                 ) % target.display_name)
             QueueLine._luumos_shopify_enqueue(
                 instance,

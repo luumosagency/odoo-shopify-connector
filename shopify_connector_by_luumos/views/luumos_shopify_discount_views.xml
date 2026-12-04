@@ -75,7 +75,7 @@
                            role="img" aria-label="Information"/>
                         Shopify is the master for discounts. This is a mirror the
                         import refreshes — edit the discount in Shopify, then press
-                        Import Discounts on the instance.
+                        Import Discounts on the store.
                     </div>
                 </sheet>
             </form>
@@ -111,7 +111,7 @@
                             context="{'group_by': 'discount_method'}"/>
                     <filter name="g_kind" string="Type"
                             context="{'group_by': 'discount_kind'}"/>
-                    <filter name="g_instance" string="Instance"
+                    <filter name="g_instance" string="Store"
                             context="{'group_by': 'luumos_shopify_instance_id'}"/>
                 </group>
             </search>
@@ -128,7 +128,7 @@
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">No discounts imported yet</p>
             <p>
-                Open a Shopify instance and press "Import Discounts from Shopify"
+                Open a Shopify store and press "Import Discounts from Shopify"
                 on its Discounts tab. Every discount the shop has — code and
                 automatic — is mirrored here read-only.
             </p>

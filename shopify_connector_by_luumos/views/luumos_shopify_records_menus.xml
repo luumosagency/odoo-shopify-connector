@@ -186,7 +186,7 @@
                 <field name="luumos_shopify_initial_payment_id" string="Shopify Initial Payment GID" optional="show"/>
                 <field name="luumos_shopify_gateway_payment_id" string="Gateway Payment ID" optional="show"/>
                 <field name="luumos_shopify_authorization_key" string="Authorization Key" optional="show"/>
-                <field name="luumos_shopify_instance_id" string="Instance" optional="hide"/>
+                <field name="luumos_shopify_instance_id" string="Store" optional="hide"/>
                 <field name="luumos_shopify_initial_sync_date" string="Initial Sync"/>
                 <field name="luumos_shopify_last_sync_date" string="Last Sync"/>
                 <field name="state" string="State" widget="badge"

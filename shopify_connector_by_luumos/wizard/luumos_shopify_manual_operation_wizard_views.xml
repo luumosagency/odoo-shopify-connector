@@ -7,7 +7,7 @@
             <form string="Manual Import / Export">
                 <div class="alert alert-warning" role="alert"
                      invisible="instance_state == 'active'">
-                    This instance is not active — activate it before running a manual operation.
+                    This store is not active — activate it before running a manual operation.
                 </div>
                 <group>
                     <field name="luumos_shopify_instance_id"
@@ -122,7 +122,7 @@
                            invisible="migration_model != 'res.partner'"/>
                 </group>
                 <div class="text-muted" invisible="operation != 'migration'">
-                    Products and customers are looked up in Shopify by the match field set on the instance's Products / Customers tab. Existing
+                    Products and customers are looked up in Shopify by the match field set on the store's Products and Customers tabs. Existing
                     links are never overwritten.
                 </div>
 

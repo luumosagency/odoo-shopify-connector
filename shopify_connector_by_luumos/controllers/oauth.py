@@ -154,7 +154,7 @@ class ShopifyOAuthController(http.Controller):
             _logger.exception('shopify_connector_by_luumos: post-install location import failed')
             instance.message_post(
                 body=_('Location import after install failed: %s — '
-                       'click "Import Locations" on the instance form to retry.') % exc,
+                       'click "Import Locations" on the store form to retry.') % exc,
             )
 
         # Redirect merchant to the Odoo backend.

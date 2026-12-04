@@ -494,7 +494,7 @@ class ShopifyWebhookController(http.Controller):
         })
         try:
             with request.env.cr.savepoint():
-                instance.message_post(body=_('shop/redact received — instance deactivated, '
+                instance.message_post(body=_('shop/redact received — store deactivated, '
                                              'access token + webhook secret purged.'))
         except Exception:
             pass

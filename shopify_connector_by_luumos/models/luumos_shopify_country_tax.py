@@ -17,7 +17,7 @@ class ShopifyV2CountryTax(models.Model):
     _order = 'luumos_shopify_instance_id, country_id'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', string='Shopify Instance',
+        'luumos.shopify.instance', string='Shopify Store',
         required=True, ondelete='cascade', index=True,
     )
     country_id = fields.Many2one('res.country', string='Ship-to Country', required=True)

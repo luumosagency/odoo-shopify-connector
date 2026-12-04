@@ -18,7 +18,7 @@ class ShopifyV2TaxMapping(models.Model):
     _order = 'luumos_shopify_instance_id, sequence, id'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', required=True, ondelete='cascade', index=True,
+        'luumos.shopify.instance', string='Store', required=True, ondelete='cascade', index=True,
     )
     sequence = fields.Integer(default=10, help='Lower sequences are tried first.')
     active = fields.Boolean(default=True)

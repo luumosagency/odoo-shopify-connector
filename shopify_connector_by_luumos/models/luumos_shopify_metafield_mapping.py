@@ -48,7 +48,7 @@ class ShopifyMetafieldMapping(models.Model):
     _rec_name = 'display_name'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', required=True, ondelete='cascade', index=True,
+        'luumos.shopify.instance', string='Store', required=True, ondelete='cascade', index=True,
     )
     sequence = fields.Integer(default=10)
     active = fields.Boolean(

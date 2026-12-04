@@ -37,7 +37,7 @@ LUUMOS_SHOPIFY_ORDER_NAME_SEQ_RE = re.compile(r'(\d+)\s*$')
 
 class ShopifyInstance(models.Model):
     _name = 'luumos.shopify.instance'
-    _description = 'Shopify Instance'
+    _description = 'Shopify Store'
     _inherit = ['mail.thread', 'mail.activity.mixin']
     _order = 'sequence, id'
 
@@ -92,7 +92,7 @@ class ShopifyInstance(models.Model):
     )
     luumos_shopify_webhook_secret = fields.Char(
         string='Webhook Secret', copy=False,
-        help='Per-instance secret for HMAC-SHA256 verification of inbound webhooks.',
+        help='Per-store secret for HMAC-SHA256 verification of inbound webhooks.',
     )
     luumos_shopify_granted_scopes = fields.Char(
         string='Granted Scopes', copy=False,
@@ -100,8 +100,8 @@ class ShopifyInstance(models.Model):
     )
 
     state = fields.Selection([
-        ('pending_install', 'Pending Install'),
-        ('active', 'Active'),
+        ('pending_install', 'Not Connected'),
+        ('active', 'Connected'),
         ('paused', 'Paused'),
         ('uninstalled', 'Uninstalled'),
     ], default='pending_install', required=True, tracking=True, copy=False)
@@ -147,26 +147,38 @@ class ShopifyInstance(models.Model):
     )
     luumos_shopify_last_throttle_at = fields.Datetime(string='Last Throttle Update', copy=False)
 
-    # Every flow is OFF on a new instance: a sync runs only
-    # when the global Settings toggle AND this flag allow it, and a fresh
-    # production instance must not start seven flows the moment one global
-    # toggle is flipped. Each flow is switched on deliberately, per instance.
-    luumos_shopify_auto_sync_products = fields.Boolean(string='Auto Sync Products', default=False)
-    luumos_shopify_auto_sync_orders = fields.Boolean(string='Auto Sync Orders', default=False)
-    luumos_shopify_auto_sync_inventory = fields.Boolean(string='Auto Sync Inventory', default=False)
-    luumos_shopify_auto_sync_customers = fields.Boolean(string='Auto Sync Customers', default=False)
-    luumos_shopify_auto_sync_fulfillments = fields.Boolean(string='Auto Sync Fulfillments', default=False)
+    # What Odoo sends to this store on its own. Every switch is OFF on a new
+    # store: a push runs only when the Settings switch of its flow AND this
+    # switch allow it, so connecting a live shop starts nothing until each
+    # flow is switched on deliberately, per store. What Shopify sends to Odoo
+    # is switched in Settings only.
+    luumos_shopify_auto_sync_products = fields.Boolean(
+        string='Send Product Changes', default=False,
+        help='Product edits made in Odoo are sent to this store. Also needs '
+             '"Products" on in Settings > Shopify.')
+    # Order export on confirmation is dormant (LUUMOS_SHOPIFY_ORDER_EXPORT_ENABLED
+    # in sale_order.py), so this switch has no effect yet and is not shown.
+    luumos_shopify_auto_sync_orders = fields.Boolean(
+        string='Send Orders Confirmed in Odoo', default=False)
+    luumos_shopify_auto_sync_inventory = fields.Boolean(
+        string='Send Stock Levels', default=False,
+        help='Every stock change in a mapped location sends the new figure to '
+             'this store. Also needs "Stock" on in Settings > Shopify and '
+             'Export Stock ticked on the location in the Locations tab.')
+    luumos_shopify_auto_sync_fulfillments = fields.Boolean(
+        string='Send Fulfillments', default=False,
+        help='Validating the delivery of a Shopify order fulfills it on this '
+             'store, with carrier and tracking number. Also needs '
+             '"Fulfillments" on in Settings > Shopify.')
     # "Shopify: Sync Missed Fulfillments" re-sends deliveries whose push was
     # missed. Without a lower bound it would sweep every historic delivery that
     # was fulfilled without leaving its id in Odoo (for example by a previous
     # integration). Empty = the sweep leaves this instance alone.
     luumos_shopify_fulfillment_sweep_since = fields.Datetime(
-        string='Sweep Missed Fulfillments Since', copy=False,
+        string='Resend Missed Since', copy=False,
         help='"Shopify: Sync Missed Fulfillments" only picks up deliveries '
              'validated on or after this moment. Empty: the sweep does nothing '
-             'for this shop. Older deliveries are the fulfillment backfill\'s job.')
-    luumos_shopify_auto_sync_returns = fields.Boolean(string='Auto Sync Returns', default=False)
-    luumos_shopify_auto_sync_metafields = fields.Boolean(string='Auto Sync Metafields', default=False)
+             'for this store, and older deliveries are never resent.')
     # A return picking alone is an unfinished return: the goods are back in
     # stock but nothing credits the customer. The standing rule is negative
     # line -> credit note -> Shopify refund, so the inbound return import mints
@@ -177,7 +189,7 @@ class ShopifyInstance(models.Model):
     # the negative lines for that shop (a returns-app bridge may), so
     # the two never both mint them.
     luumos_shopify_return_creates_credit_lines = fields.Boolean(
-        string='Returns Create Credit Lines', default=True,
+        string='Create Credit Lines', default=True,
         help='Create the negative sale order lines a credit note is raised '
              'from when a Shopify return is imported. Off = the return picking '
              'is created on its own and the credit lines come from elsewhere.')
@@ -201,13 +213,13 @@ class ShopifyInstance(models.Model):
     # Closing a return with notifyCustomer=True makes Shopify email the shopper
     # about the refund. On by default so the shopper is told.
     luumos_shopify_refund_notify_customer = fields.Boolean(
-        string='Email the Customer About Refunds', default=True,
+        string='Email Customer on Refund', default=True,
         help='When a return credit note is posted and the refund goes to '
              'Shopify automatically, Shopify emails the customer about it.')
     # Fulfillments are sent with notifyCustomer=True by default, so Shopify sends
     # its shipping confirmation with the tracking number.
     luumos_shopify_notify_customer = fields.Boolean(
-        string='Email the Customer About Shipments', default=True,
+        string='Email Customer on Shipment', default=True,
         help='When a delivery is sent to Shopify as a fulfillment, Shopify '
              'emails the customer its shipping confirmation with the tracking '
              'number.')
@@ -215,7 +227,7 @@ class ShopifyInstance(models.Model):
     # bank transfer and reconciled in Odoo. Off by default: switch it on once
     # tested.
     luumos_shopify_pay_later_sync = fields.Boolean(
-        string='Invoice Pay-Later Orders and Mark Them Paid',
+        string='Pay-Later Orders',
         help='An order created in Shopify with payment terms (no payment yet, no '
              'payment method) is invoiced on import. When its invoice is fully '
              'paid in Odoo, the order is marked as paid in Shopify.')
@@ -228,30 +240,28 @@ class ShopifyInstance(models.Model):
     # Odoo has not seen. The refund handler itself is unchanged and still dedups on the refund
     # GID, so nothing is ever credited twice.
     luumos_shopify_backfill_refunds_on_sync = fields.Boolean(
-        string='Backfill Missed Refunds on Order Sync', default=True,
+        string='Recover Missed Refunds', default=True,
         help='On (the default): every order import also checks Shopify\'s '
              'refunds on that order and queues any Odoo has never processed, so '
              're-syncing an order recovers a refund whose webhook was missed. '
              'The refund queue dedups on the Shopify refund id, so a refund '
              'already imported is never credited a second time.\n\n'
              'Off: refunds arrive only through the `refunds/create` webhook, and '
-             'one that is missed stays missed. Worth switching off for a bulk '
-             'migration that books historical refunds by another route.')
+             'one that is missed stays missed. Switch it off only if historical '
+             'refunds are booked another way.')
     luumos_shopify_sync_mail_events = fields.Boolean(
-        string='Log Shopify Customer Emails on Orders', default=True,
+        string='Log Shopify Emails', default=True,
         help='On (the default): the emails Shopify sends the customer — order '
              'confirmation, shipping confirmation, refund, cancellation, order '
              'edit — are posted to the order chatter as an internal note from '
              '"Shopify", so customer care sees in Odoo what the customer got. '
              'Read once, shortly after each order, fulfillment or refund sync; '
              'Shopify has no webhook for its own emails.')
-    luumos_shopify_import_carrier = fields.Boolean(
-        string='Import Shopify Carrier on Orders', default=False,
-        help='If unchecked, Shopify carrier names are not written onto sale.order/stock.picking.',
-    )
     luumos_shopify_order_name_prefix = fields.Char(
         string='Order Name Prefix',
-        help='Optional. If set, only Odoo orders starting with this prefix are eligible for outbound sync hooks.',
+        help='Only needed with more than one store in a company. An Odoo order '
+             'that is not linked to a store yet belongs to this one when its '
+             'number starts with this prefix.',
     )
 
     # What the exported inventory number MEANS. It defaults to Free To Use:
@@ -282,9 +292,9 @@ class ShopifyInstance(models.Model):
         ('default_code', 'Internal Reference (SKU)'),
         ('barcode', 'Barcode'),
     ], string='Product Match Field', default='default_code', required=True,
-        help='Field used to match Shopify variants against existing Odoo products '
-             'during the migration import. Migration is match-only — unmatched '
-             'Shopify variants are reported but NOT auto-created in Odoo.',
+        help='How "Link Existing Products" finds the Odoo product of a Shopify '
+             'variant. Linking never creates products: a variant with no match '
+             'is only reported.',
     )
 
     luumos_shopify_last_product_import_at = fields.Datetime(
@@ -298,10 +308,9 @@ class ShopifyInstance(models.Model):
         ('email', 'Email'),
         ('phone', 'Phone'),
     ], string='Customer Match Field', default='email', required=True,
-        help='Field used to match Shopify customers against existing Odoo '
-             'contacts during the migration import. Migration is match-only — '
-             'unmatched Shopify customers are reported but NOT auto-created in '
-             'Odoo (use Bulk Backfill Customers to actually import them).',
+        help='How "Link Existing Customers" finds the Odoo contact of a Shopify '
+             'customer. Linking never creates contacts: a customer with no match '
+             'is only reported. "Import Customers" creates them.',
     )
 
     luumos_shopify_last_customer_import_at = fields.Datetime(
@@ -311,24 +320,23 @@ class ShopifyInstance(models.Model):
         string='Last Customer Import Summary', readonly=True, copy=False,
     )
 
-    # Every migration backfill stops after this many records per
-    # click and continues on the next one, so no run outlives the request.
+    # Every bulk import stops after this many records per click and continues
+    # on the next one, so no run outlives the request.
     luumos_shopify_backfill_limit = fields.Integer(
-        string='Records per Backfill Run', default=500,
-        help='Upper bound on the records one click of a migration backfill '
-             'handles: customers / products enqueued, order headers, lines and '
-             'deliveries stamped, payments or orders processed. The run stops '
-             'there, keeps what it did and continues on the next click.',
+        string='Records per Run', default=500,
+        help='How many records one click of "Import Products" or "Import '
+             'Customers" queues. The run stops there, keeps what it did and '
+             'continues from the same place on the next click.',
     )
     luumos_shopify_customer_backfill_cursor = fields.Char(
-        string='Customer Backfill Cursor', readonly=True, copy=False,
-        help='Shopify page cursor the customer backfill resumes from. Cleared '
-             'when a run reaches the last customer.',
+        string='Customer Import Position', readonly=True, copy=False,
+        help='Where the next "Import Customers" click continues in Shopify. '
+             'Cleared when a run reaches the last customer.',
     )
     luumos_shopify_product_backfill_cursor = fields.Char(
-        string='Product Backfill Cursor', readonly=True, copy=False,
-        help='Shopify page cursor the product backfill resumes from. Cleared '
-             'when a run reaches the last product.',
+        string='Product Import Position', readonly=True, copy=False,
+        help='Where the next "Import Products" click continues in Shopify. '
+             'Cleared when a run reaches the last product.',
     )
 
     luumos_shopify_last_call_at = fields.Datetime(string='Last API Call', copy=False, readonly=True)
@@ -373,12 +381,12 @@ class ShopifyInstance(models.Model):
     # instance, and lifting a lock on a returned order is switching it off.
     luumos_shopify_lock_cancelled_orders = fields.Boolean(
         string='Lock Cancelled Orders', default=False,
-        help='Lock an order of this instance once it is cancelled: its lines, '
+        help='Lock an order of this store once it is cancelled: its lines, '
              'customer, pricelist, currency and date can no longer be edited. '
              'Set to Quotation unlocks it again.')
     luumos_shopify_lock_returned_orders = fields.Boolean(
         string='Lock Returned Orders', default=False,
-        help='Lock an order of this instance once every item on it is returned: '
+        help='Lock an order of this store once every item on it is returned: '
              'each product line is fully offset by return (negative) lines and '
              'no transfer of the order is still open. Switch this off to edit '
              'such an order again.')
@@ -445,17 +453,13 @@ class ShopifyInstance(models.Model):
              'only.',
     )
     luumos_shopify_auto_subscribe_webhooks = fields.Boolean(
-        string='Auto-subscribe Webhooks',
+        string='Automatic Webhooks',
         default=False,
         copy=False,
-        help='When OFF (the default), creating and authenticating an instance '
-             'does NOT subscribe any Shopify webhooks, and the daily '
-             'reconciliation cron leaves this instance alone — so a freshly '
-             'installed shop stays dormant during the rollout phase. The manual '
-             '"Register / Reconcile / Resubscribe Webhooks" buttons still work, '
-             'so you can turn webhooks on deliberately when the shop is ready to '
-             'go live. When ON, the OAuth install and the daily cron subscribe '
-             'and keep the managed topics active automatically.',
+        help='Off (the default): connecting the store subscribes no Shopify '
+             'webhooks and the daily repair leaves it alone, so the store '
+             'stays quiet until you press "Register Webhooks". On: connecting '
+             'subscribes them and the daily repair keeps them in place.',
     )
 
     _sql_constraints = [
@@ -558,9 +562,9 @@ class ShopifyInstance(models.Model):
         instance's own version wins when it is newer."""
         self.ensure_one()
         if not self.luumos_shopify_shop_domain:
-            raise UserError(_('Shop domain is not configured on instance %s.') % self.name)
+            raise UserError(_('Shop domain is not configured on store %s.') % self.name)
         if not self.luumos_shopify_api_version:
-            raise UserError(_('API version is not configured on instance %s.') % self.name)
+            raise UserError(_('API version is not configured on store %s.') % self.name)
         version = max(self.luumos_shopify_api_version, api_version or '')
         return f'https://{self.luumos_shopify_shop_domain}/admin/api/{version}/graphql.json'
 
@@ -568,10 +572,10 @@ class ShopifyInstance(models.Model):
         self.ensure_one()
         if self.state != 'active':
             raise UserError(
-                _('Instance %s is not active (current state: %s).') % (self.name, self.state)
+                _('Store %s is not active (current state: %s).') % (self.name, self.state)
             )
         if not self.luumos_shopify_access_token:
-            raise UserError(_('Instance %s has no access token. Run the install flow.') % self.name)
+            raise UserError(_('Store %s has no access token. Run the install flow.') % self.name)
         from ..services.graphql_client import ShopifyGraphQLClient
         return ShopifyGraphQLClient(self, api_version=api_version)
 
@@ -809,14 +813,14 @@ class ShopifyInstance(models.Model):
     def action_luumos_shopify_pause(self):
         self.write({'state': 'paused'})
         for rec in self:
-            rec.message_post(body=_('Instance paused — outbound hooks and crons will skip this instance.'))
+            rec.message_post(body=_('Store paused — outbound hooks and crons will skip this store.'))
 
     def action_luumos_shopify_resume(self):
         for rec in self:
             if rec.state != 'paused':
                 continue
             rec.write({'state': 'active'})
-            rec.message_post(body=_('Instance resumed.'))
+            rec.message_post(body=_('Store resumed.'))
 
     # ------------------------------------------------------------------ #
     #  Webhook subscription lifecycle                                     #
@@ -1649,7 +1653,7 @@ class ShopifyInstance(models.Model):
                 'luumos_shopify_last_product_import_at': fields.Datetime.now(),
                 'luumos_shopify_last_product_import_summary': summary,
             })
-            instance.message_post(body=_('Product migration import — %s') % summary)
+            instance.message_post(body=_('Link existing products — %s') % summary)
 
     def _luumos_shopify_link_matched_templates(self, template_assignments, Log):
         """Template-level linking pass: if all matched variants of a template
@@ -1758,7 +1762,7 @@ class ShopifyInstance(models.Model):
     def action_luumos_shopify_import_products(self):
         self._luumos_shopify_import_products()
         return self._luumos_shopify_notify_and_reload(
-            title=_('Product Import Complete'),
+            title=_('Products Linked'),
             message=self.luumos_shopify_last_product_import_summary or _('See chatter for details.'),
         )
 
@@ -1773,7 +1777,7 @@ class ShopifyInstance(models.Model):
         for instance in self:
             if instance.luumos_shopify_backfill_limit < 1:
                 raise ValidationError(_(
-                    'Records per Backfill Run must be at least 1 (instance %s).'
+                    'Records per Run must be at least 1 (store %s).'
                 ) % instance.name)
 
     def _luumos_shopify_backfill_limit_reached(self, count, dry_run=False):
@@ -1814,7 +1818,7 @@ class ShopifyInstance(models.Model):
 
         if self.state != 'active':
             raise UserError(
-                _('Instance %s is not active (state: %s) — cannot start a backfill.')
+                _('Store %s is not active (state: %s) — cannot start an import.')
                 % (self.name, self.state)
             )
         limit = self.luumos_shopify_backfill_limit
@@ -1872,7 +1876,7 @@ class ShopifyInstance(models.Model):
             queue.unlink()
 
         self.write({cursor_field: False if finished else after})
-        summary = _('%(kind)s backfill: %(seen)d %(kind_l)s(s) read from Shopify, '
+        summary = _('%(kind)s import: %(seen)d %(kind_l)s(s) read from Shopify, '
                     '%(enqueued)d import line(s) enqueued.',
                     kind=kind.capitalize(), kind_l=kind, seen=seen, enqueued=enqueued)
         if skip_linked_type:
@@ -1925,7 +1929,7 @@ class ShopifyInstance(models.Model):
             'luumos_shopify_product_backfill_cursor', 'luumos.shopify.product.queue',
             'products/bulk_backfill', lambda node: {'id': node['id']})
         return self._luumos_shopify_notify_and_reload(
-            title=_('Product Backfill'), message=summary)
+            title=_('Product Import'), message=summary)
 
     def action_luumos_shopify_reset_product_backfill_cursor(self):
         self.ensure_one()
@@ -2007,7 +2011,7 @@ class ShopifyInstance(models.Model):
                 'luumos_shopify_last_customer_import_at': fields.Datetime.now(),
                 'luumos_shopify_last_customer_import_summary': summary,
             })
-            instance.message_post(body=_('Customer migration import — %s') % summary)
+            instance.message_post(body=_('Link existing customers — %s') % summary)
 
     def _luumos_shopify_match_customer(self, node, match_field, stats, Log):
         """Match one Shopify customer against an existing top-level Odoo partner.
@@ -2084,7 +2088,7 @@ class ShopifyInstance(models.Model):
     def action_luumos_shopify_import_customers(self):
         self._luumos_shopify_import_customers()
         return self._luumos_shopify_notify_and_reload(
-            title=_('Customer Import Complete'),
+            title=_('Customers Linked'),
             message=self.luumos_shopify_last_customer_import_summary or _('See chatter for details.'),
         )
 
@@ -2103,7 +2107,7 @@ class ShopifyInstance(models.Model):
             'luumos_shopify_customer_backfill_cursor', 'luumos.shopify.customer.queue',
             'customers/bulk_backfill', dict, skip_linked_type='customer')
         return self._luumos_shopify_notify_and_reload(
-            title=_('Customer Backfill'), message=summary)
+            title=_('Customer Import'), message=summary)
 
     def action_luumos_shopify_reset_customer_backfill_cursor(self):
         self.ensure_one()
@@ -2117,7 +2121,7 @@ class ShopifyInstance(models.Model):
         self.ensure_one()
         if self.state != 'active':
             raise UserError(
-                _('Instance %s is not active (state: %s) — cannot start a backfill.')
+                _('Store %s is not active (state: %s) — cannot start an import.')
                 % (self.name, self.state)
             )
 

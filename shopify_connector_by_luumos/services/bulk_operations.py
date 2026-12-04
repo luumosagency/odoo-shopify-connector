@@ -184,7 +184,7 @@ def run_bulk_query(instance, query, *, poll_interval=DEFAULT_POLL_INTERVAL,
     existing = _current_bulk_operation(instance)
     if existing.get('status') in BULK_STATUS_IN_FLIGHT:
         raise ShopifyTransientError(
-            _('A bulk operation is already running on instance %s (status=%s, id=%s). '
+            _('A bulk operation is already running on store %s (status=%s, id=%s). '
               'Wait for it to finish before starting another.')
             % (instance.name, existing.get('status'), existing.get('id'))
         )

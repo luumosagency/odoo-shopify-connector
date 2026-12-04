@@ -9,7 +9,7 @@ class ShopifyOAuthFlow(models.Model):
     _rec_name = 'state_nonce'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', required=True, ondelete='cascade', index=True,
+        'luumos.shopify.instance', string='Store', required=True, ondelete='cascade', index=True,
     )
     state_nonce = fields.Char(required=True, index=True, copy=False)
     requested_scopes = fields.Char(required=True)

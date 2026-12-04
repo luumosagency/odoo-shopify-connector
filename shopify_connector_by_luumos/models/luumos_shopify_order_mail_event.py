@@ -44,7 +44,7 @@ class LuumosShopifyOrderMailEvent(models.Model):
     _order = 'sent_at desc, id desc'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', required=True, index=True, ondelete='cascade')
+        'luumos.shopify.instance', string='Store', required=True, index=True, ondelete='cascade')
     order_id = fields.Many2one(
         'sale.order', required=True, index=True, ondelete='cascade')
     event_gid = fields.Char(string='Shopify Event GID', required=True)

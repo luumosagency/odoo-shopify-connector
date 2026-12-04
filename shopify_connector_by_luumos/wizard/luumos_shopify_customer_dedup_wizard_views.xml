@@ -6,7 +6,7 @@
         <field name="arch" type="xml">
             <form string="Customer Dedup">
                 <div class="alert alert-warning" role="alert">
-                    One-time migration aid. Always run <b>Scan (Dry Run)</b> first —
+                    Always run <b>Scan (Dry Run)</b> first —
                     it writes nothing. <b>Merge Duplicates</b> is destructive: it
                     folds duplicate customer contacts into a survivor and reassigns
                     their orders and invoices. It cannot be undone.

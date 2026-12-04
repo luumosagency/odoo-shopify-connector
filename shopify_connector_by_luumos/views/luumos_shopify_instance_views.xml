@@ -4,201 +4,264 @@
         <field name="name">luumos.shopify.instance.form</field>
         <field name="model">luumos.shopify.instance</field>
         <field name="arch" type="xml">
-            <form string="Shopify Instance">
+            <form string="Shopify Store">
                 <header>
                     <button name="action_luumos_shopify_open_install" type="object"
-                            string="Install"
+                            string="Connect to Shopify"
                             class="btn-primary"
-                            invisible="state not in ('pending_install', 'uninstalled')"/>
-                    <button name="action_luumos_shopify_open_install" type="object"
-                            string="Reauthorize"
-                            class="luumos_shopify_button"
-                            invisible="state not in ('active', 'paused')"
-                            help="Re-run OAuth to grant new scopes or refresh the access token. Replaces the current token."/>
+                            invisible="state not in ('pending_install', 'uninstalled')"
+                            help="Opens Shopify to approve the app for this shop. You come back here when it is done."/>
                     <button name="action_luumos_shopify_test_connection" type="object"
                             string="Test Connection"
-                            class="luumos_shopify_button"
-                            invisible="state != 'active'"/>
-                    <button name="action_luumos_shopify_register_webhooks" type="object"
-                            string="Register Webhooks"
-                            class="luumos_shopify_button"
-                            invisible="state != 'active'"/>
-                    <button name="action_luumos_shopify_reconcile_webhooks" type="object"
-                            string="Reconcile Webhooks"
-                            class="luumos_shopify_button"
-                            invisible="state != 'active'"/>
-                    <button name="action_luumos_shopify_resubscribe_all_webhooks" type="object"
-                            string="Resubscribe All Webhooks"
-                            class="luumos_shopify_button"
-                            confirm="Delete and recreate every webhook subscription on Shopify with the current callback URL. Use after the instance URL changed. Continue?"
-                            invisible="state != 'active'"/>
+                            invisible="state != 'active'"
+                            help="Reads the shop from Shopify and refreshes its email and currency."/>
                     <button name="action_luumos_shopify_open_manual_operation_wizard" type="object"
-                            string="Manual Operation"
-                            class="luumos_shopify_button"
+                            string="Import / Export"
                             icon="fa-exchange"
                             invisible="state != 'active'"
                             groups="shopify_connector_by_luumos.group_luumos_shopify_manager"
-                            help="Manually import or export orders, products, customers, fulfillments, returns, refunds, stock and metafields by Shopify ID, date range, or Odoo record — the same GraphQL queue handlers webhooks use."/>
+                            help="Import or export orders, products, customers, fulfillments, returns, refunds, stock and metafields by hand: by Shopify ID, by date range or from Odoo records."/>
+                    <button name="action_luumos_shopify_open_install" type="object"
+                            string="Reconnect"
+                            invisible="state not in ('active', 'paused')"
+                            help="Runs the Shopify approval again, for example after the app asks for new access scopes. Replaces the access token."/>
                     <button name="action_luumos_shopify_pause" type="object"
                             string="Pause"
-                            invisible="state != 'active'"/>
+                            invisible="state != 'active'"
+                            help="Stops every automatic sync with this store until you resume it. Webhooks that arrive meanwhile are not processed."/>
                     <button name="action_luumos_shopify_resume" type="object"
                             string="Resume"
+                            class="btn-primary"
                             invisible="state != 'paused'"/>
                     <field name="state" widget="statusbar"
                            statusbar_visible="pending_install,active,paused"/>
                 </header>
                 <sheet>
-                    <div class="oe_button_box" name="button_box">
+                    <div class="oe_button_box" name="button_box" invisible="not id">
                         <button name="action_luumos_shopify_view_pending_jobs" type="object"
-                                class="oe_stat_button" icon="fa-tasks">
+                                class="oe_stat_button" icon="fa-hourglass-half">
                             <field name="luumos_shopify_pending_jobs_count" widget="statinfo"
-                                   string="Pending"/>
+                                   string="Waiting"/>
                         </button>
                         <button name="action_luumos_shopify_view_dead_letter" type="object"
                                 class="oe_stat_button" icon="fa-exclamation-triangle">
                             <field name="luumos_shopify_dead_letter_count" widget="statinfo"
-                                   string="Dead-Letter"/>
+                                   string="Failed"/>
                         </button>
                         <button name="action_luumos_shopify_view_webhook_subscriptions" type="object"
                                 class="oe_stat_button" icon="fa-rss">
                             <field name="webhook_active_count" widget="statinfo"
-                                   string="Active Webhooks"/>
+                                   string="Webhooks"/>
                         </button>
                     </div>
+                    <widget name="web_ribbon" title="Paused" bg_color="text-bg-warning"
+                            invisible="state != 'paused'"/>
+                    <widget name="web_ribbon" title="Uninstalled" bg_color="text-bg-danger"
+                            invisible="state != 'uninstalled'"/>
                     <div class="oe_title">
-                        <h1><field name="name" placeholder="Instance name"/></h1>
+                        <label for="name" string="Store Name"/>
+                        <h1><field name="name" placeholder="e.g. My Shop"/></h1>
                     </div>
                     <group>
-                        <group string="Shop">
-                            <field name="luumos_shopify_shop_domain" placeholder="my-shop.myshopify.com"/>
-                            <field name="luumos_shopify_api_version"/>
-                            <field name="luumos_shopify_api_version_id"
-                                   invisible="not luumos_shopify_api_version_ids"
-                                   options="{'no_create': True, 'no_open': True}"/>
+                        <group>
+                            <field name="luumos_shopify_shop_domain" placeholder="my-shop.myshopify.com"
+                                   readonly="state in ('active', 'paused')"/>
                             <field name="company_id" groups="base.group_multi_company"/>
-                            <field name="luumos_shopify_shop_id" readonly="1"/>
-                            <field name="luumos_shopify_currency_code" readonly="1"/>
-                            <field name="luumos_shopify_order_currency"/>
                         </group>
-                        <group string="Auth (managed by OAuth)">
-                            <field name="luumos_shopify_access_token" password="True" readonly="1"/>
-                            <field name="luumos_shopify_granted_scopes" readonly="1"
-                                   style="display:block; max-height:3.2em; overflow-y:auto; white-space:normal; word-break:break-word;"/>
-                            <field name="luumos_shopify_webhook_secret" password="True" readonly="1"/>
+                        <group invisible="state == 'pending_install'">
+                            <field name="luumos_shopify_shop_email"/>
+                            <field name="luumos_shopify_currency_code"/>
+                            <field name="luumos_shopify_last_webhook_at" string="Last Webhook"/>
                         </group>
                     </group>
                     <notebook>
-                        <page string="Sync Settings">
+                        <page string="Syncs" name="syncs">
+                            <div class="text-muted mb-3">
+                                What Shopify sends to Odoo is switched for every store in
+                                Settings &gt; Shopify. The switches below decide what this
+                                store gets from Odoo; each one also needs its flow on in
+                                Settings.
+                            </div>
                             <group>
-                                <group>
-                                    <field name="luumos_shopify_auto_sync_orders"/>
+                                <group string="Odoo to Shopify">
                                     <field name="luumos_shopify_auto_sync_products"/>
                                     <field name="luumos_shopify_auto_sync_inventory"/>
-                                    <field name="luumos_shopify_auto_sync_customers"/>
-                                </group>
-                                <group>
+                                    <field name="luumos_shopify_stock_field"
+                                           invisible="not luumos_shopify_auto_sync_inventory"/>
                                     <field name="luumos_shopify_auto_sync_fulfillments"/>
-                                    <field name="luumos_shopify_fulfillment_sweep_since" invisible="not luumos_shopify_auto_sync_fulfillments"/>
-                                    <field name="luumos_shopify_auto_sync_returns"/>
-                                    <field name="luumos_shopify_return_creates_credit_lines" invisible="not luumos_shopify_auto_sync_returns"/>
-                                    <field name="luumos_shopify_return_sync_outbound"/>
-                                    <field name="luumos_shopify_refund_notify_customer"/>
-                                    <field name="luumos_shopify_notify_customer"/>
-                                    <field name="luumos_shopify_pay_later_sync"/>
-                                    <field name="luumos_shopify_backfill_refunds_on_sync"/>
-                                    <field name="luumos_shopify_auto_sync_metafields"/>
-                                    <field name="luumos_shopify_import_carrier"/>
-                                    <field name="luumos_shopify_sync_mail_events"/>
+                                    <field name="luumos_shopify_notify_customer"
+                                           invisible="not luumos_shopify_auto_sync_fulfillments"/>
+                                    <field name="luumos_shopify_fulfillment_sweep_since"
+                                           invisible="not luumos_shopify_auto_sync_fulfillments"/>
                                 </group>
-                            </group>
-                            <group string="Taxes">
-                                <field name="luumos_shopify_apply_tax_in_order"/>
-                                <div class="text-muted" colspan="2">
-                                    By default the tax
-                                    Shopify charged wins, inclusion flag and all.
-                                    On a tax-inclusive shop that imports the gross
-                                    price verbatim and the order total lands on
-                                    Shopify's to the cent.
-                                </div>
-                                <field name="luumos_shopify_hold_on_tax_mismatch"/>
-                                <div class="text-muted" colspan="2">
-                                    Every imported order is checked against
-                                    Shopify's own tax lines, per rate and in
-                                    total. A difference is always flagged on the
-                                    order and logged; with this on it also keeps
-                                    the order out of the automatic
-                                    invoice/payment workflow until someone has
-                                    looked at it.
-                                </div>
-                                <div colspan="2" invisible="state != 'active'">
-                                    <button name="action_luumos_shopify_discover_tax_mappings"
-                                            type="object"
-                                            string="Discover Tax Mappings from Recent Orders"
-                                            class="luumos_shopify_button"
-                                            icon="fa-search"/>
-                                    <span class="text-muted ms-2">
-                                        Shopify has no list of the taxes it charges. This
-                                        reads recent orders and reports the country / rate /
-                                        B2B combinations you have no mapping row for.
-                                    </span>
-                                </div>
-                            </group>
-                            <group string="Webhooks">
-                                <field name="luumos_shopify_auto_subscribe_webhooks"/>
-                                <div class="text-muted" colspan="2">
-                                    When off (default), authenticating a new
-                                    instance subscribes no Shopify webhooks and
-                                    the daily reconcile cron skips it — the shop
-                                    stays dormant until you turn webhooks on
-                                    deliberately with the Register Webhooks
-                                    button (or by enabling this).
-                                </div>
-                            </group>
-                            <group>
-                                <field name="warehouse_id"/>
-                                <field name="luumos_shopify_test_order_warehouse_id"/>
-                                <field name="luumos_shopify_test_order_tag" invisible="not luumos_shopify_test_order_warehouse_id"/>
-                                <field name="team_id"/>
-                                <field name="luumos_shopify_stock_field"/>
-                                <field name="luumos_shopify_order_name_prefix"/>
+                                <group string="Webhooks">
+                                    <field name="luumos_shopify_auto_subscribe_webhooks"/>
+                                    <div colspan="2" class="d-flex flex-wrap gap-2 mt-2"
+                                         invisible="state != 'active'">
+                                        <button name="action_luumos_shopify_register_webhooks" type="object"
+                                                string="Register Webhooks" class="btn-secondary"
+                                                help="Subscribes every topic the connector handles that this store does not have yet."/>
+                                        <button name="action_luumos_shopify_reconcile_webhooks" type="object"
+                                                string="Repair Webhooks" class="btn-secondary"
+                                                help="Compares the subscriptions Shopify has with what this store needs, recreates missing ones and points stale ones at the current address."/>
+                                        <button name="action_luumos_shopify_resubscribe_all_webhooks" type="object"
+                                                string="Recreate All" class="btn-link"
+                                                confirm="Delete every webhook subscription of this store on Shopify and create it again with the current address of this Odoo? Use it after this Odoo's address changed."
+                                                help="Deletes and recreates every subscription. Use it after the address of this Odoo changed."/>
+                                    </div>
+                                </group>
                             </group>
                         </page>
-                        <page string="API Version">
-                            <div class="oe_button_box mb-2" invisible="state != 'active'">
-                                <button name="action_luumos_shopify_fetch_api_versions" type="object"
-                                        string="Fetch API Versions"
-                                        class="btn-primary"
-                                        icon="fa-cloud-download"/>
-                                <span class="text-muted ms-2">
-                                    Pulls the Admin API versions Shopify advertises for this shop.
-                                    Pick a supported one in "Pick API Version" above — it sets the
-                                    effective API Version used for every GraphQL call.
-                                </span>
+                        <page string="Orders" name="orders">
+                            <group>
+                                <group string="Import">
+                                    <field name="luumos_shopify_order_currency"/>
+                                    <field name="warehouse_id"/>
+                                    <field name="team_id"/>
+                                    <field name="luumos_shopify_sync_mail_events"/>
+                                    <field name="luumos_shopify_backfill_refunds_on_sync"/>
+                                    <field name="luumos_shopify_order_name_prefix"/>
+                                </group>
+                                <group string="Payment Terms">
+                                    <field name="luumos_shopify_pay_later_sync"/>
+                                </group>
+                            </group>
+                            <group>
+                                <group string="Test Orders">
+                                    <field name="luumos_shopify_test_order_warehouse_id"/>
+                                    <field name="luumos_shopify_test_order_tag"
+                                           invisible="not luumos_shopify_test_order_warehouse_id"/>
+                                </group>
+                            </group>
+                            <group string="Lock Finished Orders">
+                                <group>
+                                    <field name="luumos_shopify_lock_cancelled_orders"/>
+                                    <field name="luumos_shopify_lock_returned_orders"/>
+                                </group>
+                            </group>
+                            <separator string="Lock Periods"/>
+                            <div class="text-muted mb-2">
+                                Orders dated inside a period cannot be edited, for example
+                                once their month is closed in accounting.
                             </div>
-                            <field name="luumos_shopify_api_version_ids" readonly="1">
-                                <list string="Available API Versions" default_order="handle desc">
-                                    <field name="handle"/>
-                                    <field name="version_display"/>
-                                    <field name="supported"/>
+                            <field name="lock_period_ids">
+                                <list editable="bottom">
+                                    <field name="name"/>
+                                    <field name="date_from"/>
+                                    <field name="date_to"/>
+                                    <field name="active" widget="boolean_toggle"/>
                                 </list>
                             </field>
                         </page>
-                        <page string="Locations">
-                            <div class="oe_button_box mb-2" invisible="state != 'active'">
+                        <page string="Returns" name="returns">
+                            <group>
+                                <group string="Returns From Shopify">
+                                    <field name="luumos_shopify_return_creates_credit_lines"/>
+                                </group>
+                                <group string="Returns Raised in Odoo">
+                                    <field name="luumos_shopify_return_sync_outbound"/>
+                                    <field name="luumos_shopify_refund_notify_customer"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Products" name="products">
+                            <group>
+                                <group string="Link Existing Products">
+                                    <div colspan="2" class="text-muted">
+                                        Finds the Odoo product of every Shopify variant and
+                                        links the two. Nothing is created and an existing
+                                        link is never overwritten. Safe to run again.
+                                    </div>
+                                    <field name="luumos_shopify_product_match_field" widget="radio"/>
+                                    <div colspan="2" invisible="state != 'active'">
+                                        <button name="action_luumos_shopify_import_products" type="object"
+                                                string="Link Existing Products" class="btn-secondary"
+                                                icon="fa-link"/>
+                                    </div>
+                                    <field name="luumos_shopify_last_product_import_at"
+                                           string="Last Run"
+                                           invisible="not luumos_shopify_last_product_import_at"/>
+                                    <field name="luumos_shopify_last_product_import_summary"
+                                           string="Result"
+                                           invisible="not luumos_shopify_last_product_import_summary"/>
+                                </group>
+                                <group string="Import Products">
+                                    <div colspan="2" class="text-muted">
+                                        Queues the store's products for import into Odoo,
+                                        a batch per click, continuing where the last click
+                                        stopped.
+                                    </div>
+                                    <field name="luumos_shopify_backfill_limit"/>
+                                    <div colspan="2" class="d-flex flex-wrap gap-2"
+                                         invisible="state != 'active'">
+                                        <button name="action_luumos_shopify_bulk_backfill_products" type="object"
+                                                string="Import Next Batch" class="btn-secondary"
+                                                icon="fa-download"/>
+                                        <button name="action_luumos_shopify_reset_product_backfill_cursor" type="object"
+                                                string="Start Over" class="btn-link"
+                                                icon="fa-undo"
+                                                invisible="not luumos_shopify_product_backfill_cursor"/>
+                                    </div>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Customers" name="customers">
+                            <group>
+                                <group string="Link Existing Customers">
+                                    <div colspan="2" class="text-muted">
+                                        Finds the Odoo contact of every Shopify customer and
+                                        links the two. Only company-level contacts are
+                                        matched, never their addresses. Nothing is created
+                                        and an existing link is never overwritten. Safe to
+                                        run again.
+                                    </div>
+                                    <field name="luumos_shopify_customer_match_field" widget="radio"/>
+                                    <div colspan="2" invisible="state != 'active'">
+                                        <button name="action_luumos_shopify_import_customers" type="object"
+                                                string="Link Existing Customers" class="btn-secondary"
+                                                icon="fa-link"/>
+                                    </div>
+                                    <field name="luumos_shopify_last_customer_import_at"
+                                           string="Last Run"
+                                           invisible="not luumos_shopify_last_customer_import_at"/>
+                                    <field name="luumos_shopify_last_customer_import_summary"
+                                           string="Result"
+                                           invisible="not luumos_shopify_last_customer_import_summary"/>
+                                </group>
+                                <group string="Import Customers">
+                                    <div colspan="2" class="text-muted">
+                                        Queues the store's customers for import into Odoo,
+                                        a batch per click. Customers already linked to a
+                                        contact are skipped.
+                                    </div>
+                                    <field name="luumos_shopify_backfill_limit"/>
+                                    <div colspan="2" class="d-flex flex-wrap gap-2"
+                                         invisible="state != 'active'">
+                                        <button name="action_luumos_shopify_bulk_backfill_customers" type="object"
+                                                string="Import Next Batch" class="btn-secondary"
+                                                icon="fa-download"/>
+                                        <button name="action_luumos_shopify_reset_customer_backfill_cursor" type="object"
+                                                string="Start Over" class="btn-link"
+                                                icon="fa-undo"
+                                                invisible="not luumos_shopify_customer_backfill_cursor"/>
+                                    </div>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Locations" name="locations">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-2"
+                                 invisible="state != 'active'">
                                 <button name="action_luumos_shopify_import_locations" type="object"
-                                        string="Import Locations from Shopify"
-                                        class="btn-primary"
+                                        string="Import Locations" class="btn-secondary"
                                         icon="fa-cloud-download"/>
-                                <span class="text-muted ms-2">
-                                    Pulls every Shopify location and pre-fills name + GID.
-                                    Pick the matching Odoo warehouse on each row.
+                                <span class="text-muted">
+                                    Adds every Shopify location of the store. Then pick the
+                                    Odoo warehouse of each row.
                                 </span>
                             </div>
                             <field name="location_mapping_ids">
                                 <list editable="bottom">
                                     <field name="sequence" widget="handle"/>
-                                    <field name="luumos_shopify_location_id"/>
                                     <field name="luumos_shopify_location_name"/>
                                     <field name="warehouse_id"/>
                                     <field name="stock_location_id"
@@ -206,153 +269,112 @@
                                     <field name="return_location_id"
                                            domain="[('usage', '=', 'internal'), ('warehouse_id', '=', warehouse_id)]"
                                            optional="hide"/>
-                                    <field name="export_stock"/>
+                                    <field name="export_stock" widget="boolean_toggle"/>
                                     <field name="import_inventory_levels" optional="hide"/>
-                                    <field name="is_return_receipt"/>
+                                    <field name="is_return_receipt" optional="show"/>
                                     <field name="luumos_shopify_last_stock_check_summary" optional="show"/>
+                                    <field name="luumos_shopify_location_id" optional="hide"/>
+                                </list>
+                            </field>
+                            <group string="Compare Stock" invisible="state != 'active'">
+                                <div colspan="2" class="d-flex flex-wrap align-items-center gap-2">
+                                    <button name="action_luumos_shopify_compare_stock" type="object"
+                                            string="Compare Stock per Location" class="btn-secondary"
+                                            icon="fa-balance-scale"/>
+                                    <span class="text-muted">
+                                        Checks the figure Odoo sends against what Shopify shows
+                                        as available, location by location, with a CSV in the
+                                        chatter. Changes nothing on either side.
+                                    </span>
+                                </div>
+                                <field name="luumos_shopify_last_stock_check_at" string="Last Run"
+                                       invisible="not luumos_shopify_last_stock_check_at"/>
+                                <field name="luumos_shopify_last_stock_check_summary" string="Result"
+                                       invisible="not luumos_shopify_last_stock_check_summary"/>
+                            </group>
+                        </page>
+                        <page string="Payments" name="payments">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-2"
+                                 invisible="state != 'active'">
+                                <button name="action_luumos_shopify_import_payment_gateways" type="object"
+                                        string="Find Payment Methods" class="btn-secondary"
+                                        icon="fa-search"/>
+                                <span class="text-muted">
+                                    Reads the latest 50 orders for the payment methods they
+                                    used and adds a row for each new one. Existing rows stay
+                                    as they are.
+                                </span>
+                            </div>
+                            <field name="payment_gateway_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="luumos_shopify_gateway_code"/>
+                                    <field name="luumos_shopify_order_tag_ids" widget="many2many_tags" optional="show"/>
+                                    <field name="name"/>
+                                    <field name="journal_id"/>
+                                    <field name="payment_method_line_id"/>
+                                    <field name="auto_create_invoice"/>
+                                    <field name="auto_validate_picking"/>
                                 </list>
                             </field>
                         </page>
-                        <page string="Products">
-                            <div class="oe_button_box mb-2" invisible="state != 'active'">
-                                <button name="action_luumos_shopify_import_products" type="object"
-                                        string="Import Products from Shopify"
-                                        class="btn-primary"
-                                        icon="fa-cloud-download"/>
-                                <span class="text-muted ms-2">
-                                    Migration import. Matches Shopify variants against
-                                    existing Odoo products by the field selected below.
-                                    Match-only — unmatched variants are reported but
-                                    NOT auto-created. Idempotent; safe to re-run.
-                                </span>
-                                <button name="action_luumos_shopify_bulk_backfill_products" type="object"
-                                        string="Backfill Products"
-                                        class="btn-secondary ms-2"
-                                        icon="fa-download"/>
-                                <button name="action_luumos_shopify_reset_product_backfill_cursor" type="object"
-                                        string="Restart from the Beginning"
-                                        class="btn-link ms-2"
-                                        icon="fa-undo"
-                                        invisible="not luumos_shopify_product_backfill_cursor"/>
-                                <span class="text-muted ms-2">
-                                    Enqueues the next batch of Shopify products for import —
-                                    at most "Records per Backfill Run" (Migration tab) per
-                                    click — and continues where the last click stopped.
-                                </span>
-                            </div>
+                        <page string="Taxes" name="taxes">
                             <group>
-                                <group string="Match configuration">
-                                    <field name="luumos_shopify_product_match_field" widget="radio"/>
-                                    <field name="luumos_shopify_product_backfill_cursor"/>
+                                <group>
+                                    <field name="luumos_shopify_apply_tax_in_order"/>
+                                    <field name="luumos_shopify_hold_on_tax_mismatch"/>
                                 </group>
-                                <group string="Last import">
-                                    <field name="luumos_shopify_last_product_import_at" readonly="1"/>
-                                    <field name="luumos_shopify_last_product_import_summary" readonly="1" nolabel="1"/>
+                                <group>
+                                    <field name="luumos_shopify_fallback_tax_id"
+                                           invisible="luumos_shopify_apply_tax_in_order != 'create_shopify_tax'"/>
                                 </group>
                             </group>
-                            <div class="alert alert-info" role="alert">
-                                <strong>Migration logic:</strong>
-                                For each Shopify variant we look up an Odoo
-                                <code>product.product</code> where the configured
-                                match field equals the Shopify SKU (or barcode).
-                                On match, we set <code>luumos_shopify_external_id</code>
-                                and <code>luumos_shopify_inventory_item_id</code> on the
-                                Odoo variant. When ALL matched variants of a
-                                <code>product.template</code> resolve to the same
-                                Shopify product, the template gets linked too.
-                                <br/>
-                                <strong>Conflicts</strong> (already-linked variant
-                                pointing elsewhere, multiple Odoo variants sharing the
-                                same SKU, missing key on Shopify side) are logged in
-                                the chatter and to the Logs menu — never silently
-                                overwritten.
-                            </div>
-                        </page>
-                        <page string="Customers">
-                            <div class="oe_button_box mb-2" invisible="state != 'active'">
-                                <button name="action_luumos_shopify_import_customers" type="object"
-                                        string="Import Customers from Shopify"
-                                        class="btn-primary"
-                                        icon="fa-cloud-download"/>
-                                <span class="text-muted ms-2">
-                                    Migration import. Matches Shopify customers against
-                                    existing Odoo contacts by the field selected below.
-                                    Match-only — unmatched customers are reported but
-                                    NOT auto-created. Idempotent; safe to re-run.
-                                </span>
-                                <button name="action_luumos_shopify_bulk_backfill_customers" type="object"
-                                        string="Backfill Customers"
-                                        class="btn-secondary ms-2"
-                                        icon="fa-download"/>
-                                <button name="action_luumos_shopify_reset_customer_backfill_cursor" type="object"
-                                        string="Restart from the Beginning"
-                                        class="btn-link ms-2"
-                                        icon="fa-undo"
-                                        invisible="not luumos_shopify_customer_backfill_cursor"/>
-                                <span class="text-muted ms-2">
-                                    Enqueues the next batch of Shopify customers for import —
-                                    at most "Records per Backfill Run" (Migration tab) per
-                                    click — and continues where the last click stopped.
-                                    Customers already linked to a contact are skipped.
+                            <separator string="Fiscal Positions"/>
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                <button name="action_luumos_shopify_discover_tax_mappings" type="object"
+                                        string="Find Missing Rows" class="btn-secondary"
+                                        icon="fa-search" invisible="state != 'active'"/>
+                                <span class="text-muted">
+                                    The most specific row wins: market before country before
+                                    VAT number. An empty cell matches anything. Shopify has no
+                                    list of the taxes it charges, so "Find Missing Rows" reads
+                                    recent orders for combinations with no row yet.
                                 </span>
                             </div>
-                            <group>
-                                <group string="Match configuration">
-                                    <field name="luumos_shopify_customer_match_field" widget="radio"/>
-                                    <field name="luumos_shopify_customer_backfill_cursor"/>
-                                </group>
-                                <group string="Last import">
-                                    <field name="luumos_shopify_last_customer_import_at" readonly="1"/>
-                                    <field name="luumos_shopify_last_customer_import_summary" readonly="1" nolabel="1"/>
-                                </group>
-                            </group>
-                            <div class="alert alert-info" role="alert">
-                                <strong>Migration logic:</strong>
-                                For each Shopify customer we look up a top-level Odoo
-                                <code>res.partner</code> (<code>parent_id = False</code>,
-                                so an address child that inherited its parent's email is
-                                never mistaken for the customer) where the configured
-                                match field equals the Shopify email (or phone).
-                                On a single match, we set <code>luumos_shopify_external_id</code>
-                                on the Odoo contact and record the
-                                <code>luumos.shopify.external.id</code> customer mapping.
-                                <br/>
-                                <strong>Conflicts and ambiguity</strong> (already-linked
-                                contact pointing elsewhere, more than one Odoo contact
-                                sharing the same email/phone, missing key on the Shopify
-                                side) are logged in the chatter and to the Logs menu —
-                                never silently overwritten or guessed.
-                            </div>
-                        </page>
-                        <page string="Health Checks">
-                            <group string="Stock per location (read-only)">
-                                <div class="oe_button_box mb-2" colspan="2" invisible="state != 'active'">
-                                    <button name="action_luumos_shopify_compare_stock" type="object"
-                                            string="Compare Stock per Location"
-                                            class="btn-secondary"
-                                            icon="fa-balance-scale"/>
-                                    <span class="text-muted ms-2">
-                                        For every mapped location: the stock figure Odoo exports
-                                        against what Shopify shows as available, including items
-                                        only one side has. One CSV per location in the chatter.
-                                        Writes nothing and changes nothing on Shopify.
-                                    </span>
+                            <field name="tax_mapping_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="name"/>
+                                    <field name="luumos_shopify_market_id"/>
+                                    <field name="country_id"/>
+                                    <field name="customer_has_vat" widget="boolean_toggle"/>
+                                    <field name="fiscal_position_id"/>
+                                    <field name="active" widget="boolean_toggle"/>
+                                </list>
+                            </field>
+                            <div invisible="luumos_shopify_apply_tax_in_order != 'create_shopify_tax'">
+                                <separator string="Lines Shopify Charged No Tax On"/>
+                                <div class="text-muted mb-2">
+                                    Such a line takes the row of its ship-to country, else the
+                                    Fallback Tax above, and only then the product's own tax.
                                 </div>
-                                <group colspan="2">
-                                    <field name="luumos_shopify_last_stock_check_at" readonly="1"/>
-                                    <field name="luumos_shopify_last_stock_check_summary" readonly="1"/>
-                                </group>
-                            </group>
+                                <field name="luumos_shopify_country_tax_ids">
+                                    <list editable="bottom">
+                                        <field name="country_id"/>
+                                        <field name="tax_ids" widget="many2many_tags"/>
+                                    </list>
+                                </field>
+                            </div>
                         </page>
-                        <page string="Markets">
-                            <div class="oe_button_box mb-2" invisible="state != 'active'">
+                        <page string="Markets" name="markets">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-2"
+                                 invisible="state != 'active'">
                                 <button name="action_luumos_shopify_import_markets" type="object"
-                                        string="Import Markets from Shopify"
-                                        class="btn-primary"
+                                        string="Import Markets" class="btn-secondary"
                                         icon="fa-cloud-download"/>
-                                <span class="text-muted ms-2">
-                                    Pulls every Shopify Market with its region countries.
-                                    Pricelist mapping (next step) attaches an Odoo pricelist per market.
+                                <span class="text-muted">
+                                    Adds every Shopify market with its countries. Give a market
+                                    a pricelist to price its orders in Odoo with it.
                                 </span>
                             </div>
                             <field name="market_ids">
@@ -363,23 +385,20 @@
                                     <field name="is_primary" widget="boolean_toggle"/>
                                     <field name="is_enabled" widget="boolean_toggle"/>
                                     <field name="region_country_ids" widget="many2many_tags"/>
-                                    <field name="pricelist_id"
-                                           string="Pricelist (next step)"
-                                           help="To be wired in the catalog/pricing iteration."/>
+                                    <field name="pricelist_id"/>
                                     <field name="luumos_shopify_market_id" optional="hide"/>
                                 </list>
                             </field>
-                        </page>
-                        <page string="Discounts">
-                            <div class="oe_button_box mb-2" invisible="state != 'active'">
+                            <separator string="Discounts"/>
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-2"
+                                 invisible="state != 'active'">
                                 <button name="action_luumos_shopify_import_discounts" type="object"
-                                        string="Import Discounts from Shopify"
-                                        class="btn-primary"
+                                        string="Import Discounts" class="btn-secondary"
                                         icon="fa-cloud-download"/>
-                                <span class="text-muted ms-2">
-                                    Mirrors every discount the shop has, code and automatic alike.
-                                    Shopify stays the master: nothing here is pushed back, and a
-                                    discount removed in Shopify is archived on the next import.
+                                <span class="text-muted">
+                                    A read-only copy of every discount of the store. Shopify
+                                    stays the master: a discount removed there is archived
+                                    here on the next import.
                                 </span>
                             </div>
                             <field name="discount_ids" readonly="1">
@@ -400,54 +419,16 @@
                                 </list>
                             </field>
                         </page>
-                        <page string="Tax Mappings">
-                            <div class="alert alert-info" role="alert">
-                                <i class="fa fa-info-circle me-1" title="Information" role="img" aria-label="Information"/>
-                                Mappings are evaluated by specificity:
-                                <strong>Market</strong> (4 pts) &gt;
-                                <strong>Country</strong> (2 pts) &gt;
-                                <strong>VAT condition</strong> (1 pt).
-                                Most-specific match wins; sequence is the tiebreaker.
-                                Empty fields = wildcard. Result is always an Odoo fiscal position
-                                that gets applied to the order partner.
-                            </div>
-                            <field name="tax_mapping_ids">
-                                <list editable="bottom">
-                                    <field name="sequence" widget="handle"/>
-                                    <field name="name"/>
-                                    <field name="luumos_shopify_market_id"/>
-                                    <field name="country_id"/>
-                                    <field name="customer_has_vat" widget="boolean_toggle"/>
-                                    <field name="fiscal_position_id"/>
-                                    <field name="active" widget="boolean_toggle"/>
-                                </list>
-                            </field>
-                            <separator string="Lines Shopify charged no tax on"/>
-                            <div class="text-muted">
-                                Used only when <strong>Order Tax Source</strong> is
-                                "Use the tax Shopify charged". A line with no Shopify
-                                tax gets the row for its ship-to country, else the
-                                fallback tax, and only then the product's own tax.
-                            </div>
-                            <group>
-                                <field name="luumos_shopify_fallback_tax_id"/>
-                            </group>
-                            <field name="luumos_shopify_country_tax_ids">
-                                <list editable="bottom">
-                                    <field name="country_id"/>
-                                    <field name="tax_ids" widget="many2many_tags"/>
-                                </list>
-                            </field>
-                        </page>
-                        <page string="Metafield Mappings">
-                            <div class="oe_button_box mb-2" invisible="state != 'active'">
+                        <page string="Metafields" name="metafields">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-2"
+                                 invisible="state != 'active'">
                                 <button name="action_luumos_shopify_import_metafield_definitions" type="object"
-                                        string="Import Metafield Definitions from Shopify"
-                                        class="btn-primary"
+                                        string="Import Definitions" class="btn-secondary"
                                         icon="fa-cloud-download"/>
-                                <span class="text-muted ms-2">
-                                    Pulls metafield definitions for products, variants, customers, and orders.
-                                    Imported rows are inactive — assign Odoo Field, then tick Active.
+                                <span class="text-muted">
+                                    Adds the metafield definitions of products, variants,
+                                    customers and orders. A new row stays off until you pick
+                                    its Odoo field and switch it on.
                                 </span>
                             </div>
                             <field name="metafield_mapping_ids">
@@ -464,46 +445,37 @@
                                 </list>
                             </field>
                         </page>
-                        <page string="Payment Gateways">
-                            <div class="oe_button_box mb-2" invisible="state != 'active'">
-                                <button name="action_luumos_shopify_import_payment_gateways" type="object"
-                                        string="Import Payment Gateways from Shopify"
-                                        class="luumos_shopify_button"
-                                        icon="fa-cloud-download"/>
-                                <span class="text-muted ms-2">
-                                    Scans the 50 most recent Shopify orders for distinct gateway codes
-                                    and adds new ones. Existing rows are not touched.
-                                </span>
-                            </div>
-                            <field name="payment_gateway_ids">
-                                <list editable="bottom">
-                                    <field name="sequence" widget="handle"/>
-                                    <field name="luumos_shopify_gateway_code"/>
-                                    <field name="luumos_shopify_order_tag_ids" widget="many2many_tags"/>
-                                    <field name="name"/>
-                                    <field name="payment_method_line_id"/>
-                                    <field name="journal_id"/>
-                                    <field name="auto_create_invoice"/>
-                                    <field name="auto_validate_picking"/>
-                                </list>
-                            </field>
-                        </page>
-                        <page string="Lock Periods">
-                            <group string="Lock Finished Orders">
-                                <field name="luumos_shopify_lock_cancelled_orders"/>
-                                <field name="luumos_shopify_lock_returned_orders"/>
-                            </group>
-                            <field name="lock_period_ids">
-                                <list editable="bottom">
-                                    <field name="name"/>
-                                    <field name="date_from"/>
-                                    <field name="date_to"/>
-                                    <field name="active"/>
-                                </list>
-                            </field>
-                        </page>
-                        <page string="Rate Limit">
+                        <page string="Technical" name="technical"
+                              groups="shopify_connector_by_luumos.group_luumos_shopify_manager">
                             <group>
+                                <group string="Connection">
+                                    <field name="luumos_shopify_shop_id"/>
+                                    <field name="luumos_shopify_access_token" password="True" readonly="1"/>
+                                    <field name="luumos_shopify_granted_scopes" readonly="1"
+                                           style="display:block; max-height:6.4em; overflow-y:auto; white-space:normal; word-break:break-word;"/>
+                                    <field name="luumos_shopify_last_call_at"/>
+                                </group>
+                                <group string="API Version">
+                                    <field name="luumos_shopify_api_version"/>
+                                    <field name="luumos_shopify_api_version_id"
+                                           invisible="not luumos_shopify_api_version_ids"
+                                           options="{'no_create': True, 'no_open': True}"/>
+                                    <div colspan="2" invisible="state != 'active'">
+                                        <button name="action_luumos_shopify_fetch_api_versions" type="object"
+                                                string="Fetch API Versions" class="btn-secondary"
+                                                icon="fa-cloud-download"/>
+                                    </div>
+                                    <field name="luumos_shopify_api_version_ids" readonly="1" nolabel="1" colspan="2"
+                                           invisible="not luumos_shopify_api_version_ids">
+                                        <list default_order="handle desc">
+                                            <field name="handle"/>
+                                            <field name="version_display"/>
+                                            <field name="supported"/>
+                                        </list>
+                                    </field>
+                                </group>
+                            </group>
+                            <group string="Rate Limit">
                                 <group>
                                     <field name="luumos_shopify_max_cost_points"/>
                                     <field name="luumos_shopify_restore_rate"/>
@@ -512,12 +484,6 @@
                                     <field name="luumos_shopify_currently_available" readonly="1"/>
                                     <field name="luumos_shopify_last_throttle_at" readonly="1"/>
                                 </group>
-                            </group>
-                        </page>
-                        <page string="Activity">
-                            <group>
-                                <field name="luumos_shopify_last_call_at" readonly="1"/>
-                                <field name="luumos_shopify_last_webhook_at" readonly="1"/>
                             </group>
                         </page>
                     </notebook>
@@ -531,21 +497,52 @@
         <field name="name">luumos.shopify.instance.list</field>
         <field name="model">luumos.shopify.instance</field>
         <field name="arch" type="xml">
-            <list>
+            <list decoration-muted="state in ('paused', 'uninstalled')">
+                <field name="sequence" widget="handle"/>
                 <field name="name"/>
                 <field name="luumos_shopify_shop_domain"/>
-                <field name="luumos_shopify_api_version"/>
-                <field name="state"/>
-                <field name="luumos_shopify_pending_jobs_count"/>
-                <field name="luumos_shopify_dead_letter_count"/>
-                <field name="luumos_shopify_last_webhook_at"/>
+                <field name="company_id" groups="base.group_multi_company" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'active'"
+                       decoration-warning="state == 'paused'"
+                       decoration-danger="state == 'uninstalled'"/>
+                <field name="luumos_shopify_pending_jobs_count" string="Waiting"/>
+                <field name="luumos_shopify_dead_letter_count" string="Failed"
+                       decoration-danger="luumos_shopify_dead_letter_count &gt; 0"/>
+                <field name="luumos_shopify_last_webhook_at" string="Last Webhook" optional="show"/>
+                <field name="luumos_shopify_api_version" optional="hide"/>
             </list>
         </field>
     </record>
 
+    <record id="luumos_shopify_instance_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.instance.search</field>
+        <field name="model">luumos.shopify.instance</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="luumos_shopify_shop_domain"/>
+                <filter name="connected" string="Connected" domain="[('state', '=', 'active')]"/>
+                <filter name="paused" string="Paused" domain="[('state', '=', 'paused')]"/>
+                <filter name="not_connected" string="Not Connected"
+                        domain="[('state', 'in', ('pending_install', 'uninstalled'))]"/>
+                <separator/>
+                <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
     <record id="action_luumos_shopify_instance" model="ir.actions.act_window">
-        <field name="name">Shopify Instances</field>
+        <field name="name">Stores</field>
         <field name="res_model">luumos.shopify.instance</field>
         <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_instance_view_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Connect your first Shopify store</p>
+            <p>
+                Create a store with its myshopify.com address, then press
+                <b>Connect to Shopify</b> to approve the app for that shop.
+            </p>
+        </field>
     </record>
 </odoo>

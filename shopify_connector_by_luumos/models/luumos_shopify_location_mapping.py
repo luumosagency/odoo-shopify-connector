@@ -15,7 +15,7 @@ class ShopifyLocationMapping(models.Model):
     _rec_name = 'luumos_shopify_location_name'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', required=True, ondelete='cascade', index=True,
+        'luumos.shopify.instance', string='Store', required=True, ondelete='cascade', index=True,
     )
     sequence = fields.Integer(default=10)
     active = fields.Boolean(default=True)
@@ -66,7 +66,7 @@ class ShopifyLocationMapping(models.Model):
         help='When a stock export last pushed this location. The wizard\'s '
              'Changed Since mode starts here when no date is given, so '
              'consecutive runs pick up where the previous one stopped. It sits on '
-             'the mapping rather than the instance because the export is per '
+             'the mapping rather than the store because the export is per '
              'location.',
     )
 
@@ -76,7 +76,7 @@ class ShopifyLocationMapping(models.Model):
         string='Stock Comparison', readonly=True, copy=False,
         help='Result of the last "Compare Stock per Location" run for this '
              'location: Odoo\'s exported figure against Shopify\'s available '
-             'quantity. The rows that differ are in the CSV on the instance '
+             'quantity. The rows that differ are in the CSV on the store '
              'chatter.')
 
     _sql_constraints = [

@@ -81,7 +81,7 @@
                 <group string="Group By">
                     <filter name="group_by_operation" string="Operation"
                             context="{'group_by': 'operation'}"/>
-                    <filter name="group_by_instance" string="Instance"
+                    <filter name="group_by_instance" string="Store"
                             context="{'group_by': 'luumos_shopify_instance_id'}"/>
                     <filter name="group_by_success" string="Success"
                             context="{'group_by': 'success'}"/>
