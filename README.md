@@ -44,6 +44,23 @@ odoo-bin -d <database> -i shopify_connector_by_luumos
 
 A step-by-step setup guide follows with the first release.
 
+### Technical names
+
+Every model, field and method of this module carries the `luumos_shopify`
+prefix: models are `luumos.shopify.*` (tables `luumos_shopify_*`), and fields
+and methods added to standard Odoo models are `luumos_shopify_*` and
+`_luumos_shopify_*`. HTTP endpoints live under `/luumos_shopify/`:
+
+- OAuth redirect (the app's *Allowed redirection URL*):
+  `https://<your-odoo>/luumos_shopify/oauth/callback`
+- Compliance webhooks: `https://<your-odoo>/luumos_shopify/webhook/customers/data_request`,
+  `.../customers/redact` and `.../shop/redact`
+- Topic webhooks are registered by the connector after the OAuth install.
+
+None of these names clash with other Shopify connectors, so
+another connector's data can stay in the database during a migration. Never
+let two connectors import from the same store at the same time.
+
 ## Migrating from another connector
 
 Moving an existing Odoo database from another Shopify connector touches orders,

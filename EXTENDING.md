@@ -5,6 +5,9 @@ carrier routing and returns apps plug in through **extension points**: methods
 with a safe default (no-op) that a bridge module overrides with `_inherit`.
 Install the connector on its own and every method below does nothing.
 
+All extension points start with `_luumos_shopify_`, the module's own prefix, so
+a bridge never collides with methods of Odoo or of other connectors.
+
 ## External warehouse (3PL)
 
 A delivery that is already at a warehouse must be cancelled there before Odoo
