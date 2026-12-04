@@ -34,6 +34,8 @@ GraphQL Admin API and HMAC-verified webhooks.
 - Python package `httpx`
 - A Shopify store, and a custom app with the Admin API scopes the connector needs
 
+Each Odoo version has its own branch: [`18.0`](https://github.com/luumosagency/odoo-shopify-connector/tree/18.0), [`19.0`](https://github.com/luumosagency/odoo-shopify-connector/tree/19.0) and [`20.0`](https://github.com/luumosagency/odoo-shopify-connector/tree/20.0). Use the branch that matches your Odoo.
+
 ## Installation
 
 ```bash
