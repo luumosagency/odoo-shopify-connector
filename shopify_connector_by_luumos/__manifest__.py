@@ -43,6 +43,7 @@ Core capabilities:
         'data/ir_cron_payout_data.xml',
         'data/res_partner_data.xml',
         'data/luumos_shopify_order_reason_data.xml',
+        'wizard/luumos_shopify_store_add_wizard_views.xml',
         'views/luumos_shopify_instance_views.xml',
         'views/luumos_shopify_queue_views.xml',
         'views/luumos_shopify_job_views.xml',

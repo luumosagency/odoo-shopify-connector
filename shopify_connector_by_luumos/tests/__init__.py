@@ -96,3 +96,4 @@ from . import test_queue_view_speed
 from . import test_routes
 from . import test_settings
 from . import test_jobs
+from . import test_store_setup
