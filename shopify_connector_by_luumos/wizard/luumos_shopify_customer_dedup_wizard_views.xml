@@ -43,7 +43,7 @@
     </record>
 
     <record id="action_luumos_shopify_customer_dedup_wizard" model="ir.actions.act_window">
-        <field name="name">Customer Dedup</field>
+        <field name="name">Merge Duplicate Customers</field>
         <field name="res_model">luumos.shopify.customer.dedup.wizard</field>
         <field name="view_mode">form</field>
         <field name="target">new</field>

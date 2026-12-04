@@ -110,3 +110,5 @@ access_luumos_shopify_order_edit_request_manager,luumos.shopify.order.edit.reque
 access_luumos_shopify_order_edit_request_line_user,luumos.shopify.order.edit.request.line.user,luumos.shopify.order.edit.request.line,group_luumos_shopify_user,r,
 access_luumos_shopify_order_edit_request_line_manager,luumos.shopify.order.edit.request.line.manager,luumos.shopify.order.edit.request.line,group_luumos_shopify_manager,crud,
 rule_luumos_shopify_instance_company,luumos.shopify.instance: multi-company,luumos.shopify.instance,,crud,"[('company_id', 'in', company_ids)]"
+access_luumos_shopify_job_user,luumos.shopify.job.user,luumos.shopify.job,group_luumos_shopify_user,r,
+rule_luumos_shopify_job_company,luumos.shopify.job: multi-company,luumos.shopify.job,,r,"[('company_id', 'in', company_ids)]"

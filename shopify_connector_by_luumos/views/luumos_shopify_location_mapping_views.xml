@@ -58,7 +58,7 @@
     </record>
 
     <record id="action_luumos_shopify_location_mapping" model="ir.actions.act_window">
-        <field name="name">Location Mappings</field>
+        <field name="name">Locations</field>
         <field name="res_model">luumos.shopify.location.mapping</field>
         <field name="view_mode">list,form</field>
     </record>
