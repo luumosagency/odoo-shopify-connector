@@ -3,10 +3,39 @@
 All notable changes to this project are documented here. Versions follow Odoo's
 `<odoo series>.<major>.<minor>.<patch>` scheme.
 
-## [Unreleased]
+## [Unreleased] — 18.0.1.1.0
 
 ### Added
-- First public version of the connector, prepared for release `18.0.1.0.0`.
+- **Dashboard:** one card per store with its jobs that need attention, the
+  jobs waiting to run, its webhooks and its setup progress.
+- **Needs Attention:** one list of the jobs of every queue that keep failing
+  or gave up, with the error, Retry and Dismiss. All Jobs lists every job.
+- **Add a Store:** paste the store address in any form; Odoo creates the
+  store and opens Shopify's approval page. Shopify brings you back to it.
+- **Setup checklist** on every store: Shopify app, connection, locations,
+  payment methods, products, syncs and webhooks, each ticked from the
+  store's real state, with the button for the next step.
+- Help text on every list that is still empty.
+
+### Changed
+- Settings grouped by area; every switch says what it does, and the
+  scheduled actions behind a switch follow it.
+- The store form is organised by area, says "store" everywhere and drops
+  switches that had no effect.
+- Menus by task: Dashboard, Operations (jobs and queues), Records and
+  Configuration (settings, stores, mappings, tools, technical).
+- Queue jobs read "Order 1001" instead of a Shopify GID; existing jobs are
+  renamed on upgrade.
+- Shop domains are cleaned when saved and must be the store's
+  myshopify.com address.
+
+### Removed
+- The Shopify-green button style: buttons follow Odoo's own styles.
+
+## [18.0.1.0.0] — 2026-12-04
+
+### Added
+- First public version of the connector.
 - Extension points for external warehouses (3PL), carrier routing and returns
   apps, documented in [EXTENDING.md](EXTENDING.md). The connector has no
   dependency outside Odoo Community.
