@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo noupdate="1">
-    <!-- Replacement reasons (codes mirror the warehouse's Studio delivery tags). -->
+    <!-- Replacement reasons. -->
     <record id="reason_humanerror" model="shpfy.order.reason">
         <field name="name">Human error</field>
         <field name="code">humanerror</field>
@@ -37,7 +37,7 @@
         <field name="applies_to">replacement</field>
         <field name="sequence">60</field>
     </record>
-    <!-- Removal reasons (mirror the AfterShip return reasons Customer Care knows). -->
+    <!-- Removal reasons. -->
     <record id="reason_customer_cancelled" model="shpfy.order.reason">
         <field name="name">Customer cancelled</field>
         <field name="code">customercancelled</field>

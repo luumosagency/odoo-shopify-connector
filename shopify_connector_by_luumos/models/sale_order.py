@@ -610,75 +610,69 @@ class SaleOrder(models.Model):
         return super().unlink()
 
     # ------------------------------------------------------------------ #
-    #  Deliveries at JTL go first                                #
+    #  Deliveries at an external warehouse go first                      #
     # ------------------------------------------------------------------ #
     #
-    # jtl_ffn_connector cancels a JTL-synced delivery at JTL before Odoo
-    # cancels it, and keeps it open when the warehouse has started picking. This module
-    # does not depend on it, so every call into it is guarded. Without it the
-    # helpers below fall back to a plain cancel.
+    # A delivery already sent to a warehouse (3PL) is cancelled there before
+    # Odoo cancels or changes it; the warehouse may refuse once it is picking.
+    # The warehouse side is a set of extension points on stock.picking
+    # (``_shpfy_3pl_*``), no-ops unless a bridge module implements them.
 
     _SHPFY_CANCEL_ACTIVITY_PARAM = 'shopify_connector_by_luumos.cancel_activity_user_id'
 
-    def _shpfy_jtl_pickings(self, pickings):
-        """The deliveries in ``pickings`` jtl_ffn_connector would cancel at JTL."""
-        if 'jtl_outbound_inbound_id' not in pickings._fields:
-            return pickings.browse()
-        return pickings.filtered(lambda p: p._jtl_outbound_cancel_applies())
+    def _shpfy_3pl_pickings(self, pickings):
+        """The deliveries in ``pickings`` that are at an external warehouse."""
+        return pickings.filtered(
+            lambda p: p.state not in ('done', 'cancel') and p._shpfy_3pl_applies())
 
     def _shpfy_cancel_deliveries_first(self):
         """Cancel this order's open deliveries before the order itself.
 
-        The deliveries are checked at JTL before anything changes, then
-        cancelled in automated mode (no UserError). Returns ``(status,
+        The deliveries at a warehouse are checked there before anything
+        changes, then cancelled there and in Odoo. Returns ``(status,
         blocked)``:
 
         * ``'ok'``: every open delivery is cancelled, the order may follow;
-        * ``'blocked'``: JTL refuses or cannot be reached for ``blocked``
-          ({picking: 'too_late'|'error'}); nothing was changed;
-        * ``'partial'``: JTL changed status between the check and the cancel.
-          The other deliveries are cancelled at JTL and in Odoo and must stay
-          so; ``blocked`` stay open and the order must not be cancelled.
+        * ``'blocked'``: the warehouse refuses or cannot be reached for
+          ``blocked`` ({picking: 'too_late'|'error'}); nothing was changed;
+        * ``'partial'``: the warehouse changed status between the check and
+          the cancel. The other deliveries are cancelled and must stay so;
+          ``blocked`` stay open and the order must not be cancelled.
         """
         self.ensure_one()
         pickings = self.picking_ids.filtered(lambda p: p.state not in ('done', 'cancel'))
         if not pickings:
             return 'ok', {}
-        if self._shpfy_jtl_pickings(pickings):
-            blocked = pickings._jtl_outbound_cancel_blockers()
-            if blocked:
-                return 'blocked', blocked
-        results = {}
-        pickings.with_context(
-            jtl_outbound_cancel_results=results, skip_cancel_activity=True,
-        ).action_cancel()
-        blocked = {
-            self.env['stock.picking'].browse(picking_id): result
-            for picking_id, result in results.items()
-            if result in ('too_late', 'error')
-        }
+        status, blocked, _released = self._shpfy_3pl_release_pickings(
+            pickings, reason='Customer cancellation, Odoo %s' % self.name)
+        if status == 'blocked':
+            return 'blocked', blocked
+        to_cancel = pickings - pickings.browse([p.id for p in blocked])
+        if to_cancel:
+            to_cancel.with_context(
+                skip_cancel_activity=True, **to_cancel._shpfy_3pl_skip_cancel_context(),
+            ).action_cancel()
         return ('partial', blocked) if blocked else ('ok', {})
 
-    def _shpfy_jtl_release_pickings(self, pickings):
-        """Cancel the JTL outbounds of ``pickings`` before their lines change.
+    def _shpfy_3pl_release_pickings(self, pickings, reason=None):
+        """Cancel ``pickings`` at their warehouse before Odoo changes them.
 
-        For a change that cuts the delivery's moves itself (Remove Items): once
-        a removal has cancelled every move, the delivery is no longer open and
-        jtl_ffn_connector would not cancel its outbound any more. Returns
+        All of them are checked first, so a refusal changes nothing. Returns
         ``(status, blocked, released)`` with status as in
         ``_shpfy_cancel_deliveries_first``. ``released`` are the deliveries
-        cancelled at JTL: hand them to ``_jtl_resend_outbound`` after the change.
+        the warehouse cancelled: after a change that keeps them, hand them to
+        ``_shpfy_3pl_resend``.
         """
-        jtl_pickings = self._shpfy_jtl_pickings(pickings)
+        at_3pl = self._shpfy_3pl_pickings(pickings)
         released = self.env['stock.picking']
-        if not jtl_pickings:
+        if not at_3pl:
             return 'ok', {}, released
-        blocked = jtl_pickings._jtl_outbound_cancel_blockers()
+        blocked = at_3pl._shpfy_3pl_cancel_blockers()
         if blocked:
             return 'blocked', blocked, released
-        for picking in jtl_pickings:
-            result = picking._jtl_try_cancel_outbound(reason=(
-                'Order changed, Odoo %s: outbound is sent again with the '
+        for picking in at_3pl:
+            result = picking._shpfy_3pl_try_cancel(reason=reason or (
+                'Order changed, Odoo %s: the delivery is sent again with the '
                 'remaining lines' % (picking.sale_id.name or picking.name)))
             if result in ('too_late', 'error'):
                 blocked[picking] = result
@@ -688,12 +682,35 @@ class SaleOrder(models.Model):
             return ('partial' if released else 'blocked'), blocked, released
         return 'ok', {}, released
 
+    def _shpfy_3pl_apply_change(self, pickings, apply):
+        """Change this order while its deliveries in ``pickings`` are released.
+
+        ``apply(context)`` makes the change, with ``context`` holding the
+        bridge's skip keys. The deliveries the warehouse cancelled are sent
+        again afterwards. Returns ``{}`` when the change was made, else the
+        blocked deliveries (nothing changed).
+        """
+        self.ensure_one()
+        status, blocked, released = self._shpfy_3pl_release_pickings(pickings)
+        if status == 'blocked':
+            return blocked
+        apply(pickings._shpfy_3pl_skip_cancel_context())
+        if released:
+            released._shpfy_3pl_resend()
+        for picking in blocked:
+            # Only after a status change between the check and the cancel:
+            # the warehouse still has this delivery's old content.
+            picking.message_post(
+                body=_('The order changed, but the warehouse could not cancel this '
+                       'delivery, so it still has the old content. Check it with '
+                       'the warehouse.'),
+                message_type='comment', subtype_xmlid='mail.mt_note')
+        return {}
+
     @api.model
-    def _shpfy_jtl_blocked_message(self, blocked):
+    def _shpfy_3pl_blocked_message(self, blocked):
         pickings = self.env['stock.picking'].browse([p.id for p in blocked])
-        if hasattr(pickings, '_jtl_blocked_message'):
-            return pickings._jtl_blocked_message(blocked)
-        return _('JTL did not cancel: %s') % ', '.join(pickings.mapped('name'))
+        return pickings._shpfy_3pl_blocked_message(blocked)
 
     @api.model
     def _shpfy_cancel_todo_users_setting(self):
@@ -709,7 +726,7 @@ class SaleOrder(models.Model):
         return self.env['res.users'].browse(ids).exists().filtered('active')
 
     def _shpfy_cancel_activity_users(self):
-        """Who gets the To-Do when JTL is too late: every user set in Settings ›
+        """Who gets the To-Do when the warehouse is too late: every user set in Settings ›
         Shopify › Cancel To-Dos For, else the salesperson, else the current user."""
         return (self._shpfy_cancel_todo_users_setting()
                 or self.user_id or self.env.user)
@@ -726,19 +743,19 @@ class SaleOrder(models.Model):
             )
         return activities
 
-    def _shpfy_report_jtl_block(self, blocked, cancelling=False, summary=None, detail=None):
-        """Chatter note + one open To-Do on the order when JTL kept a delivery.
+    def _shpfy_report_3pl_block(self, blocked, cancelling=False, summary=None, detail=None):
+        """Chatter note + one open To-Do on the order when the warehouse kept a delivery.
 
         A repeated import of the same order must not stack notes and To-Dos:
         while one with the same summary is open, nothing is added.
         """
         self.ensure_one()
-        message = self._shpfy_jtl_blocked_message(blocked)
+        message = self._shpfy_3pl_blocked_message(blocked)
         too_late = any(result == 'too_late' for result in blocked.values())
         if summary is None:
             summary = (_('Not cancelled: the warehouse is already picking, use the return process')
                        if too_late else
-                       _('Not cancelled: JTL not reachable, cancel again later'))
+                       _('Not cancelled: the warehouse could not be reached, cancel again later'))
         open_todo = self.activity_ids.filtered(lambda a: a.summary == summary)
         if open_todo:
             return open_todo
@@ -773,75 +790,76 @@ class SaleOrder(models.Model):
     def _shpfy_change_line_qty(self, line, vals, source):
         """Write a quantity coming from Shopify on ``line``, lower or higher.
 
-        jtl_ffn_connector cancels and resends the delivery at JTL, and refuses
-        (UserError) when the warehouse is already picking it or JTL cannot be reached.
-        An import must not fail on that: the quantity stays, CC gets a To-Do,
-        and False is returned.
+        A delivery already at a warehouse is cancelled there and sent again
+        with the new quantity. When the warehouse refuses (already picking) or
+        cannot be reached, an import must not fail: the quantity stays, CC
+        gets a To-Do, and False is returned.
         """
         self.ensure_one()
         writer = line.with_context(shpfy_bypass_lock=True)
-        if not self._shpfy_jtl_pickings(line.move_ids.picking_id | self.picking_ids):
-            writer.write(vals)
-            return True
         old_qty = line.product_uom_qty
-        try:
-            with self.env.cr.savepoint():
-                writer.write(vals)
+        new_qty = vals.get('product_uom_qty')
+        pickings = line.move_ids.picking_id
+        if (new_qty is not None and new_qty > old_qty
+                and line.product_id.type == 'consu'):
+            # Odoo adds the extra units to the open delivery.
+            pickings |= self.picking_ids
+        blocked = self._shpfy_3pl_apply_change(
+            pickings, lambda ctx: writer.with_context(**ctx).write(vals))
+        if not blocked:
             return True
-        except UserError as exc:
-            new_qty = vals.get('product_uom_qty')
-            lower = new_qty is not None and new_qty < old_qty
-            _logger.info('shopify_connector_by_luumos: %s of %s on %s kept: %s',
-                         source, line.product_id.display_name, self.name, exc)
-            text = (_('%(source)s lowers %(product)s to %(qty)s in Shopify, but Odoo '
-                      'kept %(old)s because the delivery could not be changed at JTL.')
-                    if lower else
-                    _('%(source)s raises %(product)s to %(qty)s in Shopify, but Odoo '
-                      'kept %(old)s because the delivery could not be changed at JTL. '
-                      'Send the extra units separately.'))
-            body = Markup('<p>%s</p><p>%s</p>') % (
-                text % {'source': source, 'product': line.product_id.display_name,
-                        'qty': new_qty, 'old': old_qty},
-                str(exc))
-            self.message_post(body=body, message_type='comment',
-                              subtype_xmlid='mail.mt_note')
-            summary = (_('Shopify lowered a quantity that the warehouse still ships') if lower
-                       else _('Shopify raised a quantity that the warehouse no longer takes'))
-            if not self.activity_ids.filtered(lambda a: a.summary == summary):
-                self._shpfy_schedule_cancel_todo(summary, body)
-            return False
+        lower = new_qty is not None and new_qty < old_qty
+        message = self._shpfy_3pl_blocked_message(blocked)
+        _logger.info('shopify_connector_by_luumos: %s of %s on %s kept: %s',
+                     source, line.product_id.display_name, self.name, message)
+        text = (_('%(source)s lowers %(product)s to %(qty)s in Shopify, but Odoo '
+                  'kept %(old)s because the warehouse could not change the delivery.')
+                if lower else
+                _('%(source)s raises %(product)s to %(qty)s in Shopify, but Odoo '
+                  'kept %(old)s because the warehouse could not change the delivery. '
+                  'Send the extra units separately.'))
+        body = Markup('<p>%s</p><p>%s</p>') % (
+            text % {'source': source, 'product': line.product_id.display_name,
+                    'qty': new_qty, 'old': old_qty},
+            message)
+        self.message_post(body=body, message_type='comment',
+                          subtype_xmlid='mail.mt_note')
+        summary = (_('Shopify lowered a quantity that the warehouse still ships') if lower
+                   else _('Shopify raised a quantity that the warehouse no longer takes'))
+        if not self.activity_ids.filtered(lambda a: a.summary == summary):
+            self._shpfy_schedule_cancel_todo(summary, body)
+        return False
 
-    def _shpfy_add_lines_at_jtl(self, commands, products, source):
+    def _shpfy_add_lines(self, commands, products, source):
         """Add order lines coming from Shopify (``commands``: ``(0, 0, vals)``).
 
-        Like ``_shpfy_change_line_qty``: when the delivery is already at JTL,
-        jtl_ffn_connector resends it with the new lines, or refuses when the
-        warehouse is already picking. Then nothing is added and CC gets a To-Do.
+        Like ``_shpfy_change_line_qty``: a delivery already at a warehouse is
+        sent again with the new lines; when the warehouse refuses, nothing is
+        added and CC gets a To-Do.
         """
         self.ensure_one()
         writer = self.with_context(shpfy_bypass_lock=True)
-        if not self._shpfy_jtl_pickings(self.picking_ids):
-            writer.write({'order_line': commands})
+        pickings = (self.picking_ids if any(p.type == 'consu' for p in products)
+                    else self.env['stock.picking'])
+        blocked = self._shpfy_3pl_apply_change(
+            pickings, lambda ctx: writer.with_context(**ctx).write({'order_line': commands}))
+        if not blocked:
             return True
-        try:
-            with self.env.cr.savepoint():
-                writer.write({'order_line': commands})
-            return True
-        except UserError as exc:
-            names = ', '.join(products.mapped('display_name'))
-            _logger.info('shopify_connector_by_luumos: %s adding %s on %s refused: %s',
-                         source, names, self.name, exc)
-            body = Markup('<p>%s</p><p>%s</p>') % (
-                _('%(source)s adds %(products)s in Shopify, but Odoo did not add it '
-                  'because the delivery could not be changed at JTL. Send it '
-                  'separately.') % {'source': source, 'products': names},
-                str(exc))
-            self.message_post(body=body, message_type='comment',
-                              subtype_xmlid='mail.mt_note')
-            summary = _('Shopify added items that the warehouse no longer takes')
-            if not self.activity_ids.filtered(lambda a: a.summary == summary):
-                self._shpfy_schedule_cancel_todo(summary, body)
-            return False
+        names = ', '.join(products.mapped('display_name'))
+        message = self._shpfy_3pl_blocked_message(blocked)
+        _logger.info('shopify_connector_by_luumos: %s adding %s on %s refused: %s',
+                     source, names, self.name, message)
+        body = Markup('<p>%s</p><p>%s</p>') % (
+            _('%(source)s adds %(products)s in Shopify, but Odoo did not add it '
+              'because the warehouse could not change the delivery. Send it '
+              'separately.') % {'source': source, 'products': names},
+            message)
+        self.message_post(body=body, message_type='comment',
+                          subtype_xmlid='mail.mt_note')
+        summary = _('Shopify added items that the warehouse no longer takes')
+        if not self.activity_ids.filtered(lambda a: a.summary == summary):
+            self._shpfy_schedule_cancel_todo(summary, body)
+        return False
 
     def _shpfy_cancel_to_credit_note(self, reason=None, message=None):
         """Cancel a Shopify order in Odoo, reversing posted invoices to credit notes.
@@ -885,14 +903,14 @@ class SaleOrder(models.Model):
                 'deliveries — skipping Odoo cancel.', self.name)
             return False
 
-        # Deliveries at JTL go first: the warehouse may already be picking them.
+        # Deliveries at a warehouse go first: it may already be picking them.
         # Callers that cannot take a UserError run this step themselves first;
         # here it is a no-op for them (no open delivery left).
         status, blocked = self._shpfy_cancel_deliveries_first()
         if status == 'blocked':
-            raise UserError(self._shpfy_jtl_blocked_message(blocked))
+            raise UserError(self._shpfy_3pl_blocked_message(blocked))
         if status == 'partial':
-            self._shpfy_report_jtl_block(blocked, cancelling=True)
+            self._shpfy_report_3pl_block(blocked, cancelling=True)
             return False
 
         # Cancel the order (bypass the interactive cancel warning).
@@ -2134,7 +2152,7 @@ class SaleOrder(models.Model):
         push (which sends the difference) must not disagree about which lines
         belong to a product.
 
-        A free ``[Replacement]`` line (sale_order_replacement) sits right after
+        A free ``[Replacement]`` line (Replace Items wizard) sits right after
         the line it replaces, i.e. between a product and its discount (otherwise
         the discount would never be credited). It is stepped over without counting
         towards the two lines, and never owns a service line of its own.
@@ -2209,8 +2227,8 @@ class SaleOrder(models.Model):
         max_seq = max((l.sequence for l in all_order_lines), default=10)
         remaining = self._shpfy_returnable_by_line(all_order_lines)
         # Idempotent replay: a ReturnLineItem already credited is never credited
-        # twice, however the line got there (this handler, or the AfterShip
-        # wizard that ran first).
+        # twice, however the line got there (this handler, or a returns-app
+        # bridge that ran first).
         already = {l.shpfy_return_line_id for l in all_order_lines
                    if l.shpfy_return_line_id}
 
@@ -2310,9 +2328,7 @@ class SaleOrderLine(models.Model):
         string='Gift Card Line', copy=False,
         help='This line was imported from a Shopify gift-card line item, not '
              'from a regular product variant.')
-    # Zero-price line added by the Replace Items wizard. Same field name as the
-    # sale_order_replacement module so the column (and the Records "Kind =
-    # Replacement" filter) is shared when both are installed.
+    # Zero-price line added by the Replace Items wizard.
     is_replacement = fields.Boolean(
         string='Replacement Line', copy=False,
         help='Zero-price line added by the Shopify Replace Items wizard; maps to '
@@ -2342,8 +2358,8 @@ class SaleOrderLine(models.Model):
     # The free-text note that rides along with the reason on an
     # OUTBOUND returnCreate. Shopify types `returnReasonNote` as String, so the
     # raw False of an empty field was rejected before the mutation even ran
-    # ("Could not coerce value false to String") on every JTL-sourced return —
-    # whose reason is free text and is deliberately NOT mapped to an enum. The
+    # ("Could not coerce value false to String") on every return whose reason
+    # is free text (a warehouse return, for example) and is deliberately NOT mapped to an enum. The
     # payload builder sends '' when this is empty: no note is the honest
     # payload, and inventing one would put a made-up reason in front of the
     # customer.
@@ -2360,12 +2376,8 @@ class SaleOrderLine(models.Model):
     # find "the goods going out in exchange for the goods coming back" — there
     # is no other link between the two halves.
     #
-    # `aftership_tracking_connector` keeps the same link as
-    # `aftership_exchange_return_picking_id`. The builder below also READS that
-    # field when it is present (soft feature-detect through `_fields`, never an
-    # import — shopify_connector_by_luumos does not depend on AfterShip and must
-    # install without it); this field is the one the Odoo-side flows write, and
-    # it wins where both are set.
+    # A returns-app bridge that links exchanges its own way extends
+    # ``shpfy.return.queue.line._shpfy_exchange_replacement_lines``.
     shpfy_exchange_return_picking_id = fields.Many2one(
         'stock.picking', string='Exchange For Return', index='btree_not_null',
         copy=False, ondelete='set null',

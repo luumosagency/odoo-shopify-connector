@@ -19,7 +19,7 @@
         no custom views declared, so the native list/form render.
     -->
 
-    <!-- Dedicated list views (AfterShip-style columns). Each carries a high
+    <!-- Dedicated list views. Each carries a high
          `priority` so it is NEVER auto-selected as a model's default list, and is
          used ONLY via its action's `view_id` — so the native product / transfer
          lists are untouched. Forms fall back to the native form. -->
@@ -264,7 +264,7 @@
         <field name="view_id" ref="shpfy_records_delivery_list"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">No exchange deliveries yet</p>
-            <p>Outgoing deliveries built for AfterShip exchange RMAs on Shopify orders appear here, with their Shopify fulfillment sync state.</p>
+            <p>Outgoing deliveries of exchanges on Shopify orders appear here, with their Shopify fulfillment sync state.</p>
         </field>
     </record>
 

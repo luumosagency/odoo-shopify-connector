@@ -174,7 +174,7 @@ class ShopifyInstance(models.Model):
     #
     # Ships ON — it is the intended shape of a return in this module. Switch it
     # off per instance if another module already creates
-    # the negative lines for that shop (the AfterShip return wizard does), so
+    # the negative lines for that shop (a returns-app bridge may), so
     # the two never both mint them.
     shpfy_return_creates_credit_lines = fields.Boolean(
         string='Returns Create Credit Lines', default=True,

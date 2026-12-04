@@ -240,7 +240,7 @@ query shpfyOrderFulfillmentLineItems($orderId: ID!) {
 
 # The return somebody else already created.
 #
-# AfterShip's own Shopify integration can create the return at RMA approval,
+# A returns app (AfterShip, for example) can create the return at RMA approval,
 # racing this queue. Shopify then rejects our ``returnCreate`` with an
 # invalid-quantity userError, because the returnable quantity is already
 # consumed by a return that exists and matches. Adopting

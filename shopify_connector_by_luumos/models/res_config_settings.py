@@ -83,7 +83,7 @@ class ResConfigSettings(models.TransientModel):
         string='Process Cancel Requests',
         config_parameter='shopify_connector_by_luumos.process_cancel_requests',
         help='Customers ask to cancel an order, or to remove items, in their '
-             'Shopify account. ON: Odoo checks each request (JTL first) and '
+             'Shopify account. ON: Odoo checks each request (warehouse first) and '
              'cancels the order or removes the items, then marks the request '
              'resolved in Shopify. Needs Sync Order Cancels and Sync Order '
              'Removals on.',
@@ -95,7 +95,7 @@ class ResConfigSettings(models.TransientModel):
         'res.users', 'shpfy_settings_cancel_todo_user_rel', 'config_id', 'user_id',
         string='Cancel To-Dos For',
         help='Each gets the To-Do when a cancellation or a lower quantity could not '
-             'be applied because the warehouse is already picking the delivery (or JTL '
+             'be applied because the warehouse is already picking the delivery (or '
              'could not be reached). Empty: the salesperson of the order.',
     )
 

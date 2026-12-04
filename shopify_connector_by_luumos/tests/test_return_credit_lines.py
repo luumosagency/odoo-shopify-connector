@@ -199,9 +199,6 @@ class TestShpfyReturnCreditLines(TestShpfyRefundReturn):
     def test_the_discount_behind_a_replacement_line_still_belongs_to_the_item(self):
         """Product, free [Replacement], discount -> the discount is the
         paid item's; the replacement owns none."""
-        SOL = self.env['sale.order.line']
-        if 'is_replacement' not in SOL._fields:
-            self.skipTest("sale_order_replacement is not installed")
         discount = self.env['product.product'].create({
             'name': 'Discount', 'default_code': 'shopifydiscountproduct',
             'type': 'service'})
@@ -247,7 +244,7 @@ class TestShpfyReturnCreditLines(TestShpfyRefundReturn):
         self.assertEqual(len(self._negatives(order)), 1)
 
     def test_a_credit_line_another_module_already_made_is_respected(self):
-        """The AfterShip wizard mints its own negative lines. If it ran first,
+        """A returns-app bridge may mint its own negative lines. If it ran first,
         this handler must not mint a second set."""
         order = self._order([self._beanie(qty=2)])
         self.env['sale.order.line'].create({

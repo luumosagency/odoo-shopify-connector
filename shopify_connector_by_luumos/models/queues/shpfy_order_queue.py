@@ -191,7 +191,7 @@ class ShpfyOrderQueueLine(models.Model):
                 instance, order_record, before.get('shpfy_tags'), body)
             Mapper._shpfy_set(instance, order_record, 'order', external_id)
             # Order edits: a delivery address the customer changed in Shopify
-            # moves the open deliveries (resent to JTL when already there).
+            # moves the open deliveries (resent to the warehouse when already there).
             self._shpfy_sync_shipping_address(order_record, body)
             # While the order is still UN-invoiced, correct the
             # SO line quantities from the edited Shopify body BEFORE the payment
@@ -394,17 +394,17 @@ class ShpfyOrderQueueLine(models.Model):
         if order.state == 'cancel':
             return False
         if not order.picking_ids.filtered(lambda p: p.state == 'done'):
-            # Deliveries at JTL first, outside the savepoint below: a JTL status
+            # Deliveries at a warehouse first, outside the savepoint below: a status
             # change mid-way leaves deliveries cancelled that must stay so.
             # Shopify is cancelled already, so a refusal means the warehouse
             # ships an order the customer no longer pays for: CC has to act.
             status, blocked = order._shpfy_cancel_deliveries_first()
             if status != 'ok':
-                order._shpfy_report_jtl_block(
+                order._shpfy_report_3pl_block(
                     blocked, cancelling=True,
                     summary=_('Cancelled in Shopify but not at the warehouse: check the delivery'),
                     detail=_('The order is cancelled in Shopify, but Odoo kept it '
-                             'open because a delivery could not be cancelled at JTL.'))
+                             'open because the warehouse could not cancel a delivery.'))
                 return False
         try:
             with self.env.cr.savepoint():
@@ -1480,8 +1480,8 @@ class ShpfyOrderQueueLine(models.Model):
             'client_order_ref': body.get('name'),
             'date_order': self._shpfy_parse_dt(body.get('createdAt')) or fields.Datetime.now(),
         })
-        # The order's language (the Language field custom_return_delivery_slip
-        # adds) drives the AfterShip mail language and the return slip.
+        # The order's language, when the order has one (another module adds
+        # it), drives customer mails and documents.
         if customer_lang and 'lang' in SaleOrder._fields:
             order_vals['lang'] = customer_lang
         if currency:
@@ -1915,7 +1915,7 @@ class ShpfyOrderQueueLine(models.Model):
         than post raw stock moves we drive the STANDARD outgoing picking to done
         for exactly the fulfilled quantities (per-line, matched by
         ``shpfy_line_id``), leaving a backorder for any unfulfilled remainder. This
-        keeps the delivery record intact (tracking, AfterShip, returns linkage, the
+        keeps the delivery record intact (tracking, returns linkage, the
         per-picking fulfillment sync all key off the picking) and keeps inventory
         valuation correct via the normal move validation.
 
@@ -1937,12 +1937,10 @@ class ShpfyOrderQueueLine(models.Model):
             return False
         # Flag the open outgoing picking(s) as fulfilled-on-Shopify in the OUTER
         # transaction — BEFORE the savepoint-isolated (and possibly failing)
-        # validation below. The stamp is what keeps the JTL FFN outbound cron
-        # (which sweeps all draft/assigned deliveries every 5 min) from ever
-        # pushing goods that already shipped on Shopify. Doing it here, not only
+        # validation below. The stamp is what tells a warehouse bridge never to
+        # send goods that already shipped on Shopify. Doing it here, not only
         # inside the validation, means the guard survives even if the validation
-        # hiccups and leaves the picking open — closing the JTL race for good
-        #. It is authoritative regardless of Odoo's picking state (the
+        # hiccups and leaves the picking open. It is authoritative regardless of Odoo's picking state (the
         # order IS fulfilled on Shopify) and idempotent on replay.
         self._shpfy_flag_fulfilled_pickings(instance, order, body)
         try:
@@ -1969,15 +1967,15 @@ class ShpfyOrderQueueLine(models.Model):
     def _shpfy_flag_fulfilled_pickings(self, instance, order, body):
         """Stamp the Shopify fulfillment link on the order's open outgoing
         picking(s) so an already-fulfilled order is permanently marked as
-        fulfilled-on-Shopify (JTL bottleneck guard).
+        fulfilled-on-Shopify (warehouse guard).
 
         Runs in the OUTER transaction, before ``_shpfy_validate_fulfilled_picking``
         drives the delivery to ``done`` in its own savepoint. The point is
-        durability: the JTL FFN outbound cron sweeps every draft/assigned delivery
-        of a configured picking type, and its domain skips pickings that already
-        carry ``shpfy_fulfillment_id``. Stamping here — not only after a successful
-        validation — means that even if the validation fails and leaves the
-        picking open, JTL still won't push goods that already shipped on Shopify.
+        durability: a warehouse bridge that sends open deliveries must skip the
+        ones that carry ``shpfy_fulfillment_id``. Stamping here — not only after a
+        successful validation — means that even if the validation fails and
+        leaves the picking open, goods that already shipped on Shopify are not
+        sent to the warehouse.
 
         A delivery is stamped only with the fulfillment that shipped one of its
         own lines (``_shpfy_fulfillment_for_picking``): an insurance-only
@@ -1985,7 +1983,7 @@ class ShpfyOrderQueueLine(models.Model):
 
         Only the current picking is stamped; a backorder spawned by a PARTIAL
         validation is the genuinely unfulfilled remainder and is deliberately left
-        unstamped so it can still route to JTL. Idempotent: pickings that already
+        unstamped so it can still go to the warehouse. Idempotent: pickings that already
         carry a fulfillment id are skipped.
         """
         if not self._shpfy_first_fulfillment_gid(body):
@@ -1997,7 +1995,7 @@ class ShpfyOrderQueueLine(models.Model):
             # Only the fulfillment that shipped THIS delivery's goods marks it as
             # fulfilled-on-Shopify. An insurance-only fulfillment (Shopify fulfils
             # the shipping-insurance line seconds after checkout) covers no goods,
-            # so it must not stop JTL from shipping the delivery.
+            # so it must not stop the warehouse from shipping the delivery.
             fulfillment_gid = self._shpfy_fulfillment_for_picking(picking, body, taken)
             if not fulfillment_gid:
                 continue
@@ -2167,7 +2165,7 @@ class ShpfyOrderQueueLine(models.Model):
 
         A fulfillment counts only when one of its line items is a line this
         delivery moves. An insurance-only fulfillment, or one that shipped another
-        location's goods, never matches, so it neither blocks JTL on this delivery
+        location's goods, never matches, so it neither blocks the warehouse on this delivery
         nor collides with the delivery it really belongs to. A fulfillment that
         carries no line items at all (an incomplete payload) keeps the old
         behaviour and matches. ``taken`` holds GIDs already on another delivery:
@@ -2340,8 +2338,8 @@ class ShpfyOrderQueueLine(models.Model):
         customer care corrected in Odoo is never reverted by a later update,
         and an order imported before this existed only gets its key stored.
 
-        Deliveries already at JTL are cancelled there and sent again with the
-        new address. Warehouse already picking, or JTL unreachable: that delivery
+        Deliveries already at a warehouse are cancelled there and sent again
+        with the new address. Warehouse already picking, or unreachable: that delivery
         keeps the old address and CC gets a To-Do. The carrier is allocated
         again when country or zip changed, unless the customer chose it in
         Shopify. Fiscal position and taxes stay as they were.
@@ -2377,7 +2375,7 @@ class ShpfyOrderQueueLine(models.Model):
                 message_type='comment', subtype_xmlid='mail.mt_note')
             return False
 
-        status, blocked, released = order._shpfy_jtl_release_pickings(pickings)
+        status, blocked, released = order._shpfy_3pl_release_pickings(pickings)
         if status == 'blocked':
             changeable = Picking
         else:
@@ -2399,10 +2397,10 @@ class ShpfyOrderQueueLine(models.Model):
             changeable.write({'partner_id': new_partner.id})
             moved = (old_partner.country_id != new_partner.country_id
                      or (old_partner.zip or '') != (new_partner.zip or ''))
-            if moved and hasattr(changeable, '_carrier_allocation_force_recompute'):
-                changeable._carrier_allocation_force_recompute()
+            if moved:
+                changeable._shpfy_delivery_address_moved()
             if released:
-                released._jtl_resend_outbound()
+                released._shpfy_3pl_resend()
             order.message_post(
                 body=Markup('<p>%s</p><p>%s<br/>%s</p><p>%s</p>') % (
                     _('Shopify changed the delivery address.'),
@@ -2415,13 +2413,13 @@ class ShpfyOrderQueueLine(models.Model):
             too_late = any(result == 'too_late' for result in blocked.values())
             summary = (_('Shopify changed the address, the warehouse is already picking')
                        if too_late else
-                       _('Shopify changed the address, JTL not reachable'))
+                       _('Shopify changed the address, the warehouse could not be reached'))
             detail = Markup('%s<br/>%s<br/>%s<br/>%s') % (
                 _('The customer changed the delivery address in Shopify, but these '
                   'deliveries still go to the old address. Change it with the warehouse '
                   'or by hand.'),
                 _('Old: %s') % old_label, _('New: %s') % new_label,
-                order._shpfy_jtl_blocked_message(blocked))
+                order._shpfy_3pl_blocked_message(blocked))
             order._shpfy_cc_todo(summary, detail)
         return bool(changeable)
 
@@ -2633,7 +2631,7 @@ class ShpfyOrderQueueLine(models.Model):
                             svc.with_context(shpfy_bypass_lock=True).write({
                                 'product_uom_qty': 0, 'price_unit': svc.price_unit})
                 else:
-                    # The delivery may already be at JTL: it is sent again
+                    # The delivery may already be at a warehouse: it is sent again
                     # with the extra units, or CC gets a To-Do (order edits).
                     order._shpfy_change_line_qty(line, vals, _('An order edit'))
 
@@ -2681,12 +2679,12 @@ class ShpfyOrderQueueLine(models.Model):
             elif keep:
                 new_cmds.append(cmd)
         if new_cmds:
-            # The delivery may already be at JTL: it is sent again with the
+            # The delivery may already be at a warehouse: it is sent again with the
             # new lines, or CC gets a To-Do (order edits).
             products = self.env['product.product'].browse([
                 cmd[2]['product_id'] for cmd in new_cmds
                 if cmd[2].get('shpfy_line_id') and cmd[2].get('product_id')])
-            order._shpfy_add_lines_at_jtl(new_cmds, products, _('An order edit'))
+            order._shpfy_add_lines(new_cmds, products, _('An order edit'))
 
     def _shpfy_resolve_variant(self, instance, node):
         """Resolve a Shopify line item to a product.product.
@@ -2926,12 +2924,8 @@ class ShpfyOrderQueueLine(models.Model):
         customer chose at checkout, so automatic carrier routing does not
         replace it.
 
-        Supports a routing module that marks pinned orders with a boolean
-        ``carrier_allocation_locked`` field out of the box; another routing
-        module overrides this method. Empty when no such module is installed.
+        Empty by default; a carrier-routing bridge overrides it.
         """
-        if 'carrier_allocation_locked' in self.env['sale.order']._fields:
-            return {'carrier_allocation_locked': True}
         return {}
 
     # ------------------------------------------------------------------ #

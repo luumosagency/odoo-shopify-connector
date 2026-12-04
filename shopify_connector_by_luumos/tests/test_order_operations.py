@@ -57,7 +57,7 @@ def _fulfillments(display_status='IN_TRANSIT', status='SUCCESS'):
         'createdAt': '2026-10-11T09:14:02Z',
         'deliveredAt': None,
         'estimatedDeliveryAt': '2026-10-15T09:00:00Z',
-        'location': {'id': 'gid://shopify/Location/1', 'name': 'JTL Fulfillment'},
+        'location': {'id': 'gid://shopify/Location/1', 'name': 'Warehouse 3PL'},
         'trackingInfo': [{'company': 'DHL', 'number': 'JJD0099',
                           'url': 'https://track/JJD0099'}],
     }]
@@ -324,7 +324,7 @@ class TestShpfyOrderOperations(TransactionCase):
         self.assertEqual(rows.shpfy_external_id, FULFILLMENT_GID)
         self.assertEqual(rows.shpfy_name, '#1001.1')
         self.assertEqual(rows.status, 'success')
-        self.assertEqual(rows.shpfy_location_name, 'JTL Fulfillment')
+        self.assertEqual(rows.shpfy_location_name, 'Warehouse 3PL')
 
     def test_the_delivery_status_is_what_shopify_displays(self):
         """IN_TRANSIT is the line a human reads; SUCCESS alone says nothing."""

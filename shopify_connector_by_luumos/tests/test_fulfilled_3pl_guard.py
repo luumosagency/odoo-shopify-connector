@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""An already-fulfilled Shopify order must not be swept into JTL.
+"""An already-fulfilled Shopify order must not be sent to the warehouse.
 
-The JTL FFN outbound cron sweeps every draft/assigned delivery of a configured
-picking type every 5 minutes. A Shopify order imported ALREADY FULFILLED has
-shipped outside JTL, so its delivery must never be pushed to the JTL FFN.
+A warehouse bridge sends open deliveries to the warehouse. A Shopify order
+imported ALREADY FULFILLED has shipped outside it, so its delivery must never
+be sent.
 
 ``_shpfy_flag_fulfilled_pickings`` stamps ``shpfy_fulfillment_id`` on the order's
 open outgoing delivery in the OUTER import transaction — before the (savepoint,
-may-fail) validation — and the JTL outbound domain skips pickings carrying that
+may-fail) validation — and a warehouse bridge skips pickings carrying that
 id. Stamping in the outer transaction is what makes the guard survive a
 validation hiccup that leaves the picking open. Offline: builds a confirmed
 order and calls the flag helper directly.
@@ -18,7 +18,7 @@ FULFILLMENT_GID = 'gid://shopify/Fulfillment/9900112233'
 
 
 @tagged('post_install', '-at_install')
-class TestFulfilledJtlGuard(TransactionCase):
+class TestFulfilled3plGuard(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
@@ -26,9 +26,9 @@ class TestFulfilledJtlGuard(TransactionCase):
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
         cls.instance = cls.env['shpfy.instance'].create({
-            'name': 'Fulfilled JTL Guard Test Shop',
+            'name': 'Fulfilled Warehouse Guard Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'fulfilled-jtl-guard.myshopify.com',
+            'shpfy_shop_domain': 'fulfilled-warehouse-guard.myshopify.com',
             'shpfy_currency_code': 'CHF',
         })
         order_queue = cls.env['shpfy.order.queue'].create({
@@ -67,7 +67,7 @@ class TestFulfilledJtlGuard(TransactionCase):
             lambda p: p.picking_type_code == 'outgoing')
 
     def test_flag_stamps_fulfillment_id_on_delivery(self):
-        """A FULFILLED import flags the delivery so the JTL cron skips it."""
+        """A FULFILLED import flags the delivery so the warehouse bridge skips it."""
         order = self._confirmed_order()
         picking = self._delivery(order)
         self.assertTrue(picking, 'confirm must create an outgoing delivery')
@@ -79,7 +79,7 @@ class TestFulfilledJtlGuard(TransactionCase):
 
         self.assertEqual(
             picking.shpfy_fulfillment_id, FULFILLMENT_GID,
-            'delivery must be stamped fulfilled-on-Shopify so JTL skips it')
+            'delivery must be stamped fulfilled-on-Shopify so the warehouse skips it')
         # And it is discoverable by the external-id map (returns/tracking + echo).
         mapped = self.env['shpfy.external.id']._shpfy_resolve(
             self.instance, 'fulfillment', FULFILLMENT_GID)
@@ -101,8 +101,8 @@ class TestFulfilledJtlGuard(TransactionCase):
         self.assertNotIn(picking.state, ('done', 'cancel'),
                          'flagging must not itself validate the delivery')
 
-    def test_no_fulfillment_node_leaves_picking_free_for_jtl(self):
-        """No fulfillment id → picking left unstamped, still eligible for JTL."""
+    def test_no_fulfillment_node_leaves_picking_free_for_the_warehouse(self):
+        """No fulfillment id → picking left unstamped, still goes to the warehouse."""
         order = self._confirmed_order()
         picking = self._delivery(order)
 
@@ -129,10 +129,10 @@ INSURANCE_LINE_GID = 'gid://shopify/LineItem/7700998877'
 
 
 @tagged('post_install', '-at_install')
-class TestInsuranceFulfillmentLeavesJtl(TestFulfilledJtlGuard):
+class TestInsuranceFulfillmentLeaves3pl(TestFulfilled3plGuard):
     """Shopify can fulfil a shipping-insurance line seconds after checkout.
     That fulfillment covers no goods, so it must not mark the goods delivery as
-    fulfilled-on-Shopify (JTL would never ship it), and on an order split over
+    fulfilled-on-Shopify (the warehouse would never ship it), and on an order split over
     two deliveries it must not be linked twice (the import dead-lettered)."""
 
     def _goods_order(self):
@@ -145,7 +145,7 @@ class TestInsuranceFulfillmentLeavesJtl(TestFulfilledJtlGuard):
         return {'id': gid, 'status': 'success',
                 'fulfillmentLineItems': [{'quantity': 1, 'lineItem': {'id': line_gid}}]}
 
-    def test_insurance_only_fulfillment_leaves_delivery_for_jtl(self):
+    def test_insurance_only_fulfillment_leaves_delivery_for_the_warehouse(self):
         order = self._goods_order()
         picking = self._delivery(order)
         body = {'displayFulfillmentStatus': 'PARTIALLY_FULFILLED',
@@ -155,7 +155,7 @@ class TestInsuranceFulfillmentLeavesJtl(TestFulfilledJtlGuard):
         self.queue._shpfy_flag_fulfilled_pickings(self.instance, order, body)
 
         self.assertFalse(picking.shpfy_fulfillment_id,
-                         'an insurance-only fulfillment must not block JTL')
+                         'an insurance-only fulfillment must not block the warehouse')
 
     def test_goods_fulfillment_wins_over_earlier_insurance_one(self):
         order = self._goods_order()

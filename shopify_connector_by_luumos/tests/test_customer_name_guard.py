@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """A Shopify account with a partial name never replaces a contact's full name,
-and an order address fills a matched contact's missing city (otherwise JTL
-rejects deliveries with "No lastname" / "City field is required")."""
+and an order address fills a matched contact's missing city (otherwise a
+warehouse rejects deliveries with "No lastname" / "City field is required")."""
 import copy
 import json
 

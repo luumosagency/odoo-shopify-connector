@@ -294,7 +294,7 @@ class ResPartner(models.Model):
         city matches a contact that has none. When the Shopify account's
         default address has no city but the order's address has one, the
         delivery would otherwise go to the contact without a city ("City field
-        is required" at JTL). Only empty fields are filled; a
+        is required" at the warehouse). Only empty fields are filled; a
         value already on the contact is never changed."""
         self.ensure_one()
         fill = {f: vals[f] for f in self._SHPFY_FILLABLE_ADDRESS_FIELDS

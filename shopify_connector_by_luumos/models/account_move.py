@@ -263,14 +263,13 @@ class AccountMove(models.Model):
     def _shpfy_is_exchange_credit_note(self):
         """True for the credit note of an exchange's returned goods.
 
-        Read from ``aftership_tracking_connector`` when it is installed (not a
-        dependency, hence the ``_fields`` probe). The close runner also refuses
-        any return Shopify reports with exchange items, so this is the cheap
-        early skip, not the only guard.
+        Extension point, False by default: a returns-app bridge that builds
+        exchanges with their own credit notes says which ones they are. The
+        close runner also refuses any return Shopify reports with exchange
+        items, so this is the cheap early skip, not the only guard.
         """
         self.ensure_one()
-        return bool('aftership_is_exchange_credit_note' in self._fields
-                    and self.aftership_is_exchange_credit_note)
+        return False
 
     def _invoice_paid_hook(self):
         """A pay-later order is marked paid in Shopify once its invoice is.

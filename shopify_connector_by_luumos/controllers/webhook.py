@@ -59,7 +59,7 @@ TOPIC_ROUTES = {
     'products/update':              ('shpfy.product.queue.line',     'inbound', 'shopify_connector_by_luumos.sync_product'),
     'products/delete':              ('shpfy.product.queue.line',     'inbound', 'shopify_connector_by_luumos.sync_product'),
     # inventory_levels/* (Shopify -> Odoo stock) is DELIBERATELY NOT ROUTED.
-    # Odoo/JTL is the authoritative stock master; stock only ever flows
+    # Odoo is the authoritative stock master; stock only ever flows
     # Odoo -> Shopify. Routing these would create an inbound shpfy.stock.queue
     # line for every storefront stock change — noise/conflict with no effect,
     # since inbound application is hard-disabled (see

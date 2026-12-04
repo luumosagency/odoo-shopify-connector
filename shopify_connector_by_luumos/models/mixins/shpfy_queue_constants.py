@@ -26,8 +26,8 @@ SHPFY_READY_SYNCS = {
     'refund',       # inbound refund -> credit note
     'stock',        # inbound inventory + outbound export
     'metafield',    # push/pull metafields
-    'order_removal',     # outbound refund (sale_order_removal wizard)
-    'order_replacement', # outbound order edit (sale_order_replacement wizard)
+    'order_removal',     # outbound refund (Remove Items wizard)
+    'order_replacement', # outbound order edit (Replace Items wizard)
     'order_cancel',      # outbound orderCancel + credit-note settlement (Cancel in Shopify wizard)
     # 'payment' stays locked: payouts run via their own (manual) finance crons,
     # not the queue toggle, and are the least-verified handler.

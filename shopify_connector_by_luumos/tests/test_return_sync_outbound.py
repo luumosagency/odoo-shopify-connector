@@ -1192,7 +1192,7 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
     def test_an_empty_note_is_sent_as_a_string_never_as_false(self):
         """Shopify types returnReasonNote as String, and the raw False
         of an empty field was rejected — 'Could not coerce value false to
-        String' — on every JTL-sourced return."""
+        String' — on every return with a free-text reason."""
         _order, negative, _picking, line, _p = self._create_setup()
         self.assertFalse(negative.shpfy_return_note)
         _result, fake = self._run(line)
@@ -1317,7 +1317,7 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
     def test_a_half_stamped_batch_refuses_rather_than_splitting_the_return(self):
         """The race the enqueue-time filter cannot catch: the batch was clean
         when it was queued, and by the time it drains something else (the
-        return import, AfterShip) has returned part of it on Shopify. Sending
+        return import, a returns app) has returned part of it on Shopify. Sending
         the rest splits one Odoo return across two Shopify returns; sending all
         of it returns the stamped half twice."""
         order, _invoice = self._sold(lines=[
@@ -1381,10 +1381,10 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
         self.assertIn('no fulfillment line item', str(exc))
         self.assertNotIn('shpfyReturnCreate', self._ops(fake))
 
-    # -- the return AfterShip already made ------------------------------- #
+    # -- the return a returns app already made --------------------------- #
 
     def test_an_invalid_quantity_error_adopts_the_return_shopify_already_has(self):
-        """AfterShip's own Shopify integration creates the return at RMA
+        """A returns app's own Shopify integration creates the return at RMA
         approval and races this queue. Failing would leave Odoo
         holding a return Shopify knows nothing about, and no retry could ever
         succeed."""
@@ -1878,14 +1878,20 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         self.assertFalse(line)
         self.assertTrue(any('return transfer' in p for p in problems), problems)
 
-    def test_the_legacy_aftership_tag_is_probed_never_assumed(self):
-        """shopify_connector_by_luumos does not depend on aftership_tracking_connector and
-        must install without it, so its link field is read through
-        ``_fields`` — it is simply absent here."""
-        self.assertNotIn('aftership_exchange_return_picking_id',
-                         self.env['sale.order.line']._fields)
-        _o, _n, _p, _r, line, _problems = self._exchange_setup()
+    def test_a_bridge_can_add_its_own_exchange_lines(self):
+        """``_shpfy_exchange_replacement_lines`` is an extension point: a
+        returns-app bridge adds the lines it tagged its own way."""
+        _o, _n, picking, _r, line, _problems = self._exchange_setup()
+        Queue = type(self.Line)
+        original = Queue._shpfy_exchange_replacement_lines
+        seen = []
+
+        def extended(rec, order, pick):
+            seen.append(pick)
+            return original(rec, order, pick)
+        self.patch(Queue, '_shpfy_exchange_replacement_lines', extended)
         result, _fake = self._run(line)
+        self.assertTrue(seen)
         self.assertIn('Created Shopify exchange return', result['summary'])
 
     # -- never adopt on an exchange -------------------------------------- #

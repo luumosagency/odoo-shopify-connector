@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <!--
-        Manual product-export entry points (Tier 2, Odoo → Shopify), named like
-        the AfterShip ones so they sit together in the Action menu:
+        Manual product-export entry points (Tier 2, Odoo → Shopify), named so
+        they sit together in the Action menu:
 
         • "Shopify: Sync Template" on product.template — one outbound
           shpfy.product.queue.line per selected template; the drain runs

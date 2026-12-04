@@ -194,9 +194,8 @@ class ShpfyInstance(models.Model):
                   "(last call %(lastcall)s; it should run every "
                   "%(interval)s %(unit)s).\n\n"
                   "Queue lines are accumulating without ever being attempted, so "
-                  "no other alert can fire for them. This is the shape of the "
-                  "AfterShip 2026-08-21 incident: a worker hung holding the "
-                  "cron's row lock, the scheduler skipped the job silently every "
+                  "no other alert can fire for them. Typical cause: a worker hung "
+                  "holding the cron's row lock, the scheduler skipped the job silently every "
                   "minute, and only recycling the workers freed it.\n\n"
                   "Check for a long-running query on this database; restarting "
                   "the Odoo workers clears it.") % {

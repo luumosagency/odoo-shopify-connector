@@ -61,14 +61,11 @@ class TestShpfyCarrierChoice(TransactionCase):
         self.assertEqual(vals.get('client_order_ref'), 'PINNED')
 
     def test_no_pin_without_a_routing_module(self):
-        if 'carrier_allocation_locked' in self.env['sale.order']._fields:
-            self.skipTest('a carrier routing module is installed')
         self.assertEqual(self.Queue._shpfy_carrier_lock_vals(), {})
 
     def test_unmapped_choice_writes_nothing(self):
         vals = self._apply('Standardversand')
         self.assertNotIn('carrier_id', vals)
-        self.assertNotIn('carrier_allocation_locked', vals)
 
     def test_unknown_title_writes_nothing_and_creates_no_carrier(self):
         before = self.Carrier.search_count([])

@@ -5,6 +5,7 @@ Connector fields use the `shpfy_*` prefix on standard Odoo models so they never
 clash with fields added by other modules.
 """
 import logging
+from datetime import timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
@@ -17,6 +18,9 @@ from ..services.graphql_ops.fulfillment import (
 )
 
 _logger = logging.getLogger(__name__)
+
+ORDER_EDIT_HOLD_PARAM = 'shopify_connector_by_luumos.order_edit_hold_minutes'
+ORDER_EDIT_HOLD_DEFAULT = 15
 
 
 
@@ -54,14 +58,12 @@ class StockPicking(models.Model):
         string='Last Sync', readonly=True, copy=False,
         help='Most recent successful sync of this transfer with Shopify '
              '(fulfillment order, fulfillment, or tracking refresh).')
-    # Replacement / exchange deliveries are marked by satellite modules this
-    # module does NOT depend on (sale_order_replacement stamps
-    # sale.order.line.is_replacement; aftership_tracking_connector stamps
-    # stock.picking.aftership_exchange_for_return_id on the outgoing exchange
-    # delivery). Resolved at runtime behind ``in _fields`` guards — never
-    # referenced from a view domain directly (a cross-module field in a view
-    # aborts the module load). Non-stored + ``search`` so the Records actions
-    # can filter on it.
+    # Replacement: delivery of lines added by the Replace Items wizard
+    # (``sale.order.line.is_replacement``). Exchange: delivery of the lines an
+    # exchange ships out (``sale.order.line.shpfy_exchange_return_picking_id``).
+    # A bridge that marks exchanges its own way extends
+    # ``_shpfy_delivery_kind_domains``. Non-stored + ``search`` so the Records
+    # actions can filter on it.
     shpfy_delivery_kind = fields.Selection([
         ('standard', 'Standard'),
         ('replacement', 'Replacement'),
@@ -69,27 +71,27 @@ class StockPicking(models.Model):
     ], string='Delivery Kind', compute='_shpfy_compute_delivery_kind',
         search='_shpfy_search_delivery_kind',
         help='Replacement: delivery of free replacement lines '
-             '(Replace Items wizard). Exchange: outgoing delivery '
-             'built for an AfterShip exchange RMA. Standard: everything else.')
+             '(Replace Items wizard). Exchange: outgoing delivery of the '
+             'items an exchange ships out. Standard: everything else.')
 
     @api.model
     def _shpfy_delivery_kind_domains(self):
-        """Per-kind domains, or None when the owning module is not installed."""
-        exchange = replacement = None
-        if 'aftership_exchange_for_return_id' in self._fields:
-            exchange = [('aftership_exchange_for_return_id', '!=', False)]
-        if 'is_replacement' in self.env['sale.order.line']._fields:
-            replacement = [('move_ids.sale_line_id.is_replacement', '=', True)]
-        return {'exchange': exchange, 'replacement': replacement}
+        """Per-kind domains on stock.picking. Extension point: a bridge adds
+        its own marker with ``expression.OR`` on the kind it knows."""
+        return {
+            'exchange': [('move_ids.sale_line_id.shpfy_exchange_return_picking_id', '!=', False)],
+            'replacement': [('move_ids.sale_line_id.is_replacement', '=', True)],
+        }
 
     def _shpfy_compute_delivery_kind(self):
-        has_exchange = 'aftership_exchange_for_return_id' in self._fields
-        has_replacement = 'is_replacement' in self.env['sale.order.line']._fields
+        kinds = self._shpfy_delivery_kind_domains()
+        exchange = self.filtered_domain(kinds['exchange']) if kinds.get('exchange') else self.browse()
+        replacement = (self.filtered_domain(kinds['replacement'])
+                       if kinds.get('replacement') else self.browse())
         for picking in self:
-            if has_exchange and picking.aftership_exchange_for_return_id:
+            if picking in exchange:
                 picking.shpfy_delivery_kind = 'exchange'
-            elif has_replacement and any(
-                    m.sale_line_id.is_replacement for m in picking.move_ids):
+            elif picking in replacement:
                 picking.shpfy_delivery_kind = 'replacement'
             else:
                 picking.shpfy_delivery_kind = 'standard'
@@ -115,6 +117,113 @@ class StockPicking(models.Model):
         if not parts:
             return [(0, '=', 1)]
         return expression.OR(parts)
+
+    # ------------------------------------------------------------------ #
+    #  External warehouse (3PL) extension points                         #
+    # ------------------------------------------------------------------ #
+    #
+    # A delivery that has already been sent to an external warehouse must be
+    # cancelled THERE before Odoo cancels or changes it, and the warehouse may
+    # refuse once it has started picking. The connector drives that through
+    # the methods below; by default no delivery is at a warehouse and every
+    # method is a no-op. A bridge module (one per warehouse system) overrides
+    # them. Results are always one of:
+    #
+    #   'cancelled'  the warehouse cancelled it, Odoo may cancel/change it
+    #   'too_late'   the warehouse is already picking or refused: use a return
+    #   'error'      the warehouse could not be reached: try again later
+    #   'skipped'    nothing at the warehouse to cancel
+
+    def _shpfy_3pl_applies(self):
+        """True when this delivery is at an external warehouse that has to
+        cancel it before Odoo may cancel or change it."""
+        self.ensure_one()
+        return False
+
+    def _shpfy_3pl_cancel_blockers(self):
+        """``{picking: 'too_late'|'error'}`` for the deliveries in ``self`` the
+        warehouse would NOT cancel right now. Read-only: called before the
+        first cancel, so that several deliveries are cancelled all or nothing."""
+        return {}
+
+    def _shpfy_3pl_try_cancel(self, reason=None):
+        """Cancel this delivery at the warehouse. Never raises; returns one of
+        the results listed above."""
+        self.ensure_one()
+        return 'skipped'
+
+    def _shpfy_3pl_resend(self):
+        """The order changed after the warehouse cancelled these deliveries:
+        send them again with the lines that are left (a delivery cancelled in
+        Odoo is not sent again)."""
+        return None
+
+    def _shpfy_3pl_skip_cancel_context(self):
+        """Context keys that switch off the bridge's own cancel-first hooks
+        (on ``action_cancel``, order line writes) while the connector has
+        already released the deliveries itself."""
+        return {}
+
+    @api.model
+    def _shpfy_3pl_blocked_message(self, blocked):
+        """One line per delivery in ``blocked`` (``{picking: result}``)."""
+        lines = []
+        for picking, result in blocked.items():
+            if result == 'too_late':
+                lines.append(_('%s: the warehouse is already picking it, '
+                               'use the return process.') % picking.name)
+            else:
+                lines.append(_('%s: the warehouse could not be reached, '
+                               'try again later.') % picking.name)
+        return '\n'.join(lines)
+
+    def _shpfy_tag_replacement_delivery(self, reason):
+        """Called on the delivery of a free replacement (Replace Items wizard)
+        with its ``shpfy.order.reason``. No-op by default; a warehouse bridge
+        can pass the reason on (a delivery tag, a note for the packer)."""
+        return None
+
+    def _shpfy_delivery_address_moved(self):
+        """Called after Shopify moved these open deliveries to an address in
+        another country or zip. No-op by default; a carrier-allocation bridge
+        picks the carrier again here."""
+        return None
+
+    # ------------------------------------------------------------------ #
+    #  Returns-app extension point                                       #
+    # ------------------------------------------------------------------ #
+
+    def _shpfy_exchange_checkout_amounts(self):
+        """``(paid, return_fee)`` a returns app collected at its own checkout
+        for the exchange this return transfer belongs to, in the order
+        currency. ``(0.0, 0.0)`` by default; a returns-app bridge overrides it.
+        """
+        self.ensure_one()
+        return 0.0, 0.0
+
+    @api.model
+    def _shpfy_order_edit_hold_minutes(self):
+        """Minutes a new Shopify order is held back from the warehouse, so the
+        customer can still edit it. 0 switches the hold off."""
+        raw = self.env['ir.config_parameter'].sudo().get_param(
+            ORDER_EDIT_HOLD_PARAM, ORDER_EDIT_HOLD_DEFAULT)
+        try:
+            return max(int(raw), 0)
+        except (TypeError, ValueError):
+            return ORDER_EDIT_HOLD_DEFAULT
+
+    def _shpfy_order_edit_held(self, now=None, minutes=None):
+        """True while the Shopify order behind this delivery is younger than
+        the edit hold. A warehouse bridge does not send such a delivery yet.
+        Deliveries of orders that do not come from Shopify are never held."""
+        self.ensure_one()
+        if minutes is None:
+            minutes = self._shpfy_order_edit_hold_minutes()
+        sale = self.sale_id
+        if not minutes or not sale or not sale.date_order or not sale.shpfy_instance_id:
+            return False
+        now = now or fields.Datetime.now()
+        return sale.date_order > now - timedelta(minutes=minutes)
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -296,7 +405,7 @@ class StockPicking(models.Model):
         if done_pickings:
             # Write the validation now, before any savepoint below. A savepoint
             # flushes on entry, OUTSIDE its own protection: when another
-            # transaction had just written the same transfer (the AfterShip
+            # transaction had just written the same transfer (a returns-app
             # status webhook, for example), the conflict surfaced
             # inside the return hook, was logged as a hook failure, and left a
             # dead transaction that broke the next module's query. Raised here

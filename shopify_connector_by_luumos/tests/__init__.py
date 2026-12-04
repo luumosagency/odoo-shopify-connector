@@ -8,7 +8,7 @@ from . import test_customer_migration
 from . import test_order_import
 from . import test_api_version_setup
 from . import test_order_rounding_reconcile
-from . import test_fulfilled_jtl_guard
+from . import test_fulfilled_3pl_guard
 from . import test_fulfilled_mirror_retry
 from . import test_fulfillment
 from . import test_fulfillment_location_move
@@ -89,7 +89,7 @@ from . import test_stock_comparison
 from . import test_job_sequence
 from . import test_order_open_in_shopify
 from . import test_order_pay_later
-from . import test_jtl_cancel_first
+from . import test_3pl_cancel_first
 from . import test_order_edits
 from . import test_cancel_requests
 from . import test_queue_view_speed

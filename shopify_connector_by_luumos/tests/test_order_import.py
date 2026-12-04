@@ -354,27 +354,27 @@ class TestShpfyOrderImport(TransactionCase):
 
         The multi-location router only acts on two or more FOs, so a plain
         order kept the company's first warehouse."""
-        gmarc = self._second_warehouse()
+        second = self._second_warehouse()
         self.env['shpfy.location.mapping'].create({
             'shpfy_instance_id': self.instance.id,
             'shpfy_location_id': 'gid://shopify/Location/63011782750',
             'shpfy_location_name': 'SVL',
-            'warehouse_id': gmarc.id,
+            'warehouse_id': second.id,
         })
         line = self._make_line(fixture=self._order_at_location(
             'gid://shopify/Location/63011782750'))
         line._process_inbound()
         order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
-        self.assertEqual(order.warehouse_id, gmarc)
+        self.assertEqual(order.warehouse_id, second)
 
     def test_unmapped_location_falls_back_to_the_instance_warehouse(self):
-        gmarc = self._second_warehouse()
-        self.instance.warehouse_id = gmarc
+        second = self._second_warehouse()
+        self.instance.warehouse_id = second
         line = self._make_line(fixture=self._order_at_location(
             'gid://shopify/Location/1'))
         line._process_inbound()
         order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
-        self.assertEqual(order.warehouse_id, gmarc)
+        self.assertEqual(order.warehouse_id, second)
 
     def test_order_takes_the_instance_sales_team(self):
         team = self.env['crm.team'].create({'name': 'Shopify Europe (test)'})

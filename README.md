@@ -51,6 +51,11 @@ payments, deliveries and returns that already exist. Luumos does this as a servi
 audit, data mapping, a dry run on a copy, cutover and hypercare.
 See [luumos.ch](https://luumos.ch).
 
+## Extending
+
+Warehouses (3PL), carrier routing and returns apps connect through extension
+points with safe defaults. See [EXTENDING.md](EXTENDING.md).
+
 ## Customization and support
 
 Luumos builds bridges to 3PLs, carriers and tracking services, B2B flows and other

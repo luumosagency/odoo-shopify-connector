@@ -311,8 +311,7 @@ class ShpfyReturnQueueLine(models.Model):
         so without these lines there is nothing for it to walk.
 
         Gated per instance (``shpfy_return_creates_credit_lines``) because
-        another module may already mint them for that shop — the AfterShip return
-        wizard does — and two creators would double-credit the customer. Never
+        another module may already mint them for that shop, and two creators would double-credit the customer. Never
         raises: the goods are received either way, and a credit line that could
         not be created is a bookkeeping gap for a human, not a reason to fail the
         receipt and retry the whole import.

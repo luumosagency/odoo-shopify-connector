@@ -56,7 +56,7 @@ class ShopifyLocationMapping(models.Model):
         string='Import Inventory Levels', default=False,
         help='Listen to inventory_levels webhooks for this location. '
              'NOTE: inbound stock (Shopify -> Odoo) is hard-disabled in the '
-             'stock queue because Odoo/JTL is the stock master, so ticking '
+             'stock queue because Odoo is the stock master, so ticking '
              'this has no effect on on-hand today; it defaults off to reflect '
              'that. See ShpfyStockQueueLine._SHPFY_INBOUND_STOCK_DISABLED.',
     )

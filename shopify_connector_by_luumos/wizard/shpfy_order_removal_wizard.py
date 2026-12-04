@@ -98,29 +98,29 @@ class ShpfyOrderRemovalWizard(models.TransientModel):
         if not lines_to_process:
             raise UserError(_('Please set a quantity to remove for at least one line.'))
 
-        # The JTL outbound goes first. The removal cuts the moves
+        # Deliveries at a warehouse go first. The removal cuts the moves
         # itself, and once it has cancelled all of them the delivery is no longer
-        # open, so jtl_ffn_connector would not cancel the outbound any more and
-        # the warehouse would ship it. Checked before anything changes; the released
-        # deliveries are sent to JTL again with what is left.
+        # open, so the warehouse would never hear of it and would ship it.
+        # Checked before anything changes; the released deliveries are sent to
+        # the warehouse again with what is left.
         pickings = lines_to_process.sale_order_line_id.move_ids.filtered(
             lambda m: m.state in OPEN_MOVE_STATES
             and m.location_dest_id.usage == 'customer').picking_id
-        status, blocked, released = order._shpfy_jtl_release_pickings(pickings)
+        status, blocked, released = order._shpfy_3pl_release_pickings(pickings)
         if status == 'blocked':
-            raise UserError(order._shpfy_jtl_blocked_message(blocked))
-        lines_to_process = lines_to_process.with_context(jtl_skip_outbound_cancel=True)
+            raise UserError(order._shpfy_3pl_blocked_message(blocked))
+        lines_to_process = lines_to_process.with_context(**pickings._shpfy_3pl_skip_cancel_context())
         credit_plan = self._apply_removals(lines_to_process)
         if released:
-            released._jtl_resend_outbound()
+            released._shpfy_3pl_resend()
         if blocked:
-            # Only after a JTL status change between the check and the cancel:
-            # this outbound still carries the old quantities at JTL.
-            order._shpfy_report_jtl_block(
+            # Only after a status change between the check and the cancel:
+            # the warehouse still has the old quantities.
+            order._shpfy_report_3pl_block(
                 blocked,
                 summary=_('Items removed in Odoo, but the warehouse ships the old quantities'),
-                detail=_('The items were removed in Odoo, but this JTL outbound '
-                         'could not be cancelled and still has the old quantities.'))
+                detail=_('The items were removed in Odoo, but the warehouse could '
+                         'not cancel the delivery and still has the old quantities.'))
         self._post_removal_summary(order, lines_to_process, credit_plan)
         for invoice, plan in credit_plan.items():
             plan['credit_note'] = self._create_credit_note(invoice, plan['qtys'], plan['reasons'])
@@ -230,7 +230,7 @@ class ShpfyOrderRemovalWizard(models.TransientModel):
             new_demand = move.product_uom_qty - cut
             if new_demand <= 0:
                 move._action_cancel()
-                # Zero the demand too: the JTL outbound payload takes every move
+                # Zero the demand too: a warehouse bridge may send every move
                 # with product_uom_qty > 0 regardless of state, and a cancelled
                 # move still showing demand 1 would be sent to the warehouse.
                 move.with_context(check_move_validity=False).product_uom_qty = 0

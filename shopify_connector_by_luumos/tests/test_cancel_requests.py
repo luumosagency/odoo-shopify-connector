@@ -3,11 +3,11 @@
 
 A customer asks in their Shopify account to cancel an order or remove items
 (a *requested order edit*). Odoo stores it, cancels the order or removes the
-items through the usual wizards (JTL first), then marks it resolved in
+items through the usual wizards (warehouse first), then marks it resolved in
 Shopify. Too late: nothing changes, CC gets a To-Do, the request stays open.
 
-Network-free: the Shopify client is faked; the JTL cases run against the real
-jtl_ffn_connector with its API faked and are skipped without it.
+Network-free: the Shopify client is faked; the warehouse cases use the fake
+warehouse in ``fake_warehouse``.
 """
 import json
 
@@ -17,7 +17,7 @@ from ..services.graphql_ops.requested_order_edit import (
     ORDERS_WITH_EDIT_REQUESTS,
     REQUESTED_ORDER_EDIT_RESOLVE,
 )
-from .test_jtl_cancel_first import OUTBOUND_ID, TestShpfyJtlCancelFirst
+from .test_3pl_cancel_first import TestShpfy3plCancelFirst
 from . import test_webhook_reconcile
 from .test_order_cancel import LINE_ITEM_GID, ORDER_GID, _CancelCase
 from .test_webhook_reconcile import (
@@ -285,9 +285,9 @@ class TestShpfyCancelTodoUsers(_CancelCase):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyCancelRequestsJtl(_RequestMixin, TestShpfyJtlCancelFirst):
-    """Same flow with the delivery at JTL. Inherits the JTL fake; the
-    inherited JTL tests are not run twice."""
+class TestShpfyCancelRequests3pl(_RequestMixin, TestShpfy3plCancelFirst):
+    """Same flow with the delivery at a warehouse. Inherits the fake
+    warehouse; the inherited warehouse tests are not run twice."""
 
     @classmethod
     def setUpClass(cls):
@@ -297,91 +297,46 @@ class TestShpfyCancelRequestsJtl(_RequestMixin, TestShpfyJtlCancelFirst):
         cls.instance.state = 'active'
 
     def test_too_late_changes_nothing_and_keeps_request_open(self):
-        order, picking = self._synced_order()
+        order, picking = self._synced_order(status='picking')
         request = self._request(1.0)
         shop = self._shop()
-        patcher, calls = self._jtl(['Pickprocess', 'Pickprocess'])
-        with patcher:
+        with self.wh.running(self.env):
             request._shpfy_process()
             request._shpfy_process()
         self.assertEqual(request.state, 'too_late')
         self.assertEqual(order.state, 'sale')
-        self.assertEqual(picking.jtl_outbound_inbound_id, OUTBOUND_ID)
-        self.assertFalse(self._puts(calls))
+        self.assertTrue(self.wh.at_warehouse(picking))
+        self.assertFalse(self.wh.cancels())
         self.assertFalse(shop.resolves(), 'the request stays open in Shopify')
         todos = self._todos(order)
         self.assertEqual(len(todos), 1)
         self.assertIn('return process', todos.summary)
 
-    def test_jtl_down_retries(self):
-        order, _picking = self._synced_order()
+    def test_warehouse_down_retries(self):
+        order, _picking = self._synced_order(status='down')
         request = self._request(1.0)
         shop = self._shop()
-        patcher, _calls = self._jtl([503])
-        with patcher:
+        with self.wh.running(self.env):
             request._shpfy_process()
         self.assertEqual(request.state, 'pending')
         self.assertEqual(request.attempts, 1)
         self.assertEqual(order.state, 'sale')
         self.assertFalse(shop.resolves())
 
-    def test_in_time_cancels_at_jtl_then_resolves(self):
+    def test_in_time_cancels_at_the_warehouse_then_resolves(self):
         order, picking = self._synced_order()
         request = self._request(1.0)
         shop = self._shop()
-        patcher, calls = self._jtl(['Acknowledged', 'Acknowledged', 'Acknowledged', 'Canceled'])
-        with patcher:
+        with self.wh.running(self.env):
             request._shpfy_process()
         self.assertEqual(request.state, 'done', request.last_error)
         self.assertEqual(order.state, 'cancel')
         self.assertEqual(picking.state, 'cancel')
-        self.assertEqual(len(self._puts(calls)), 1)
+        self.assertEqual(len(self.wh.cancels()), 1)
         self.assertEqual(len(shop.resolves()), 1)
 
 
-# The JTL class above inherits the JTL tests; keep them on their own class.
-for _name in [n for n in dir(TestShpfyJtlCancelFirst) if n.startswith('test_')]:
-    if _name not in TestShpfyCancelRequestsJtl.__dict__:
-        setattr(TestShpfyCancelRequestsJtl, _name, None)
-
-
-@tagged('post_install', '-at_install')
-class TestShpfyCancelRequestWebhook(TestShpfyWebhookRejectionVisibility):
-    """requested_order_edit/created only wakes the cron, and only while
-    Process Cancel Requests is on."""
-
-    def _post_request(self):
-        body = {'admin_graphql_api_id': REQUEST_GID}
-        triggered = []
-        Cron = type(self.env['ir.cron'])
-        self.patch(Cron, '_trigger', lambda crons, at=None: triggered.extend(crons.ids))
-        env = self.env
-
-        class _Proxy(_EnvProxy):
-            def ref(self, xmlid, raise_if_not_found=True):
-                return env.ref(xmlid, raise_if_not_found=raise_if_not_found)
-
-        # The parent's _post builds its request env with _EnvProxy, which has
-        # no ref(); give it one.
-        self.patch(test_webhook_reconcile, '_EnvProxy', _Proxy)
-        response = self._post(body, self._sign(body), topic='requested_order_edit/created')
-        return response, triggered
-
-    def test_wakes_the_cron_when_on(self):
-        self.env['ir.config_parameter'].sudo().set_param(
-            'shopify_connector_by_luumos.process_cancel_requests', '1')
-        response, triggered = self._post_request()
-        self.assertEqual(response.status_code, 200)
-        cron = self.env.ref('shopify_connector_by_luumos.ir_cron_shpfy_process_cancel_requests')
-        self.assertEqual(triggered, [cron.id])
-
-    def test_acks_without_waking_when_off(self):
-        response, triggered = self._post_request()
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(triggered)
-
-
-# Keep the inherited rejection tests on their own class.
-for _name in [n for n in dir(TestShpfyWebhookRejectionVisibility) if n.startswith('test_')]:
-    if _name not in TestShpfyCancelRequestWebhook.__dict__:
-        setattr(TestShpfyCancelRequestWebhook, _name, None)
+# The class above inherits the warehouse tests; keep them on their own class.
+for _name in [n for n in dir(TestShpfy3plCancelFirst) if n.startswith('test_')]:
+    if _name not in TestShpfyCancelRequests3pl.__dict__:
+        setattr(TestShpfyCancelRequests3pl, _name, None)

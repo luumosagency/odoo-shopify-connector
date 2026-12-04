@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
 """Per-API-call execution log.
 
-Mirrors the pattern in aftership_tracking_connector and jtl_ffn_connector:
-every HTTP call to Shopify (GraphQL, OAuth token exchange, etc.) writes a
+Every HTTP call to Shopify (GraphQL, OAuth token exchange, etc.) writes a
 single row here, capturing timing, status code, and a short summary.
 Inserts must never raise — logging failures can never break the actual
 sync flow.

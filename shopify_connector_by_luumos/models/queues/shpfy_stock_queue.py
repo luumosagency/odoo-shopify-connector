@@ -32,7 +32,7 @@ class ShpfyStockQueueLine(models.Model):
     _shpfy_sync_param = 'shopify_connector_by_luumos.sync_stock'
     _shpfy_purge_param = 'shopify_connector_by_luumos.shopify_inventory_queue_dlt'
 
-    # Odoo/JTL is the authoritative stock master: stock only ever flows
+    # Odoo is the authoritative stock master: stock only ever flows
     # Odoo -> Shopify. Inbound (Shopify -> Odoo) application is hard-disabled so
     # the storefront can never overwrite the master on-hand, no matter what a
     # location mapping's `import_inventory_levels` flag or a stray
@@ -271,7 +271,7 @@ class ShpfyStockQueueLine(models.Model):
         we don't own that stock. Returns actual_cost 0 for payload-driven
         lines, or the fetch cost when we had to hydrate.
 
-        POLICY: Odoo/JTL is the authoritative stock master. Stock must only ever flow **Odoo -> Shopify**; a
+        POLICY: Odoo is the authoritative stock master. Stock must only ever flow **Odoo -> Shopify**; a
         Shopify -> Odoo write would let the storefront overwrite the master
         on-hand. So inbound application is HARD-DISABLED here regardless of any
         `import_inventory_levels` flag or webhook subscription — see

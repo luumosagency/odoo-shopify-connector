@@ -3,10 +3,8 @@
 order, or why the whole order was cancelled.
 
 Owned by the connector so the Remove Items / Replace Items / Cancel in Shopify
-wizards need neither the AfterShip return-reason table nor the Studio
-``x_delivery_tags`` model. ``code`` is the short tag written on the replacement
-delivery's Studio delivery tags when that field exists (keeps the warehouse's
-existing tag-based flow).
+wizards need no other module's reason table. ``code`` is a short tag for the
+reason, which a bridge can pass on to the warehouse.
 
 Cancel in Shopify (18.0.2.44.0) reuses this table: a reason is offered by the
 cancel wizard when ``for_cancel`` is set (existing removal reasons such as
@@ -27,8 +25,8 @@ class ShpfyOrderReason(models.Model):
     name = fields.Char(required=True, translate=True)
     code = fields.Char(
         required=True,
-        help='Short machine tag (e.g. humanerror). Written as a delivery tag on a '
-             'replacement delivery when the Studio delivery-tags field exists.')
+        help='Short machine tag (e.g. humanerror), passed to a warehouse bridge '
+             'with the replacement delivery.')
     applies_to = fields.Selection([
         ('replacement', 'Replacement'),
         ('removal', 'Removal'),

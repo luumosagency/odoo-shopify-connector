@@ -465,7 +465,7 @@ class ShpfyReturnQueueLineOutbound(models.Model):
         """The guard that keeps one Odoo return from becoming two Shopify ones.
 
         A line already carrying a ReturnLineItem GID has been returned on
-        Shopify — by this queue, by the return import, or by AfterShip. Sending
+        Shopify — by this queue, by the return import, or by a returns app. Sending
         it again asks Shopify to take the same goods back a second time, and
         there is no undo. Returns a done-summary when the whole batch is
         already there, ``None`` when none of it is, and RAISES in between.
@@ -528,7 +528,7 @@ class ShpfyReturnQueueLineOutbound(models.Model):
         if user_errors:
             message = '; '.join(
                 str(err.get('message') or '') for err in user_errors if err)
-            # AfterShip's own Shopify integration creates the return at
+            # A returns app (AfterShip, for example) can create the return at
             # RMA approval and races this queue. Shopify then rejects us with an
             # invalid-quantity error although a matching return EXISTS — failing
             # would leave Odoo holding a return Shopify knows nothing about, and
@@ -713,7 +713,7 @@ class ShpfyReturnQueueLineOutbound(models.Model):
                 'returnReason': self._shpfy_return_reason(sol),
                 # Shopify types this as String, so a raw False is
                 # rejected before the mutation runs. No note is the honest
-                # payload for a return whose reason is free text (JTL) —
+                # payload for a return whose reason is free text —
                 # inventing one would put a made-up reason to the customer.
                 'returnReasonNote': sol.shpfy_return_note or '',
             })
@@ -1420,19 +1420,14 @@ class ShpfyReturnQueueLineOutbound(models.Model):
     def _shpfy_exchange_replacement_lines(self, order, picking):
         """Every sale line tagged as a replacement for THIS return transfer.
 
-        This module's own field wins; the AfterShip one is read through
-        ``_fields`` (never an import — ``shopify_connector_by_luumos`` does not
-        depend on AfterShip and must install without it).
+        Extension point: a bridge that tags exchange lines its own way (a
+        returns app, for example) adds its lines to the result.
         """
         Line = self.env['sale.order.line']
         if not order or not picking:
             return Line
-        tagged = order.order_line.filtered(
+        return order.order_line.filtered(
             lambda s: s.shpfy_exchange_return_picking_id == picking)
-        if 'aftership_exchange_return_picking_id' in Line._fields:
-            tagged |= order.order_line.filtered(
-                lambda s: s.aftership_exchange_return_picking_id == picking)
-        return tagged
 
     def _shpfy_exchange_replacement_pairs(self, order, picking):
         """``([(product line, per-unit discount)], notes)``, read from ODOO.
@@ -1506,41 +1501,19 @@ class ShpfyReturnQueueLineOutbound(models.Model):
         """What the shopper has ALREADY paid towards this swap, per unit.
 
         If the shopper HAS already paid an upgrade difference, that part must
-        not be discounted again. Absent or unreadable payload means 0.00. The
-        payload lives on a field owned by ``aftership_tracking_connector`` —
-        probe ``_fields``, never assume.
+        not be discounted again. The amounts come from
+        ``stock.picking._shpfy_exchange_checkout_amounts`` (0.00 unless a
+        returns-app bridge knows what its checkout collected).
 
-        The AfterShip checkout can also collect the return label fee on
-        exchanges, so ``checkout_total`` can hold ``cost_of_return``.
+        A returns checkout can also collect the return label fee on exchanges.
         That money paid for the label and not for the swap: left in, it shrinks
         ``appliedDiscount`` by the fee and Shopify shows the fee as due on a
         discounted exchange. Only what exceeds the fee counts here.
         """
-        if not picking or 'aftership_return_payload' not in picking._fields:
+        if not picking:
             return 0.0
-        raw = picking.aftership_return_payload
-        if not raw:
-            return 0.0
-        try:
-            payload = json.loads(raw)
-        except Exception:  # noqa: BLE001 — any unreadable payload means 0.00.
-            return 0.0
-        data = payload.get('data') or payload
-        total = data.get('checkout_total')
-        if not isinstance(total, dict):
-            total = (data.get('exchange') or {}).get('checkout_total')
-        if not isinstance(total, dict):
-            return 0.0
-        try:
-            paid = float(total.get('amount') or 0)
-        except (TypeError, ValueError):
-            return 0.0
-        try:
-            cost = (data.get('cost_of_return') or {}).get('value') or {}
-            fee = float(cost.get('amount') or 0)
-        except (TypeError, ValueError, AttributeError):
-            fee = 0.0
-        return max(paid - fee, 0.0) / (units or 1)
+        paid, fee = picking._shpfy_exchange_checkout_amounts()
+        return max((paid or 0.0) - (fee or 0.0), 0.0) / (units or 1)
 
     def _shpfy_exchange_pricing(self, client, order, order_gid, picking, resolved):
         """Check Shopify's price of each replacement against ODOO's, by market.

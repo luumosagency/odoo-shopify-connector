@@ -128,21 +128,21 @@ class ShpfyOrderCancelWizard(models.TransientModel):
                               'Shopify from Odoo, or use the standard Cancel button '
                               'for an Odoo-only cancellation.'))
 
-        # The deliveries at JTL go first. Checked before anything
-        # changes, so a refusal leaves the order exactly as it was. Only a JTL
+        # Deliveries at a warehouse go first. Checked before anything
+        # changes, so a refusal leaves the order exactly as it was. Only a
         # status change between the check and the cancel leaves some deliveries
         # cancelled: that must be kept, so no UserError then.
         status, blocked = order._shpfy_cancel_deliveries_first()
         if status == 'blocked':
-            raise UserError(order._shpfy_jtl_blocked_message(blocked))
+            raise UserError(order._shpfy_3pl_blocked_message(blocked))
         if status == 'partial':
-            order._shpfy_report_jtl_block(blocked, cancelling=True)
+            order._shpfy_report_3pl_block(blocked, cancelling=True)
             return {
                 'type': 'ir.actions.client',
                 'tag': 'display_notification',
                 'params': {
                     'title': _('Not cancelled'),
-                    'message': order._shpfy_jtl_blocked_message(blocked),
+                    'message': order._shpfy_3pl_blocked_message(blocked),
                     'type': 'warning',
                     'sticky': True,
                     'next': {'type': 'ir.actions.act_window_close'},

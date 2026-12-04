@@ -1207,8 +1207,7 @@ class ShpfyQueueLineMixin(models.AbstractModel):
         """
         # Cron-stall watchdog + statement-timeout hardening (shpfy_cron_health).
         # Bound every statement on this cursor first, so even a Postgres lock
-        # wait can't freeze the worker for days (the AfterShip 2026-08-21 failure
-        # mode), then ride the drain with the watchdog tick so it survives its
+        # wait can't freeze the worker for days, then ride the drain with the watchdog tick so it survives its
         # own cron hanging — one enabled drain reports another's stall.
         shpfy_apply_statement_timeout(self.env.cr, self.env)
         self.env['shpfy.instance']._shpfy_watchdog_tick()

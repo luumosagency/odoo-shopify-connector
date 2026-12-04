@@ -95,13 +95,13 @@
                             <div class="text-warning" invisible="shpfy_order_cancel_ready">Handler not built yet — unlocks once it is available.</div>
                         </setting>
                         <setting string="Process Cancel Requests"
-                                 help="Customers ask to cancel an order, or to remove items, in their Shopify account. ON: every 10 minutes Odoo reads the open requests, checks JTL first, then cancels the order (all remaining items requested) or removes the items, and marks the request resolved in Shopify. Too late (the warehouse is picking or it has shipped): nothing changes, the request stays open in Shopify and CC gets a To-Do. Needs Sync Order Cancels and Sync Order Removals on. List: Shopify &gt; Queues &gt; Cancel Requests.">
+                                 help="Customers ask to cancel an order, or to remove items, in their Shopify account. ON: every 10 minutes Odoo reads the open requests, checks the warehouse first, then cancels the order (all remaining items requested) or removes the items, and marks the request resolved in Shopify. Too late (the warehouse is picking or it has shipped): nothing changes, the request stays open in Shopify and CC gets a To-Do. Needs Sync Order Cancels and Sync Order Removals on. List: Shopify &gt; Queues &gt; Cancel Requests.">
                             <div>
                                 <field name="shpfy_process_cancel_requests" widget="boolean_toggle"/>
                             </div>
                         </setting>
                         <setting string="Cancel To-Dos For"
-                                 help="Each user gets the To-Do when a cancellation or a lower quantity could not be applied because the warehouse is already picking the delivery, or JTL could not be reached. Empty: the salesperson of the order.">
+                                 help="Each user gets the To-Do when a cancellation or a lower quantity could not be applied because the warehouse is already picking the delivery, or the warehouse could not be reached. Empty: the salesperson of the order.">
                             <field name="shpfy_cancel_activity_user_ids" widget="many2many_tags"/>
                         </setting>
                     </block>

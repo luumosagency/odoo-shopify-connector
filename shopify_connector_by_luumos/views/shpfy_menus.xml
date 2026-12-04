@@ -42,7 +42,7 @@
     <menuitem id="menu_shpfy_order_edit_request" name="Cancel Requests"
               parent="menu_shpfy_queue" action="action_shpfy_order_edit_request" sequence="130"/>
 
-    <!-- ============ Configuration (grouped, mirrors AfterShip) ============ -->
+    <!-- ============ Configuration (grouped) ============ -->
     <!-- Everything that configures the connector lives under one Configuration
          menu. Only the operational data views (Queues, Records) stay top-level. -->
     <menuitem id="menu_shpfy_configuration"

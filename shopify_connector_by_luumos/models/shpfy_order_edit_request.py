@@ -7,14 +7,14 @@ Shopify customer account creates a *requested order edit*. It changes nothing
 on the order. This model stores it and a cron decides:
 
 * every remaining item requested → the order is cancelled (Cancel in Shopify
-  flow: JTL first, credit note, ``orderCancel`` with refund; Shopify emails
+  flow: warehouse first, credit note, ``orderCancel`` with refund; Shopify emails
   the customer);
-* some items → those items are removed (Remove Items flow: JTL outbound
-  cancelled and re-sent with what is left, credit note, Shopify refund);
+* some items → those items are removed (Remove Items flow: the warehouse
+  delivery cancelled and re-sent with what is left, credit note, Shopify refund);
 * the warehouse is already picking, or the items have shipped → nothing changes, CC
   gets a To-Do to route the customer to the return process. The request stays
   open in Shopify;
-* JTL not reachable → retried by the next run; CC gets a To-Do after
+* warehouse not reachable → retried by the next run; CC gets a To-Do after
   ``MAX_ATTEMPTS`` runs.
 
 Once Odoo has done it, the request is marked resolved in Shopify.
@@ -117,7 +117,7 @@ class ShpfyOrderEditRequest(models.Model):
             self._shpfy_commit()
 
     def _shpfy_commit(self):
-        """Keep each request's outcome: JTL has already been told. Skipped
+        """Keep each request's outcome: the warehouse has already been told. Skipped
         under the test runner, whose cursor forbids commits."""
         if not getattr(threading.current_thread(), 'testing', False):
             self.env.cr.commit()
@@ -223,12 +223,12 @@ class ShpfyOrderEditRequest(models.Model):
             pickings = self.env['sale.order.line'].concat(*qtys).move_ids.filtered(
                 lambda m: m.state in OPEN_MOVE_STATES
                 and m.location_dest_id.usage == 'customer').picking_id
-        jtl_pickings = order._shpfy_jtl_pickings(pickings)
-        blocked = jtl_pickings._jtl_outbound_cancel_blockers() if jtl_pickings else {}
+        at_3pl = order._shpfy_3pl_pickings(pickings)
+        blocked = at_3pl._shpfy_3pl_cancel_blockers() if at_3pl else {}
         if any(result == 'too_late' for result in blocked.values()):
-            return self._shpfy_too_late(order, order._shpfy_jtl_blocked_message(blocked))
+            return self._shpfy_too_late(order, order._shpfy_3pl_blocked_message(blocked))
         if blocked:
-            return self._shpfy_retry(order._shpfy_jtl_blocked_message(blocked), order=order)
+            return self._shpfy_retry(order._shpfy_3pl_blocked_message(blocked), order=order)
 
         try:
             with self.env.cr.savepoint():
@@ -242,7 +242,7 @@ class ShpfyOrderEditRequest(models.Model):
             _logger.exception('shopify_connector_by_luumos: cancel request %s failed', self.shopify_gid)
             return self._shpfy_retry(str(exc), order=order)
         if not applied:
-            # JTL changed status between the check and the cancel: the wizard
+            # The warehouse changed status between the check and the cancel: the wizard
             # kept the order open and already told CC.
             self.write({'state': 'too_late', 'result': _(
                 'The warehouse started picking while Odoo cancelled; the order stays open.')})

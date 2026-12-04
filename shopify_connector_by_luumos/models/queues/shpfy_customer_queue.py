@@ -148,8 +148,8 @@ class ShpfyCustomerQueueLine(models.Model):
             # forms) or the same word twice ("Annette Annette", "C.Mangal
             # C.Mangal"). The order import already named the contact from the
             # order's address; such a name would replace "Annette Gleisner" with
-            # "Annette", and JTL rejects the delivery for a missing last name
-            # (01.12.2026). Only a first + last name replaces an existing name.
+            # "Annette", and a warehouse rejects the delivery for a missing last name
+            # Only a first + last name replaces an existing name.
             if not full_name and partner.name:
                 partner_vals.pop('name', None)
             # NEVER rewrite company_id on an EXISTING partner. The contact's

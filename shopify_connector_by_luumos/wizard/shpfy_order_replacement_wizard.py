@@ -6,9 +6,9 @@ On confirm it:
 1. adds one zero-price ``sale.order.line`` per product (flag ``is_replacement``),
    which procures a new outgoing delivery at customer value 0;
 2. stamps the delivery with the order's Shopify instance (belt and braces for
-   the fulfillment export), tags it ``replacement`` + the reason when the Studio
-   delivery-tags field exists, and tags the sale order with the ``replacement``
-   CRM tag;
+   the fulfillment export), hands it to ``_shpfy_tag_replacement_delivery``
+   (an extension point for warehouse tags), and tags the sale order with the
+   ``replacement`` CRM tag;
 3. enqueues ONE line on ``shpfy.order.replacement.queue`` whose
    ``_process_outbound`` runs orderEditBegin → addVariant → 100 % discount →
    commit and writes the new LineItem GID back onto ``shpfy_line_id``.
@@ -27,10 +27,6 @@ _logger = logging.getLogger(__name__)
 
 REPLACEMENT_TAG = 'replacement'
 DEFAULT_REASON_CODE = 'humanerror'
-# Optional Studio delivery-tags field on stock.picking / its tag model.
-# Resolved at runtime behind presence checks; never referenced from a view.
-STUDIO_PICKING_TAG_FIELD = 'x_studio_delivery_tags_1'
-STUDIO_TAG_MODEL = 'x_delivery_tags'
 
 
 class ShpfyOrderReplacementWizard(models.TransientModel):
@@ -200,25 +196,9 @@ class ShpfyOrderReplacementWizard(models.TransientModel):
         tag = tag_obj.search([('name', '=ilike', REPLACEMENT_TAG)], limit=1)
         return tag or tag_obj.create({'name': REPLACEMENT_TAG})
 
-    def _studio_delivery_tags(self, names):
-        """Studio ``x_delivery_tags`` records for ``names`` (search-or-create),
-        or an empty list when the Studio model is not on this database."""
-        if STUDIO_TAG_MODEL not in self.env:
-            return []
-        Tag = self.env[STUDIO_TAG_MODEL].sudo()
-        ids = []
-        for name in names:
-            tag = Tag.search([('x_name', '=', name)], limit=1) or Tag.create({'x_name': name})
-            ids.append(tag.id)
-        return ids
-
     def _tag_pickings(self, order, pickings):
-        vals = {'shpfy_instance_id': order.shpfy_instance_id.id}
-        if STUDIO_PICKING_TAG_FIELD in pickings._fields:
-            tag_ids = self._studio_delivery_tags([REPLACEMENT_TAG, self.reason_id.code])
-            if tag_ids:
-                vals[STUDIO_PICKING_TAG_FIELD] = [(4, tid) for tid in tag_ids]
-        pickings.write(vals)
+        pickings.write({'shpfy_instance_id': order.shpfy_instance_id.id})
+        pickings._shpfy_tag_replacement_delivery(self.reason_id)
 
     def _variant_gid(self, instance, product):
         return self.env['shpfy.external.id'].sudo()._shpfy_variant_gid(
