@@ -192,11 +192,10 @@ class SaleOrder(models.Model):
                 status = 'RETURN_REQUESTED'
             order.luumos_shopify_return_status = status
 
-    _sql_constraints = [
-        ('luumos_shopify_external_id_uniq',
-         'unique(luumos_shopify_instance_id, luumos_shopify_external_id)',
-         'A sale order with this Shopify external ID already exists for this instance.'),
-    ]
+    _luumos_shopify_external_id_uniq = models.Constraint(
+        'unique(luumos_shopify_instance_id, luumos_shopify_external_id)',
+        'A sale order with this Shopify external ID already exists for this instance.',
+    )
 
     @api.depends(
         'luumos_shopify_instance_id', 'date_order', 'state',
@@ -1642,7 +1641,7 @@ class SaleOrder(models.Model):
                 lambda il: il.move_id.state == 'posted'
                 and il.move_id.move_type == 'out_invoice').mapped('quantity'))
             if float_compare(billed, line.product_uom_qty,
-                             precision_rounding=line.product_uom.rounding) < 0:
+                             precision_rounding=line.product_uom_id.rounding) < 0:
                 return False
             if line.product_uom_qty:
                 to_bill += line.price_total * line.qty_to_invoice / line.product_uom_qty
@@ -2271,10 +2270,10 @@ class SaleOrder(models.Model):
                 'order_id': self.id,
                 'product_id': product.id,
                 'company_id': self.company_id.id,
-                'product_uom': product.uom_id.id,
+                'product_uom_id': product.uom_id.id,
                 'product_uom_qty': -quantity,
                 'price_unit': origin.price_unit,
-                'tax_id': origin.tax_id.ids,
+                'tax_ids': origin.tax_ids.ids,
                 'analytic_distribution': origin.analytic_distribution,
                 'sequence': max_seq,
                 'luumos_shopify_return_origin_line_id': origin.id,
@@ -2293,7 +2292,7 @@ class SaleOrder(models.Model):
                     'company_id': self.company_id.id,
                     'product_uom_qty': -1,
                     'price_unit': scaled,
-                    'tax_id': svc.tax_id.ids,
+                    'tax_ids': svc.tax_ids.ids,
                     'analytic_distribution': svc.analytic_distribution,
                     'sequence': max_seq,
                     'luumos_shopify_return_origin_line_id': svc.id,

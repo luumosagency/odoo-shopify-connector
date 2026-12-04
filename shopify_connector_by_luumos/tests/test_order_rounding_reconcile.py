@@ -83,7 +83,7 @@ class TestLuumosShopifyRoundingReconcile(TransactionCase):
                 'name': product.name,
                 'product_uom_qty': 1,
                 'price_unit': price,
-                'tax_id': [(6, 0, self.tax.ids)],
+                'tax_ids': [(6, 0, self.tax.ids)],
             }))
         return self.env['sale.order'].create({
             'partner_id': self.partner.id,
@@ -183,7 +183,7 @@ class TestLuumosShopifyRoundingQuantity(TestLuumosShopifyRoundingReconcile):
                 'name': product.name,
                 'product_uom_qty': qty,
                 'price_unit': price,
-                'tax_id': [(6, 0, self.tax.ids)],
+                'tax_ids': [(6, 0, self.tax.ids)],
             })],
         })
 
@@ -216,7 +216,7 @@ class TestLuumosShopifyRoundingQuantity(TestLuumosShopifyRoundingReconcile):
         adjustment = order.order_line.filtered(lambda l: l.product_id.name.startswith('Shopify Rounding'))
         self.assertEqual(len(adjustment), 1)
         self.assertEqual(adjustment.price_unit, -0.03)
-        self.assertFalse(adjustment.tax_id, 'a rounding line carries no tax')
+        self.assertFalse(adjustment.tax_ids, 'a rounding line carries no tax')
 
     def test_five_units_without_rounding_product_is_flagged(self):
         """Unconfigured rounding product: the drift becomes an auditable note
@@ -306,7 +306,7 @@ class TestLuumosShopifyPriceIncludeGuard(TestLuumosShopifyRoundingReconcile):
                 'name': self.product.name,
                 'product_uom_qty': 5,
                 'price_unit': 145.00,
-                'tax_id': [(6, 0, self.tax_incl.ids)],
+                'tax_ids': [(6, 0, self.tax_incl.ids)],
             })],
         })
         self.assertEqual(order.amount_total, 725.00)
@@ -394,7 +394,7 @@ class TestLuumosShopifyDiscountPercentFallback(TestLuumosShopifyRoundingReconcil
                 'product_uom_qty': 1,
                 'price_unit': unit_net,
                 'discount': pct,
-                'tax_id': [(6, 0, self.tax.ids)],
+                'tax_ids': [(6, 0, self.tax.ids)],
             })],
         })
         self.assertEqual(order.amount_total, 65.00)
@@ -489,7 +489,7 @@ class TestLuumosShopifyTaxesIncluded(TestLuumosShopifyRoundingReconcile):
             'partner_id': self.partner.id,
             'order_line': [
                 (0, 0, {'product_id': self.product.id, 'product_uom_qty': qty,
-                        'price_unit': unit, 'tax_id': [(6, 0, tax_ids)]})
+                        'price_unit': unit, 'tax_ids': [(6, 0, tax_ids)]})
                 for qty in (2, 3)
             ],
         })
@@ -709,12 +709,12 @@ class TestLuumosShopifyShippingLineTax(TestLuumosShopifyRoundingReconcile):
         self.assertEqual(vals['price_unit'], 13.00,
                          'Odoo reads this as gross — 12.03 charges the customer '
                          'the VAT twice over')
-        self.assertEqual(vals['tax_id'], [(6, 0, self.tax_incl.ids)])
+        self.assertEqual(vals['tax_ids'], [(6, 0, self.tax_incl.ids)])
 
     def test_excluded_tax_still_strips_the_shipping_to_net(self):
         vals = self._line(False)
         self.assertEqual(vals['price_unit'], 12.03)
-        self.assertEqual(vals['tax_id'], [(6, 0, self.tax.ids)])
+        self.assertEqual(vals['tax_ids'], [(6, 0, self.tax.ids)])
 
     def test_included_shipping_totals_exactly_what_shopify_charged(self):
         vals = self._line(True)

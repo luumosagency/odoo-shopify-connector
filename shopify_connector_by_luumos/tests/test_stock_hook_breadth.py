@@ -63,7 +63,6 @@ class TestLuumosShopifyStockHookBreadth(TransactionCase):
 
     def _deliver(self, quantity):
         move = self.env['stock.move'].create({
-            'name': 'breadth out',
             'product_id': self.variant.id,
             'product_uom_qty': quantity,
             'location_id': self.warehouse.lot_stock_id.id,
@@ -95,7 +94,6 @@ class TestLuumosShopifyStockHookBreadth(TransactionCase):
     def _reserve(self, quantity):
         """Confirm and reserve WITHOUT shipping, so only reserved_quantity moves."""
         move = self.env['stock.move'].create({
-            'name': 'breadth reserve',
             'product_id': self.variant.id,
             'product_uom_qty': quantity,
             'location_id': self.warehouse.lot_stock_id.id,
@@ -140,7 +138,6 @@ class TestLuumosShopifyStockHookBreadth(TransactionCase):
 
     def _receive(self, quantity):
         move = self.env['stock.move'].create({
-            'name': 'breadth in',
             'product_id': self.variant.id,
             'product_uom_qty': quantity,
             'location_id': self.env.ref('stock.stock_location_suppliers').id,

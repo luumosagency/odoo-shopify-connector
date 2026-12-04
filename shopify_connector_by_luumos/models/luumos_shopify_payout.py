@@ -145,11 +145,10 @@ class LuumosShopifyPayout(models.Model):
     line_count = fields.Integer(compute='_compute_counts')
     reconciled_count = fields.Integer(compute='_compute_counts')
 
-    _sql_constraints = [
-        ('luumos_shopify_payout_ref_uniq',
-         'unique(luumos_shopify_instance_id, payout_reference_id)',
-         'This payout is already imported for this instance.'),
-    ]
+    _luumos_shopify_payout_ref_uniq = models.Constraint(
+        'unique(luumos_shopify_instance_id, payout_reference_id)',
+        'This payout is already imported for this instance.',
+    )
 
     @api.depends('transaction_ids.is_reconciled')
     def _compute_counts(self):
@@ -650,8 +649,7 @@ class LuumosShopifyPayoutTransaction(models.Model):
         string='Reconciled?',
     )
 
-    _sql_constraints = [
-        ('luumos_shopify_payout_txn_uniq',
-         'unique(payout_id, external_id)',
-         'This balance transaction is already imported for this payout.'),
-    ]
+    _luumos_shopify_payout_txn_uniq = models.Constraint(
+        'unique(payout_id, external_id)',
+        'This balance transaction is already imported for this payout.',
+    )

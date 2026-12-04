@@ -1,10 +1,10 @@
 # Shopify Connector for Odoo, by Luumos
 
-An open-source connector between **Odoo 18** and **Shopify**, built on Shopify's
+An open-source connector between **Odoo 19** and **Shopify**, built on Shopify's
 GraphQL Admin API and HMAC-verified webhooks.
 
 > **Status: pre-release.** The code is being prepared for its first public release
-> (`18.0.1.0.0`). Until that tag exists, expect breaking changes and do not install it
+> (`19.0.1.0.0`). Until that tag exists, expect breaking changes and do not install it
 > on a production database.
 
 ## What it does
@@ -30,7 +30,9 @@ GraphQL Admin API and HMAC-verified webhooks.
 
 ## Requirements
 
-- Odoo 18.0 (Community or Enterprise)
+- Odoo 19.0 (Community or Enterprise); other Odoo versions live on their own
+  branches (`18.0`, `19.0`, `20.0`)
+- Python 3.10 to 3.14, PostgreSQL 13 or newer
 - Python package `httpx`
 - A Shopify store, and a custom app with the Admin API scopes the connector needs
 

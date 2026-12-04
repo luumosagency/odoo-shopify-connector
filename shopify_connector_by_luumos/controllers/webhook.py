@@ -19,7 +19,7 @@ import json
 import logging
 from datetime import timedelta
 
-from odoo import _, fields, http
+from odoo import fields, http
 from odoo.http import request
 
 from ..services.webhook_validator import verify_luumos_shopify_webhook
@@ -209,8 +209,8 @@ class ShopifyWebhookController(http.Controller):
             )
             self._log_webhook_rejection(
                 instance,
-                _('Webhook rejected: HMAC verification failed (%s)') % topic,
-                message=_('Shopify signs Admin-API webhooks with the APP client '
+                instance.env._('Webhook rejected: HMAC verification failed (%s)') % topic,
+                message=instance.env._('Shopify signs Admin-API webhooks with the APP client '
                           'secret. Check that ir.config_parameter '
                           'shopify_connector_by_luumos.oauth_client_secret belongs to the app '
                           'that owns this shop\'s subscriptions.'),
@@ -309,7 +309,7 @@ class ShopifyWebhookController(http.Controller):
         if not verify_luumos_shopify_webhook(raw_body, hmac_header, instance._luumos_shopify_hmac_secret()):
             return self._ack(401, 'HMAC verification failed')
         instance.sudo().write({'state': 'uninstalled', 'luumos_shopify_access_token': False})
-        instance.message_post(body=_('App uninstalled by merchant.'))
+        instance.message_post(body=instance.env._('App uninstalled by merchant.'))
         return self._ack()
 
     def _handle_compliance_topic(self, topic):
@@ -405,7 +405,6 @@ class ShopifyWebhookController(http.Controller):
             'name': self._LUUMOS_SHOPIFY_REDACTED,
             'email': False,
             'phone': False,
-            'mobile': False,
             'street': False,
             'street2': False,
             'city': False,
@@ -413,6 +412,12 @@ class ShopifyWebhookController(http.Controller):
             'vat': False,
             'comment': False,
         }
+        # Odoo 19 writes a contact child's VAT and address on to its parent
+        # (the company, a dance school): a child's VAT is the parent's, so it is
+        # left alone, and the blanked address stays on the child.
+        if partner.commercial_partner_id != partner:
+            vals.pop('vat')
+        vals = partner._luumos_shopify_own_address_vals(vals)
         # active=False takes them out of day-to-day lists without deleting.
         try:
             with request.env.cr.savepoint():
@@ -470,7 +475,7 @@ class ShopifyWebhookController(http.Controller):
         # Stash the assembled export on a dedicated info log line.
         request.env['luumos.shopify.log'].sudo()._luumos_shopify_log(
             instance,
-            summary=_('GDPR data export assembled for %d partner(s)') % len(partners),
+            summary=instance.env._('GDPR data export assembled for %d partner(s)') % len(partners),
             level='info',
             direction='inbound',
             payload=json.dumps(export)[:8000],
@@ -494,7 +499,7 @@ class ShopifyWebhookController(http.Controller):
         })
         try:
             with request.env.cr.savepoint():
-                instance.message_post(body=_('shop/redact received — instance deactivated, '
+                instance.message_post(body=instance.env._('shop/redact received — instance deactivated, '
                                              'access token + webhook secret purged.'))
         except Exception:
             pass

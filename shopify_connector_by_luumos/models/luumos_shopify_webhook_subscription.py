@@ -80,11 +80,10 @@ class ShopifyWebhookSubscription(models.Model):
     last_verified_at = fields.Datetime(copy=False)
     last_error = fields.Text(copy=False)
 
-    _sql_constraints = [
-        ('luumos_shopify_topic_uniq',
-         'unique(luumos_shopify_instance_id, topic)',
-         'Topic already registered for this instance.'),
-    ]
+    _luumos_shopify_topic_uniq = models.Constraint(
+        'unique(luumos_shopify_instance_id, topic)',
+        'Topic already registered for this instance.',
+    )
 
     def _luumos_shopify_subscribe(self):
         """Create the subscription on Shopify and store the returned GID."""

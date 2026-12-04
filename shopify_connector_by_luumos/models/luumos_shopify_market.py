@@ -78,11 +78,10 @@ class ShopifyMarket(models.Model):
              'this market\'s catalog. Holds the fixed per-variant prices.',
     )
 
-    _sql_constraints = [
-        ('luumos_shopify_market_uniq',
-         'unique(luumos_shopify_instance_id, luumos_shopify_market_id)',
-         'A market with this GID already exists for this instance.'),
-    ]
+    _luumos_shopify_market_uniq = models.Constraint(
+        'unique(luumos_shopify_instance_id, luumos_shopify_market_id)',
+        'A market with this GID already exists for this instance.',
+    )
 
     # ------------------------------------------------------------------ #
     #  Per-market price export (Odoo pricelist → Shopify PriceList)       #

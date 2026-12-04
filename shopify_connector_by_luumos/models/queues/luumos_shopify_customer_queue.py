@@ -159,8 +159,9 @@ class LuumosShopifyCustomerQueueLine(models.Model):
             # constraint — "You cannot update the company of this partner because
             # it would lead to inconsistency with some of its tickets".
             # company_id is only ever set when we CREATE the partner below.
-            partner.write({k: v for k, v in partner_vals.items() if v not in (None, False)}
-                          or {'is_company': False})
+            partner.write(partner._luumos_shopify_own_address_vals(
+                {k: v for k, v in partner_vals.items() if v not in (None, False)}
+                or {'is_company': False}))
         else:
             partner = Partner.create(
                 dict(partner_vals, company_id=instance.company_id.id or False))
@@ -335,8 +336,8 @@ class LuumosShopifyCustomerQueueLine(models.Model):
             customer_input['lastName'] = last_name
         if partner.email:
             customer_input['email'] = partner.email
-        if partner.phone or partner.mobile:
-            customer_input['phone'] = partner.phone or partner.mobile
+        if partner.phone:
+            customer_input['phone'] = partner.phone
         note = getattr(partner, 'comment', False)
         if note:
             customer_input['note'] = note
@@ -417,8 +418,8 @@ class LuumosShopifyCustomerQueueLine(models.Model):
             partner.parent_id.name if partner.parent_id and partner.parent_id.is_company else False)
         if company:
             address['company'] = company
-        if partner.phone or partner.mobile:
-            address['phone'] = partner.phone or partner.mobile
+        if partner.phone:
+            address['phone'] = partner.phone
         # MailingAddressInput has ONLY the *Code variants — map Odoo codes.
         if partner.country_id and partner.country_id.code:
             address['countryCode'] = partner.country_id.code

@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Shopify Connector',
-    'version': '18.0.1.0.0',
+    'version': '19.0.1.0.0',
     'category': 'eCommerce',
     'summary': 'Shopify connector built on the modern GraphQL Admin API and webhooks',
     'description': """
 Shopify Connector
 =================
-Server-to-server integration between Odoo 18 and Shopify, built on the GraphQL
+Server-to-server integration between Odoo 19 and Shopify, built on the GraphQL
 Admin API (current-1) and HMAC-validated webhooks.
 
 Core capabilities:

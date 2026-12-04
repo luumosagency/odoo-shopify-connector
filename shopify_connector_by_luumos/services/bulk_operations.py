@@ -70,12 +70,12 @@ def _submit_bulk_query(instance, query):
     user_errors = payload.get('userErrors') or []
     if user_errors:
         raise ShopifyAPIError(
-            _('bulkOperationRunQuery userErrors: %s') % json.dumps(user_errors)[:500]
+            instance.env._('bulkOperationRunQuery userErrors: %s') % json.dumps(user_errors)[:500]
         )
     operation = payload.get('bulkOperation') or {}
     if not operation.get('id'):
         raise ShopifyAPIError(
-            _('bulkOperationRunQuery returned no bulkOperation (userErrors empty).')
+            instance.env._('bulkOperationRunQuery returned no bulkOperation (userErrors empty).')
         )
     return operation
 
@@ -184,7 +184,7 @@ def run_bulk_query(instance, query, *, poll_interval=DEFAULT_POLL_INTERVAL,
     existing = _current_bulk_operation(instance)
     if existing.get('status') in BULK_STATUS_IN_FLIGHT:
         raise ShopifyTransientError(
-            _('A bulk operation is already running on instance %s (status=%s, id=%s). '
+            instance.env._('A bulk operation is already running on instance %s (status=%s, id=%s). '
               'Wait for it to finish before starting another.')
             % (instance.name, existing.get('status'), existing.get('id'))
         )
@@ -205,17 +205,17 @@ def run_bulk_query(instance, query, *, poll_interval=DEFAULT_POLL_INTERVAL,
             break
         if status in (BULK_STATUS_FAILED, BULK_STATUS_CANCELED, BULK_STATUS_EXPIRED):
             raise ShopifyAPIError(
-                _('Bulk operation %s ended with status=%s errorCode=%s.')
+                instance.env._('Bulk operation %s ended with status=%s errorCode=%s.')
                 % (op_id, status, current.get('errorCode'))
             )
         if current.get('errorCode'):
             raise ShopifyAPIError(
-                _('Bulk operation %s reported errorCode=%s (status=%s).')
+                instance.env._('Bulk operation %s reported errorCode=%s (status=%s).')
                 % (op_id, current.get('errorCode'), status)
             )
         if time.monotonic() >= deadline:
             raise ShopifyTransientError(
-                _('Bulk operation %s did not complete within %ss (last status=%s).')
+                instance.env._('Bulk operation %s did not complete within %ss (last status=%s).')
                 % (op_id, int(timeout), status)
             )
         time.sleep(poll_interval)

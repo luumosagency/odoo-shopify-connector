@@ -101,11 +101,11 @@ class StockQuant(models.Model):
     #  Outbound stock export on a manual inventory adjustment    #
     # ------------------------------------------------------------------ #
 
-    def _apply_inventory(self):
+    def _apply_inventory(self, date=None):
         # The context flag stops `write`'s hook from queueing the same variant
         # again for the writes this adjustment performs internally.
         quants = self.with_context(**{_LUUMOS_SHOPIFY_STOCK_HOOK_DONE: True})
-        result = super(StockQuant, quants)._apply_inventory()
+        result = super(StockQuant, quants)._apply_inventory(date=date)
         self._luumos_shopify_enqueue_stock_export()
         return result
 

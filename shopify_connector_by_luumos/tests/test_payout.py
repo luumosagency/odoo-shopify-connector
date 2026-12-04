@@ -125,7 +125,7 @@ class TestLuumosShopifyPayout(TransactionCase):
                 'product_id': product.id,
                 'product_uom_qty': 1,
                 'price_unit': 96.0,
-                'tax_id': [(6, 0, [])],
+                'tax_ids': [(6, 0, [])],
             })],
         })
         self.Mapper._luumos_shopify_set(self.instance, order, 'order', self.order_gid)

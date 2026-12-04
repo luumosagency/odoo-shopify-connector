@@ -79,11 +79,10 @@ class ShopifyLocationMapping(models.Model):
              'quantity. The rows that differ are in the CSV on the instance '
              'chatter.')
 
-    _sql_constraints = [
-        ('luumos_shopify_location_uniq',
-         'unique(luumos_shopify_instance_id, luumos_shopify_location_id)',
-         'A mapping for this Shopify location already exists for this instance.'),
-    ]
+    _luumos_shopify_location_uniq = models.Constraint(
+        'unique(luumos_shopify_instance_id, luumos_shopify_location_id)',
+        'A mapping for this Shopify location already exists for this instance.',
+    )
 
     @api.model
     def _luumos_shopify_location_within(self, location, target):

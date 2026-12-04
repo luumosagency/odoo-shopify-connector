@@ -5,10 +5,12 @@ Connector fields use the `luumos_shopify_*` prefix on standard Odoo models so th
 clash with fields added by other modules.
 """
 import logging
+from collections.abc import Iterable
 from datetime import timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+from odoo.fields import Domain
 from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
 from .mixins.luumos_shopify_queue_constants import PRIORITY_CRON
@@ -77,7 +79,7 @@ class StockPicking(models.Model):
     @api.model
     def _luumos_shopify_delivery_kind_domains(self):
         """Per-kind domains on stock.picking. Extension point: a bridge adds
-        its own marker with ``expression.OR`` on the kind it knows."""
+        its own marker with ``Domain.OR`` on the kind it knows."""
         return {
             'exchange': [('move_ids.sale_line_id.luumos_shopify_exchange_return_picking_id', '!=', False)],
             'replacement': [('move_ids.sale_line_id.luumos_shopify_is_replacement', '=', True)],
@@ -97,26 +99,27 @@ class StockPicking(models.Model):
                 picking.luumos_shopify_delivery_kind = 'standard'
 
     def _luumos_shopify_search_delivery_kind(self, operator, value):
-        from odoo.osv import expression
         if operator not in ('=', '!=', 'in', 'not in'):
             raise NotImplementedError(
                 'Unsupported operator %r on luumos_shopify_delivery_kind' % operator)
-        wanted = set(value if isinstance(value, (list, tuple, set)) else [value])
+        # Odoo 19 hands '=' over as 'in' with an OrderedSet of values.
+        if isinstance(value, str) or not isinstance(value, Iterable):
+            value = [value]
+        wanted = set(value)
         if operator in ('!=', 'not in'):
             wanted = {'standard', 'replacement', 'exchange'} - wanted
         kinds = self._luumos_shopify_delivery_kind_domains()
-        special = [d for k, d in kinds.items() if d is not None]
+        special = [Domain(d) for d in kinds.values() if d is not None]
         parts = []
         for kind in wanted:
             if kind == 'standard':
                 # Everything that is neither of the special kinds.
-                parts.append(expression.AND(
-                    [['!'] + d for d in special]) if special else [(1, '=', 1)])
+                parts.append(Domain.AND(~d for d in special) if special else Domain.TRUE)
             elif kinds.get(kind) is not None:
-                parts.append(kinds[kind])
+                parts.append(Domain(kinds[kind]))
         if not parts:
-            return [(0, '=', 1)]
-        return expression.OR(parts)
+            return Domain.FALSE
+        return Domain.OR(parts)
 
     # ------------------------------------------------------------------ #
     #  External warehouse (3PL) extension points                         #
@@ -241,8 +244,8 @@ class StockPicking(models.Model):
         Shopify tab would stay hidden — exactly the window in which staff pick,
         pack and look for it.
 
-        A transfer cannot name its order at create: ``group_id`` is a stored
-        related on ``move_ids.group_id``, and Odoo creates the picking first and
+        A transfer cannot name its order at create: ``sale_id`` is computed
+        from ``move_ids.sale_line_id``, and Odoo creates the picking first and
         moves the stock moves onto it a moment later — which is also how a
         backorder is filled. So the real hook is ``stock.move.write`` attaching a
         ``picking_id`` (below); ``create`` covers the rarer picking that is born
@@ -1409,9 +1412,10 @@ class StockMove(models.Model):
     luumos_shopify_return_sale_line_id = fields.Many2one(
         'sale.order.line', string='Returned Sale Line', index='btree_not_null',
         copy=False, ondelete='set null',
-        help='The order line these goods were sold on. Informational ON PURPOSE: '
-             'it is NOT stock.move.sale_line_id, so it never feeds qty_delivered '
-             'or invoicing — it only lets the outbound return queue walk '
+        help='The order line these goods were sold on, as Shopify named it. The '
+             'move also carries it as stock.move.sale_line_id, which links the '
+             'return to its order, but is never to_refund, so it feeds neither '
+             'qty_delivered nor invoicing. Lets the outbound return queue walk '
              'credit note line -> sale line -> ReturnLineItem GID.')
 
     def _prepare_merge_moves_distinct_fields(self):
@@ -1430,8 +1434,8 @@ class StockMove(models.Model):
     def write(self, vals):
         """Link a transfer to its Shopify instance as soon as it holds a move.
 
-        ``stock.picking.group_id`` — and therefore ``sale_id`` — is a stored
-        related on ``move_ids.group_id``, so a delivery knows nothing about its
+        ``stock.picking.sale_id`` is computed from ``move_ids.sale_line_id``,
+        so a delivery knows nothing about its
         sale order until its moves are attached to it. That attachment is exactly
         this write (``_assign_picking`` for a new delivery, ``_create_backorder``
         for a backorder), which makes it the one place that catches every

@@ -88,7 +88,7 @@ class TestLuumosShopifyOrderReplacementWizard(_WizardCase):
         self.assertEqual(new_sol.price_unit, 0.0)
         self.assertEqual(new_sol.product_uom_qty, 2.0)
         # The original line's taxes are copied onto the replacement line.
-        self.assertEqual(new_sol.tax_id, order.order_line[0].tax_id)
+        self.assertEqual(new_sol.tax_ids, order.order_line[0].tax_ids)
 
         pickings = new_sol.move_ids.picking_id
         self.assertTrue(pickings)

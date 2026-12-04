@@ -60,7 +60,7 @@ class TestLuumosShopifyStaffPartnerGuard(TransactionCase):
             'name': 'Anna Muster',
             'login': email,
             'email': email,
-            'groups_id': [(6, 0, [self.env.ref(groups).id])],
+            'group_ids': [(6, 0, [self.env.ref(groups).id])],
         })
         if not active:
             user.active = False

@@ -1491,7 +1491,7 @@ class LuumosShopifyOrderQueueLine(models.Model):
             if pricelist:
                 order_vals['pricelist_id'] = pricelist.id
         # Route the partner's fiscal position so Odoo's tax engine picks the
-        # correct exclude taxes when the lines below don't force a tax_id.
+        # correct exclude taxes when the lines below don't force a tax_ids.
         if fiscal_position:
             order_vals['fiscal_position_id'] = fiscal_position.id
 
@@ -1794,7 +1794,7 @@ class LuumosShopifyOrderQueueLine(models.Model):
                             line.warehouse_id.display_name,
                         )
                         continue
-                    line.write({'route_id': route.id})
+                    line.write({'route_ids': [(6, 0, route.ids)]})
                     moved += 1
                 if moved:
                     _logger.info(
@@ -2443,7 +2443,7 @@ class LuumosShopifyOrderQueueLine(models.Model):
         discount consistently — there is no separate order-level discount line.
 
         The negative discount line carries the SAME taxes as the discounted
-        product line (the previous line's ``tax_id``) so its tax offsets
+        product line (the previous line's ``tax_ids``) so its tax offsets
         exactly; the discount amount is stripped to net at the line's Shopify tax
         rate so ``net × (1 + rate)`` re-grosses back to the amount the customer
         was actually discounted, keeping the order total reconciled.
@@ -2477,7 +2477,7 @@ class LuumosShopifyOrderQueueLine(models.Model):
                 'luumos_shopify_line_id': node.get('id') or node.get('admin_graphql_api_id'),
             }
             if tax_ids is not None:
-                line_vals['tax_id'] = [(6, 0, tax_ids)]
+                line_vals['tax_ids'] = [(6, 0, tax_ids)]
             cmds.append((0, 0, line_vals))
 
             # Discount handling (separate negative line). `line_vals` stays a
@@ -2534,7 +2534,7 @@ class LuumosShopifyOrderQueueLine(models.Model):
             'name': _('Discount for %s') % (node.get('name') or product.display_name),
             'product_uom_qty': 1,
             'price_unit': -disc_net,
-            'tax_id': [(6, 0, disc_tax_ids)],
+            'tax_ids': [(6, 0, disc_tax_ids)],
         })
 
     def _luumos_shopify_sync_order_line_quantities(self, order, body):
@@ -2876,7 +2876,7 @@ class LuumosShopifyOrderQueueLine(models.Model):
                                    else net),
                 }
                 if tax_ids is not None:
-                    line_vals['tax_id'] = [(6, 0, tax_ids)]
+                    line_vals['tax_ids'] = [(6, 0, tax_ids)]
                 cmds.append((0, 0, line_vals))
                 continue
             _logger.info(
@@ -2973,7 +2973,7 @@ class LuumosShopifyOrderQueueLine(models.Model):
                     'name': name,
                     'product_uom_qty': 1,
                     'price_unit': amount,
-                    'tax_id': [(6, 0, [])],
+                    'tax_ids': [(6, 0, [])],
                     'luumos_shopify_line_id': gid,
                     'luumos_shopify_is_gift_card': True,
                 }))
@@ -3008,7 +3008,7 @@ class LuumosShopifyOrderQueueLine(models.Model):
                 }
                 tax_ids = self._luumos_shopify_line_tax_ids({}, duty_product, fiscal_position, body)
                 if tax_ids is not None:
-                    line_vals['tax_id'] = [(6, 0, tax_ids)]
+                    line_vals['tax_ids'] = [(6, 0, tax_ids)]
                 cmds.append((0, 0, line_vals))
             else:
                 _logger.info(
@@ -3042,7 +3042,7 @@ class LuumosShopifyOrderQueueLine(models.Model):
                 }
                 tax_ids = self._luumos_shopify_line_tax_ids({}, tip_product, fiscal_position)
                 if tax_ids is not None:
-                    line_vals['tax_id'] = [(6, 0, tax_ids)]
+                    line_vals['tax_ids'] = [(6, 0, tax_ids)]
                 cmds.append((0, 0, line_vals))
             else:
                 _logger.info(
@@ -3177,7 +3177,7 @@ class LuumosShopifyOrderQueueLine(models.Model):
             if line.display_type:
                 continue
             rate = self._luumos_shopify_rate_key(sum(
-                tax.amount for tax in line.tax_id
+                tax.amount for tax in line.tax_ids
                 if tax.amount_type == 'percent'))
             totals[rate] = round(totals.get(rate, 0.0) + line.price_tax, 2)
         return totals
@@ -3592,7 +3592,7 @@ class LuumosShopifyOrderQueueLine(models.Model):
                 'name': _('Shopify rounding adjustment'),
                 'product_uom_qty': 1,
                 'price_unit': drift,
-                'tax_id': [(6, 0, [])],
+                'tax_ids': [(6, 0, [])],
             })],
         })
 
@@ -3609,7 +3609,7 @@ class LuumosShopifyOrderQueueLine(models.Model):
         ``MAX_ROUNDING_BUDGET`` so a genuinely missing line still surfaces.
         """
         qty = sum(abs(line.product_uom_qty) for line in order.order_line
-                  if not line.display_type and line.tax_id)
+                  if not line.display_type and line.tax_ids)
         return min(max(ROUNDING_TOLERANCE, round(0.01 * qty, 2)),
                    MAX_ROUNDING_BUDGET)
 
@@ -3643,7 +3643,7 @@ class LuumosShopifyOrderQueueLine(models.Model):
         gated on ``ROUNDING_TOLERANCE``, so only sub-tolerance cents are ever
         moved, and the money follows Shopify, which is what the customer paid.
         """
-        real = order.order_line.filtered(lambda l: not l.display_type and l.tax_id)
+        real = order.order_line.filtered(lambda l: not l.display_type and l.tax_ids)
         if not real:
             return False
         discounts = real.filtered(lambda l: l.price_unit < 0)

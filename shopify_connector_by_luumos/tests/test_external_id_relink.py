@@ -36,8 +36,8 @@ class TestLuumosShopifyExternalIdRelink(TransactionCase):
     def _picking(self, name, order=None):
         """A delivery, optionally one that still belongs to a sale order.
 
-        ``stock.picking.sale_id`` is computed from the procurement group, which
-        is what the orphan test reads — so a picking handed an ``order`` is a
+        ``stock.picking.sale_id`` links it to the order (stored, with an
+        inverse), which is what the orphan test reads — so a picking handed an ``order`` is a
         live claimant, and one without is an orphaned leftover.
         """
         picking_type = self.env['stock.picking.type'].search(

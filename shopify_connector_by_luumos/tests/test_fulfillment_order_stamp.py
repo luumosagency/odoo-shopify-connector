@@ -25,6 +25,7 @@ from odoo.addons.shopify_connector_by_luumos.services.graphql_ops.fulfillment im
     FULFILLMENT_ORDER_SPLIT,
 )
 from odoo.addons.shopify_connector_by_luumos.services.graphql_ops.order import ORDER_HYDRATE
+from .sale_link import sale_line_for
 
 ORDER_GID = 'gid://shopify/Order/5088888888888'
 FO_A = 'gid://shopify/FulfillmentOrder/6088888888881'
@@ -151,13 +152,14 @@ class TestLuumosShopifyFulfillmentOrderStamp(TransactionCase):
             'sale_id': order.id,
         })
         move = self.env['stock.move'].create({
-            'name': self.product.name,
             'product_id': self.product.id,
             'product_uom_qty': qty,
             'product_uom': self.product.uom_id.id,
             'picking_id': picking.id,
             'location_id': picking.location_id.id,
             'location_dest_id': picking.location_dest_id.id,
+            # Odoo 19 links a transfer to its order through its moves.
+            'sale_line_id': sale_line_for(order, self.product).id,
         })
         return picking, move
 

@@ -110,8 +110,8 @@ class TestLuumosShopifyMultiLocationRouting(TransactionCase):
         self.assertEqual(line_a.warehouse_id, self.wh_a,
                          'the line Shopify keeps at the main location does not move')
         self.assertEqual(line_b.warehouse_id, self.wh_b)
-        self.assertEqual(line_b.route_id, self.wh_b.delivery_route_id)
-        self.assertFalse(line_a.route_id, 'nothing is written on a line that stays')
+        self.assertEqual(line_b.route_ids, self.wh_b.delivery_route_id)
+        self.assertFalse(line_a.route_ids, 'nothing is written on a line that stays')
 
     def test_confirming_a_split_order_creates_one_delivery_per_location(self):
         order = self._order()
@@ -151,7 +151,7 @@ class TestLuumosShopifyMultiLocationRouting(TransactionCase):
     def test_a_single_fulfillment_order_leaves_the_order_alone(self):
         order = self._order()
         self._route(order, [_fo(FO_A, LOC_A, [LINE_A, LINE_B])])
-        self.assertFalse(order.order_line.mapped('route_id'))
+        self.assertFalse(order.order_line.mapped('route_ids'))
         order.action_confirm()
         self.assertEqual(len(order.picking_ids), 1)
 
@@ -160,7 +160,7 @@ class TestLuumosShopifyMultiLocationRouting(TransactionCase):
         order = self._order()
         self._route(order, [_fo(FO_A, LOC_A, [LINE_A]),
                             _fo(FO_B, LOC_A, [LINE_B])])
-        self.assertFalse(order.order_line.mapped('route_id'))
+        self.assertFalse(order.order_line.mapped('route_ids'))
         order.action_confirm()
         self.assertEqual(len(order.picking_ids), 1)
 
@@ -168,7 +168,7 @@ class TestLuumosShopifyMultiLocationRouting(TransactionCase):
         order = self._order()
         self._route(order, [_fo(FO_A, LOC_A, [LINE_A]),
                             _fo(FO_B, LOC_B, [LINE_B], status='CLOSED')])
-        self.assertFalse(order.order_line.mapped('route_id'))
+        self.assertFalse(order.order_line.mapped('route_ids'))
 
     def test_an_unmapped_location_falls_back_and_says_so(self):
         order = self._order()
@@ -177,7 +177,7 @@ class TestLuumosShopifyMultiLocationRouting(TransactionCase):
         self._route(order, [_fo(FO_A, LOC_A, [LINE_A]),
                             _fo(FO_B, LOC_UNMAPPED, [LINE_B])])
 
-        self.assertFalse(order.order_line.mapped('route_id'),
+        self.assertFalse(order.order_line.mapped('route_ids'),
                          'with nowhere to ship from, the lines stay put')
         logs = self._logs()
         self.assertEqual(len(logs), before + 1)
@@ -190,13 +190,13 @@ class TestLuumosShopifyMultiLocationRouting(TransactionCase):
         order = self._order()
         nodes = [_fo(FO_A, LOC_A, [LINE_A]), _fo(FO_B, LOC_B, [LINE_B])]
         self._route(order, nodes)
-        route = order.order_line[1].route_id
+        route = order.order_line[1].route_ids
         self._route(order, nodes)
-        self.assertEqual(order.order_line[1].route_id, route)
+        self.assertEqual(order.order_line[1].route_ids, route)
 
     def test_a_malformed_body_never_breaks_the_import(self):
         """Self-guarded: the order is imported either way."""
         order = self._order()
         self._route(order, [{'id': FO_A, 'status': 'OPEN', 'lineItems': 'nonsense'},
                             {'id': FO_B, 'status': 'OPEN', 'assignedLocation': None}])
-        self.assertFalse(order.order_line.mapped('route_id'))
+        self.assertFalse(order.order_line.mapped('route_ids'))

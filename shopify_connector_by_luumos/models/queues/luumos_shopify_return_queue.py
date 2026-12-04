@@ -252,7 +252,6 @@ class LuumosShopifyReturnQueueLine(models.Model):
             if sale_line:
                 claimed_sol_ids.add(sale_line.id)
             move_cmds.append((0, 0, {
-                'name': _('Return: %s') % (product.display_name),
                 'product_id': product.id,
                 'product_uom_qty': qty,
                 'product_uom': product.uom_id.id,
@@ -261,6 +260,11 @@ class LuumosShopifyReturnQueueLine(models.Model):
                 'luumos_shopify_return_line_id': node.get('id') or False,
                 'luumos_shopify_line_id': origin_line_gid or False,
                 'luumos_shopify_return_sale_line_id': sale_line.id if sale_line else False,
+                # Odoo 19 links a transfer to its order through its moves'
+                # sale lines. Never to_refund: an incoming move only feeds
+                # qty_delivered (and re-opens invoicing) when it is.
+                'sale_line_id': sale_line.id if sale_line else False,
+                'to_refund': False,
             }))
             return_items.append({
                 'product': product,

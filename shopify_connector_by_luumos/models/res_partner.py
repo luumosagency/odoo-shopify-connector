@@ -258,7 +258,8 @@ class ResPartner(models.Model):
         address_fields = parent._address_fields()
         if (not any(parent[f] for f in address_fields)
                 and key[0] == self._luumos_shopify_normalize_address_part(parent.name)):
-            parent.write({f: vals[f] for f in address_fields if f in vals})
+            parent.write(parent._luumos_shopify_own_address_vals(
+                {f: vals[f] for f in address_fields if f in vals}))
             return parent
 
         same = children.filtered(lambda c: c._luumos_shopify_address_key() == key).sorted('id')
@@ -285,6 +286,30 @@ class ResPartner(models.Model):
             child._luumos_shopify_stamp_sync()
         return child
 
+    def _luumos_shopify_own_address_vals(self, vals):
+        """``vals`` to write on ``self``, kept off its parent's address.
+
+        Odoo 19 treats a child of type ``contact`` as sharing its parent's
+        address: an address written on it is written on the parent too (a
+        company, a dance school). When ``vals`` give such a child an address
+        that differs from its parent's, the child becomes an ``other`` address
+        in the same write, so the customer's address stays on the customer.
+        """
+        self.ensure_one()
+        if not (self.parent_id and self.type == 'contact'):
+            return vals
+        parent = self.parent_id
+        for fname in self._address_fields():
+            if fname not in vals:
+                continue
+            value = vals[fname]
+            current = parent[fname]
+            if isinstance(current, models.BaseModel):
+                current = current.id
+            if (value or False) != (current or False):
+                return dict(vals, type='other')
+        return vals
+
     _LUUMOS_SHOPIFY_FILLABLE_ADDRESS_FIELDS = ('city', 'zip', 'state_id', 'country_id')
 
     def _luumos_shopify_fill_missing_address(self, vals):
@@ -300,7 +325,7 @@ class ResPartner(models.Model):
         fill = {f: vals[f] for f in self._LUUMOS_SHOPIFY_FILLABLE_ADDRESS_FIELDS
                 if vals.get(f) and not self[f]}
         if fill:
-            self.sudo().write(fill)
+            self.sudo().write(self._luumos_shopify_own_address_vals(fill))
         return bool(fill)
 
     @api.model

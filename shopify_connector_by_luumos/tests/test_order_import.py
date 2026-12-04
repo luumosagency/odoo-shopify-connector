@@ -262,8 +262,8 @@ class TestLuumosShopifyOrderImport(TransactionCase):
         charcoal = order.order_line.filtered(lambda l: l.product_id == self.product1)
         disc = order.order_line.filtered(
             lambda l: l.product_id.default_code == 'LUUMOS-SHOPIFY-DISCOUNT')
-        self.assertTrue(disc.tax_id, 'discount line must carry tax')
-        self.assertEqual(disc.tax_id, charcoal.tax_id,
+        self.assertTrue(disc.tax_ids, 'discount line must carry tax')
+        self.assertEqual(disc.tax_ids, charcoal.tax_ids,
                          'discount line taxes must match the discounted line')
 
     def test_line_discount_total_within_tolerance(self):

@@ -79,7 +79,7 @@
                 <filter name="needs_hand" string="Needs a hand / Too late"
                         domain="[('state', 'in', ('failed', 'too_late'))]"/>
                 <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
-                <group expand="0" string="Group By">
+                <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                 </group>
             </search>

@@ -24,7 +24,7 @@ Order Cancels and Sync Order Removals are both on: otherwise Odoo would change
 the order and Shopify would never hear of it.
 """
 import logging
-import threading
+import odoo.modules.module
 
 from markupsafe import Markup
 
@@ -85,10 +85,10 @@ class LuumosShopifyOrderEditRequest(models.Model):
     last_error = fields.Text(string='Last Error', readonly=True)
     result = fields.Text(readonly=True)
 
-    _sql_constraints = [
-        ('luumos_shopify_order_edit_request_uniq', 'unique(luumos_shopify_instance_id, shopify_gid)',
-         'This Shopify request is already stored.'),
-    ]
+    _luumos_shopify_order_edit_request_uniq = models.Constraint(
+        'unique(luumos_shopify_instance_id, shopify_gid)',
+        'This Shopify request is already stored.',
+    )
 
     # ------------------------------------------------------------------ #
     #  Cron                                                              #
@@ -119,7 +119,7 @@ class LuumosShopifyOrderEditRequest(models.Model):
     def _luumos_shopify_commit(self):
         """Keep each request's outcome: the warehouse has already been told. Skipped
         under the test runner, whose cursor forbids commits."""
-        if not getattr(threading.current_thread(), 'testing', False):
+        if not odoo.modules.module.current_test:
             self.env.cr.commit()
 
     # ------------------------------------------------------------------ #
@@ -359,7 +359,7 @@ class LuumosShopifyOrderEditRequestLine(models.Model):
     request_id = fields.Many2one(
         'luumos.shopify.order.edit.request', required=True, ondelete='cascade', index=True)
     shopify_line_gid = fields.Char(string='Shopify Line Item GID', readonly=True)
-    quantity = fields.Float(digits='Product Unit of Measure', readonly=True)
+    quantity = fields.Float(digits='Product Unit', readonly=True)
     sale_order_line_id = fields.Many2one(
         'sale.order.line', string='Order Line', compute='_compute_sale_order_line_id')
 

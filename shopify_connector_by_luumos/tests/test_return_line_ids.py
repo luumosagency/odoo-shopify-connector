@@ -73,10 +73,13 @@ class TestLuumosShopifyReturnLineIds(TestLuumosShopifyRefundReturn):
         move = self.env['stock.picking'].search(
             [('luumos_shopify_return_id', '=', RETURN_GID)]).move_ids
         self.assertEqual(move.luumos_shopify_return_sale_line_id, sol)
+        # Odoo 19 links the return to its order through the move's sale line.
+        self.assertEqual(move.sale_line_id, sol)
+        self.assertEqual(move.picking_id.sale_id, order)
         self.assertFalse(
-            move.sale_line_id,
-            'the link is informational: writing stock.move.sale_line_id would '
-            'feed qty_delivered and re-open invoicing on an older order')
+            move.to_refund,
+            'never to_refund: that would feed qty_delivered and re-open '
+            'invoicing on an older order')
 
     def test_return_move_falls_back_to_the_product_when_no_line_gid(self):
         """Orders imported before line GIDs were captured still resolve."""

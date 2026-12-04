@@ -127,11 +127,10 @@ class ShopifyDiscount(models.Model):
         string='Last Synced', readonly=True, copy=False,
         help='When the Import Discounts button last refreshed this row.')
 
-    _sql_constraints = [
-        ('luumos_shopify_discount_uniq',
-         'unique(luumos_shopify_instance_id, luumos_shopify_discount_id)',
-         'A discount with this GID already exists for this instance.'),
-    ]
+    _luumos_shopify_discount_uniq = models.Constraint(
+        'unique(luumos_shopify_instance_id, luumos_shopify_discount_id)',
+        'A discount with this GID already exists for this instance.',
+    )
 
     @api.depends('value_type', 'value_percentage', 'value_amount',
                  'currency_id', 'discount_kind')

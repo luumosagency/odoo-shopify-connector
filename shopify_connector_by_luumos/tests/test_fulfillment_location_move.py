@@ -32,6 +32,7 @@ from odoo.addons.shopify_connector_by_luumos.services.graphql_ops.fulfillment im
     FULFILLMENT_ORDERS_QUERY,
 )
 from odoo.addons.shopify_connector_by_luumos.services.graphql_ops.stock import INVENTORY_ACTIVATE
+from .sale_link import sale_line_for
 
 ORDER_GID = 'gid://shopify/Order/5019999999999'
 FO_GID = 'gid://shopify/FulfillmentOrder/6019999999999'
@@ -229,15 +230,17 @@ class TestLuumosShopifyLocationMove(TransactionCase):
 
     def _add_moves(self, picking):
         """One move per product, so the FO ↔ move stamps have something to hold."""
+        order = picking.sale_id
         for product in (self.product, self.product2):
             self.env['stock.move'].create({
-                'name': product.name,
                 'product_id': product.id,
                 'product_uom_qty': 1,
                 'product_uom': product.uom_id.id,
                 'picking_id': picking.id,
                 'location_id': picking.location_id.id,
                 'location_dest_id': picking.location_dest_id.id,
+                # Odoo 19 links a transfer to its order through its moves.
+                'sale_line_id': sale_line_for(order, product).id,
             })
         return picking.move_ids
 

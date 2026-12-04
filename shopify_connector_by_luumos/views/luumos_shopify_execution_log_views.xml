@@ -78,7 +78,7 @@
                         domain="[('create_date', '&gt;=', context_today().strftime('%Y-%m-%d'))]"/>
                 <filter name="last_24h" string="Last 24 h"
                         domain="[('create_date', '&gt;=', (datetime.datetime.now() - datetime.timedelta(hours=24)).strftime('%Y-%m-%d %H:%M:%S'))]"/>
-                <group string="Group By">
+                <group>
                     <filter name="group_by_operation" string="Operation"
                             context="{'group_by': 'operation'}"/>
                     <filter name="group_by_instance" string="Instance"

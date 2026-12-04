@@ -93,7 +93,7 @@
                 <separator/>
                 <filter name="recent" string="Last 30 days"
                         domain="[('published_at', '&gt;=', (context_today() - relativedelta(days=30)).strftime('%Y-%m-%d'))]"/>
-                <group string="Group By">
+                <group>
                     <filter name="group_by_categories" string="Category"
                             context="{'group_by': 'categories'}"/>
                     <filter name="group_by_breaking" string="Breaking?"

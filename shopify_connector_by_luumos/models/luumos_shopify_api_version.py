@@ -40,11 +40,10 @@ class ShopifyApiVersion(models.Model):
              'Unsupported = unstable, release-candidate, or end-of-life.',
     )
 
-    _sql_constraints = [
-        ('luumos_shopify_api_version_uniq',
-         'unique(luumos_shopify_instance_id, handle)',
-         'This API version is already listed for the instance.'),
-    ]
+    _luumos_shopify_api_version_uniq = models.Constraint(
+        'unique(luumos_shopify_instance_id, handle)',
+        'This API version is already listed for the instance.',
+    )
 
     @api.depends('handle', 'supported')
     def _compute_display_name(self):

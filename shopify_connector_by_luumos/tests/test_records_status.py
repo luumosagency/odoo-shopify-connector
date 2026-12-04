@@ -29,17 +29,13 @@ class TestLuumosShopifyRecordsStatus(TransactionCase):
             'partner_id': cls.partner.id,
             'luumos_shopify_instance_id': cls.instance.id,
         })
-        cls.group = cls.env['procurement.group'].create({
-            'name': cls.order.name, 'sale_id': cls.order.id,
-        })
         cls.product = cls.env['product.product'].create({
             'name': 'Records Status Product', 'type': 'consu',
         })
 
     def _picking(self, incoming=True, **vals):
-        """A transfer of the order: picking.group_id (and so sale_id) is
-        related to its moves, so the picking needs one move carrying the
-        order's procurement group to show up in order.picking_ids."""
+        """A transfer of the order: ``sale_id`` links it (its inverse records
+        the order's stock reference), so it shows up in order.picking_ids."""
         ptype = self.warehouse.in_type_id if incoming else self.warehouse.out_type_id
         src = ptype.default_location_src_id.id or self.env.ref('stock.stock_location_suppliers').id
         dest = ptype.default_location_dest_id.id or self.env.ref('stock.stock_location_customers').id
@@ -49,14 +45,13 @@ class TestLuumosShopifyRecordsStatus(TransactionCase):
             'location_id': src,
             'location_dest_id': dest,
             'move_ids': [(0, 0, {
-                'name': self.product.name,
                 'product_id': self.product.id,
                 'product_uom_qty': 1,
                 'product_uom': self.product.uom_id.id,
                 'location_id': src,
                 'location_dest_id': dest,
-                'group_id': self.group.id,
             })],
+            'sale_id': self.order.id,
         })
         return self.env['stock.picking'].create(vals)
 

@@ -134,6 +134,27 @@ class TestLuumosShopifyCompanyPartnerGuard(TransactionCase):
         self.Mapper._luumos_shopify_set(self.instance, self.company_partner, 'customer', GID)
         self.assertFalse(self._mapped())
 
+    def test_a_contact_s_new_address_never_lands_on_its_parent(self):
+        """Odoo 19 writes a contact child's address on to its parent.
+
+        The customer's address stays on the customer: the child becomes an
+        ``other`` address instead of moving the dance school."""
+        school = self.Partner.create({
+            'name': 'Dance School AG', 'is_company': True,
+            'street': 'Schulweg 5', 'city': 'Bern', 'zip': '3000',
+        })
+        contact = self.Partner.create({
+            'name': 'Customer Customer', 'parent_id': school.id,
+            'type': 'contact', 'email': 'teacher@school.example.ch',
+        })
+        self.child.unlink()
+        self._customer_line(dict(CUSTOMER, email='teacher@school.example.ch'))._process_inbound()
+        self.assertEqual(self._mapped(), contact)
+        self.assertEqual((contact.street, contact.city, contact.type),
+                         ('Lagerstrasse 1', 'Elsterberg', 'other'))
+        self.assertEqual((school.street, school.city, school.zip),
+                         ('Schulweg 5', 'Bern', '3000'))
+
     def test_climb_to_a_normal_parent_still_works(self):
         """Regression: the empty-parent-email promotion stays for non-company parents."""
         parent = self.Partner.create({'name': 'Dance School AG', 'email': 'info@school.example.ch'})

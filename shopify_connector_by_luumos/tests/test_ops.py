@@ -165,6 +165,34 @@ class TestLuumosShopifyGdpr(TransactionCase):
             ('res_id', '=', partner.id),
         ]))
 
+    def test_redacting_a_contact_leaves_its_parent_alone(self):
+        """Odoo 19 writes a contact child's address and VAT on to the parent."""
+        self._patch_request()
+        school = self.env['res.partner'].create({
+            'name': 'Dance School AG', 'is_company': True,
+            'street': 'Schulweg 5', 'city': 'Bern', 'zip': '3000',
+        })
+        # Set without the VAT validator: the value only has to survive.
+        self.env.cr.execute("UPDATE res_partner SET vat = 'CHE-000.000.000' WHERE id = %s",
+                            [school.id])
+        school.invalidate_recordset(['vat'])
+        contact = self.env['res.partner'].create({
+            'name': 'Jane Doe', 'parent_id': school.id, 'type': 'contact',
+            'email': 'jane.doe@example.com',
+        })
+        self.env['luumos.shopify.external.id']._luumos_shopify_set(
+            self.instance, contact, 'customer', CUSTOMER_GID)
+        body = {'customer': {'id': 8009999000001,
+                             'admin_graphql_api_id': CUSTOMER_GID,
+                             'email': 'jane.doe@example.com'}}
+
+        self.controller._luumos_shopify_gdpr_customers_redact(self.instance, body)
+
+        self.assertEqual(contact.name, '[redacted]')
+        self.assertFalse(contact.street)
+        self.assertEqual((school.name, school.street, school.city, school.zip, school.vat),
+                         ('Dance School AG', 'Schulweg 5', 'Bern', '3000', 'CHE-000.000.000'))
+
     def test_customers_data_request_preserves_partner(self):
         self._patch_request()
         partner = self._make_partner(email='keep.me@example.com')

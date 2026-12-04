@@ -186,7 +186,6 @@
         <field name="name">Shopify Settings</field>
         <field name="res_model">res.config.settings</field>
         <field name="view_mode">form</field>
-        <field name="target">inline</field>
         <field name="context">{'module': 'shopify_connector_by_luumos'}</field>
     </record>
 </odoo>

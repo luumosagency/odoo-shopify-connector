@@ -57,8 +57,8 @@ class TestLuumosShopifyReturnTriggers(_ReturnSyncCase):
         """A transfer with the moves asked for, linked to ``order``.
 
         ``moves`` is ``[(product, qty, sale_line or None), ...]``. The link to
-        the order goes through the procurement group, which is what
-        ``stock.picking.sale_id`` is computed from.
+        the order is ``stock.picking.sale_id``; its inverse records the
+        order's stock reference on the transfer.
         """
         source = source or self.customers
         picking_type = picking_type or self.type_in
@@ -70,7 +70,6 @@ class TestLuumosShopifyReturnTriggers(_ReturnSyncCase):
             'location_dest_id': dest.id,
             'partner_id': self.partner.id,
             'move_ids': [(0, 0, {
-                'name': product.display_name,
                 'product_id': product.id,
                 'product_uom_qty': qty,
                 'product_uom': product.uom_id.id,
@@ -80,10 +79,7 @@ class TestLuumosShopifyReturnTriggers(_ReturnSyncCase):
             }) for product, qty, sol in moves],
         })
         if order:
-            group = order.procurement_group_id or self.env['procurement.group'].create(
-                {'name': order.name, 'sale_id': order.id})
-            picking.move_ids.group_id = group
-            picking.group_id = group
+            picking.sale_id = order
         return picking
 
     def _validate(self, picking):

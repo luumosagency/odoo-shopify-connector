@@ -192,10 +192,10 @@
             </xpath>
             <!-- Shopify mails the customer itself; Odoo's Send by Email and the
                  portal Preview are hidden on Shopify orders. -->
-            <xpath expr="//button[@id='send_by_email_primary']" position="attributes">
+            <xpath expr="//button[@id='quotation_send_primary']" position="attributes">
                 <attribute name="invisible" add="luumos_shopify_instance_id" separator=" or "/>
             </xpath>
-            <xpath expr="//button[@id='send_by_email']" position="attributes">
+            <xpath expr="//button[@id='quotation_send']" position="attributes">
                 <attribute name="invisible" add="luumos_shopify_instance_id" separator=" or "/>
             </xpath>
             <xpath expr="//button[@name='action_preview_sale_order']" position="attributes">

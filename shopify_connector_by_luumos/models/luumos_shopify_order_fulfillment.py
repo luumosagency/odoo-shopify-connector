@@ -95,10 +95,10 @@ class LuumosShopifyOrderFulfillment(models.Model):
         help='The Odoo delivery this Shopify fulfillment shipped, when one '
              'could be matched.')
 
-    _sql_constraints = [
-        ('luumos_shopify_order_fulfillment_uniq', 'unique(order_id, luumos_shopify_external_id)',
-         'This Shopify fulfillment is already recorded on the order.'),
-    ]
+    _luumos_shopify_order_fulfillment_uniq = models.Constraint(
+        'unique(order_id, luumos_shopify_external_id)',
+        'This Shopify fulfillment is already recorded on the order.',
+    )
 
     # ------------------------------------------------------------------ #
     #  The one mapper — import and webhook both come through here         #

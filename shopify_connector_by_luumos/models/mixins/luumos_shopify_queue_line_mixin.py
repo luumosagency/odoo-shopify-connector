@@ -198,11 +198,10 @@ class LuumosShopifyQueueLineMixin(models.AbstractModel):
     # Inherited by every concrete line model and applied to its own table.
     # entity_type is constant per table, so (instance, external_id, source_event_id)
     # is the effective dedup key.
-    _sql_constraints = [
-        ('luumos_shopify_idempotency_uniq',
-         'unique(luumos_shopify_instance_id, external_id, source_event_id)',
-         'Duplicate work unit (same instance, external id, and source event).'),
-    ]
+    _luumos_shopify_idempotency_uniq = models.Constraint(
+        'unique(luumos_shopify_instance_id, external_id, source_event_id)',
+        'Duplicate work unit (same instance, external id, and source event).',
+    )
 
     # ------------------------------------------------------------------ #
     #  Schema                                                             #

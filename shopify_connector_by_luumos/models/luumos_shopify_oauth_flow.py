@@ -17,10 +17,10 @@ class ShopifyOAuthFlow(models.Model):
     consumed = fields.Boolean(default=False, copy=False)
     consumed_at = fields.Datetime(copy=False)
 
-    _sql_constraints = [
-        ('luumos_shopify_state_nonce_uniq', 'unique(state_nonce)',
-         'OAuth state nonce must be unique.'),
-    ]
+    _luumos_shopify_state_nonce_uniq = models.Constraint(
+        'unique(state_nonce)',
+        'OAuth state nonce must be unique.',
+    )
 
     @api.model
     def _luumos_shopify_gc_expired(self):

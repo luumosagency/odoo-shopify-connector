@@ -15,7 +15,7 @@ import hmac
 import logging
 from urllib.parse import urlencode
 
-from odoo import _, fields, http
+from odoo import fields, http
 from odoo.http import request
 
 _logger = logging.getLogger(__name__)
@@ -112,7 +112,7 @@ class ShopifyOAuthController(http.Controller):
         })
         flow.write({'consumed': True, 'consumed_at': fields.Datetime.now()})
         instance.message_post(
-            body=_('OAuth install completed. Granted scopes: %s') % granted_scope,
+            body=instance.env._('OAuth install completed. Granted scopes: %s') % granted_scope,
         )
 
         # Post-install bootstrap: each step wrapped independently so a single
@@ -123,7 +123,7 @@ class ShopifyOAuthController(http.Controller):
         except Exception as exc:
             _logger.exception('shopify_connector_by_luumos: post-install test_connection failed')
             instance.message_post(
-                body=_('Test connection after install failed: %s') % exc,
+                body=instance.env._('Test connection after install failed: %s') % exc,
             )
 
         # Webhooks are subscribed on install ONLY when the instance opts in.
@@ -137,12 +137,12 @@ class ShopifyOAuthController(http.Controller):
             except Exception as exc:
                 _logger.exception('shopify_connector_by_luumos: post-install webhook registration failed')
                 instance.message_post(
-                    body=_('Webhook registration after install failed: %s — '
+                    body=instance.env._('Webhook registration after install failed: %s — '
                            'will retry on the daily reconciliation cron.') % exc,
                 )
         else:
             instance.message_post(
-                body=_('Auto-subscribe Webhooks is off — no webhooks were '
+                body=instance.env._('Auto-subscribe Webhooks is off — no webhooks were '
                        'subscribed on install. Enable it, or use the Register '
                        'Webhooks button, when this shop is ready to go live.'),
             )
@@ -153,7 +153,7 @@ class ShopifyOAuthController(http.Controller):
         except Exception as exc:
             _logger.exception('shopify_connector_by_luumos: post-install location import failed')
             instance.message_post(
-                body=_('Location import after install failed: %s — '
+                body=instance.env._('Location import after install failed: %s — '
                        'click "Import Locations" on the instance form to retry.') % exc,
             )
 

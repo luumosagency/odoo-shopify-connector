@@ -83,11 +83,10 @@ class ShopifyMetafieldMapping(models.Model):
 
     display_name = fields.Char(compute='_luumos_shopify_compute_display_name')
 
-    _sql_constraints = [
-        ('luumos_shopify_metafield_uniq',
-         'unique(luumos_shopify_instance_id, odoo_model, metafield_namespace, metafield_key)',
-         'A metafield mapping with these keys already exists for this instance.'),
-    ]
+    _luumos_shopify_metafield_uniq = models.Constraint(
+        'unique(luumos_shopify_instance_id, odoo_model, metafield_namespace, metafield_key)',
+        'A metafield mapping with these keys already exists for this instance.',
+    )
 
     @api.depends('name', 'odoo_model', 'metafield_namespace', 'metafield_key')
     def _luumos_shopify_compute_display_name(self):

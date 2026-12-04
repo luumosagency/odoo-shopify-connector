@@ -341,7 +341,7 @@
                 <separator/>
                 <filter name="inactive" string="Archived"
                         domain="[('active', '=', False)]"/>
-                <group string="Group By">
+                <group>
                     <filter name="g_rate" string="Rate" context="{'group_by': 'amount'}"/>
                     <filter name="g_company" string="Company" context="{'group_by': 'company_id'}"/>
                 </group>

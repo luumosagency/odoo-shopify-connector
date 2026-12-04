@@ -59,10 +59,10 @@ class ShopifyChangelogEntry(models.Model):
              'pinned on any active luumos.shopify.instance.',
     )
 
-    _sql_constraints = [
-        ('luumos_shopify_changelog_guid_uniq', 'unique(guid)',
-         'A changelog entry with this feed GUID already exists.'),
-    ]
+    _luumos_shopify_changelog_guid_uniq = models.Constraint(
+        'unique(guid)',
+        'A changelog entry with this feed GUID already exists.',
+    )
 
     @api.depends('title', 'summary', 'categories')
     def _luumos_shopify_compute_signals(self):

@@ -50,7 +50,7 @@ class TestFulfilled3plGuard(TransactionCase):
         })
 
     def _confirmed_order(self):
-        """A confirmed SO whose delivery is linked via the procurement group."""
+        """A confirmed SO whose delivery is linked to it."""
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
             'luumos_shopify_instance_id': self.instance.id,

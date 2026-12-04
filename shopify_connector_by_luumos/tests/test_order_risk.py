@@ -257,7 +257,7 @@ class TestLuumosShopifyOrderRisk(TransactionCase):
                 'product_id': self.product.id,
                 'product_uom_qty': 1,
                 'price_unit': 27.66,
-                'tax_id': [(6, 0, [])],
+                'tax_ids': [(6, 0, [])],
             })],
         })
 

@@ -35,6 +35,7 @@ from odoo.addons.shopify_connector_by_luumos.services.graphql_ops.fulfillment im
     FULFILLMENT_ORDER_MERGE,
     FULFILLMENT_ORDER_SPLIT,
 )
+from .sale_link import sale_line_for
 
 ORDER_GID = 'gid://shopify/Order/5009999999999'
 VARIANT_GID = 'gid://shopify/ProductVariant/45009999999999'
@@ -245,13 +246,14 @@ class TestLuumosShopifyFulfillment(TransactionCase):
             'carrier_tracking_ref': 'TN123' if with_tracking else False,
         })
         move = self.env['stock.move'].create({
-            'name': product.name,
             'product_id': product.id,
             'product_uom_qty': qty,
             'product_uom': product.uom_id.id,
             'picking_id': picking.id,
             'location_id': picking.location_id.id,
             'location_dest_id': picking.location_dest_id.id,
+            # Odoo 19 links a transfer to its order through its moves.
+            'sale_line_id': sale_line_for(order, product).id,
         })
         if done:
             picking.action_confirm()

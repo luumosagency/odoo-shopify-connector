@@ -671,7 +671,7 @@ class TestLuumosShopifyReturnSyncClose(_ReturnSyncCase):
         self.Mapper._luumos_shopify_set(self.instance, order, 'order', ORDER_GID)
         self.env['sale.order.line'].create({
             'order_id': order.id, 'product_id': self.shoe.id,
-            'product_uom_qty': 1, 'price_unit': 130.0, 'tax_id': [(6, 0, [])]})
+            'product_uom_qty': 1, 'price_unit': 130.0, 'tax_ids': [(6, 0, [])]})
         order.action_confirm()
         invoice = order._create_invoices()
         invoice.action_post()
@@ -956,7 +956,7 @@ class TestLuumosShopifyReturnSyncSplitRefund(_ReturnSyncCase):
         self.Mapper._luumos_shopify_set(self.instance, order, 'order', ORDER_GID)
         self.env['sale.order.line'].create({
             'order_id': order.id, 'product_id': self.shoe.id,
-            'product_uom_qty': 1, 'price_unit': 130.0, 'tax_id': [(6, 0, [])]})
+            'product_uom_qty': 1, 'price_unit': 130.0, 'tax_ids': [(6, 0, [])]})
         order.action_confirm()
         order._create_invoices().action_post()
         self._credit_line(order, self.shoe, 100.0, RETURN_A, RLI_A)
@@ -1146,7 +1146,6 @@ class TestLuumosShopifyReturnSyncCreate(_ReturnSyncCase):
         for sol in sale_lines:
             self.env['stock.move'].create({
                 'picking_id': picking.id,
-                'name': sol.product_id.display_name,
                 'product_id': sol.product_id.id,
                 'product_uom_qty': abs(sol.product_uom_qty),
                 'product_uom': sol.product_id.uom_id.id,
@@ -1633,7 +1632,6 @@ class TestLuumosShopifyReturnSyncExchange(_ReturnSyncCase):
         for sol in sale_lines:
             self.env['stock.move'].create({
                 'picking_id': picking.id,
-                'name': sol.product_id.display_name,
                 'product_id': sol.product_id.id,
                 'product_uom_qty': abs(sol.product_uom_qty),
                 'product_uom': sol.product_id.uom_id.id,

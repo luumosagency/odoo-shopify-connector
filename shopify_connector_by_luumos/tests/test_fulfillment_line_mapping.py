@@ -16,6 +16,7 @@ name the moves that could not be placed.
 No network: ``_luumos_shopify_get_client`` is patched to a fake dispatching on the query.
 """
 from odoo.tests import TransactionCase, tagged
+from .sale_link import sale_line_for
 
 ORDER_GID = 'gid://shopify/Order/5099999999999'
 FO_A = 'gid://shopify/FulfillmentOrder/6099999999991'
@@ -129,13 +130,14 @@ class TestLuumosShopifyFulfillmentLineMapping(TransactionCase):
         })
         for product, qty in products_qty:
             self.env['stock.move'].create({
-                'name': product.name,
                 'product_id': product.id,
                 'product_uom_qty': qty,
                 'product_uom': product.uom_id.id,
                 'picking_id': picking.id,
                 'location_id': picking.location_id.id,
                 'location_dest_id': picking.location_dest_id.id,
+                # Odoo 19 links a transfer to its order through its moves.
+                'sale_line_id': sale_line_for(order, product).id,
             })
         return picking
 

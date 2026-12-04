@@ -105,7 +105,7 @@ class TestLuumosShopifyCountryTax(TransactionCase):
 
     @staticmethod
     def _tax_ids(vals):
-        cmd = vals.get('tax_id')
+        cmd = vals.get('tax_ids')
         return cmd[0][2] if cmd else None
 
     def _country_row(self, code='base.ch', taxes=None):

@@ -123,7 +123,7 @@ class TestLuumosShopifyPaymentWorkflow(TransactionCase):
                 'product_id': self.product.id,
                 'product_uom_qty': 2,
                 'price_unit': 27.66,
-                'tax_id': [(6, 0, [])],
+                'tax_ids': [(6, 0, [])],
             })],
         })
 
@@ -291,7 +291,7 @@ class TestLuumosShopifyPaymentWorkflow(TransactionCase):
                 'product_uom_qty': 1,
                 'price_unit': 27.66,
                 'discount': 100.0,
-                'tax_id': [(6, 0, [])],
+                'tax_ids': [(6, 0, [])],
             })],
         })
 
@@ -653,7 +653,7 @@ class TestLuumosShopifyPaymentWorkflow(TransactionCase):
         # A new product is added later and invoiced/paid on its own.
         order.write({'order_line': [(0, 0, {
             'product_id': self.product2.id, 'product_uom_qty': 1,
-            'price_unit': 10.00, 'tax_id': [(6, 0, [])],
+            'price_unit': 10.00, 'tax_ids': [(6, 0, [])],
         })]})
         inv2 = order._create_invoices()
         inv2.action_post()
@@ -688,7 +688,7 @@ class TestLuumosShopifyPaymentWorkflow(TransactionCase):
         self._register_full_payment(inv1)
         order.write({'order_line': [(0, 0, {
             'product_id': self.product2.id, 'product_uom_qty': 1,
-            'price_unit': 10.00, 'tax_id': [(6, 0, [])],
+            'price_unit': 10.00, 'tax_ids': [(6, 0, [])],
         })]})
         inv2 = order._create_invoices()
         inv2.action_post()

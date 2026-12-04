@@ -73,7 +73,7 @@ class LuumosShopifyOrderTransaction(models.Model):
         help='The Odoo payment this Shopify transaction settled, when the '
              'import could match one.')
 
-    _sql_constraints = [
-        ('luumos_shopify_order_txn_uniq', 'unique(order_id, luumos_shopify_external_id)',
-         'This Shopify transaction is already recorded on the order.'),
-    ]
+    _luumos_shopify_order_txn_uniq = models.Constraint(
+        'unique(order_id, luumos_shopify_external_id)',
+        'This Shopify transaction is already recorded on the order.',
+    )

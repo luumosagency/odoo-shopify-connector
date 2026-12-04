@@ -31,9 +31,7 @@ class ShopifyV2CountryTax(models.Model):
              'order ships to this country.',
     )
 
-    _sql_constraints = [
-        ('luumos_shopify_country_tax_uniq',
-         'unique(luumos_shopify_instance_id, country_id)',
-         'There is already a country tax row for this country on this Shopify '
-         'instance.'),
-    ]
+    _luumos_shopify_country_tax_uniq = models.Constraint(
+        'unique(luumos_shopify_instance_id, country_id)',
+        'There is already a country tax row for this country on this Shopify instance.',
+    )

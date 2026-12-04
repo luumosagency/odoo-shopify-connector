@@ -19,9 +19,10 @@ class LuumosShopifyTag(models.Model):
 
     name = fields.Char(string='Tag', required=True, index=True)
 
-    _sql_constraints = [
-        ('luumos_shopify_tag_name_uniq', 'unique(name)', 'A Shopify tag with this name already exists.'),
-    ]
+    _luumos_shopify_tag_name_uniq = models.Constraint(
+        'unique(name)',
+        'A Shopify tag with this name already exists.',
+    )
 
     def _luumos_shopify_get_or_create(self, names):
         """Resolve a list of tag-name strings → a luumos.shopify.tag recordset.

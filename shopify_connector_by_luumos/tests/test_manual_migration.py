@@ -132,7 +132,7 @@ class TestLuumosShopifyManualMigration(TransactionCase):
         staff = self.env['res.users'].create({
             'name': 'Staff Member', 'login': 'staff.mig@example.ch',
             'email': 'staff.mig@example.ch',
-            'groups_id': [(6, 0, [self.env.ref('base.group_user').id])],
+            'group_ids': [(6, 0, [self.env.ref('base.group_user').id])],
         }).partner_id
         address = self.env['res.partner'].create({
             'name': 'Delivery', 'type': 'delivery', 'parent_id': self.partner.id,

@@ -100,7 +100,7 @@ class LuumosShopifyOrderReplacementWizard(models.TransientModel):
             }
             taxes = self._replacement_taxes(order, wline.product_id)
             if taxes:
-                vals['tax_id'] = [fields.Command.set(taxes.ids)]
+                vals['tax_ids'] = [fields.Command.set(taxes.ids)]
             new_sols |= self.env['sale.order.line'].create(vals)
 
         pickings = new_sols.move_ids.picking_id.filtered(
@@ -183,12 +183,12 @@ class LuumosShopifyOrderReplacementWizard(models.TransientModel):
         """
         template = order.order_line.filtered(
             lambda l: not l.display_type and not l.luumos_shopify_is_replacement
-            and l.product_id == product and l.tax_id)[:1]
+            and l.product_id == product and l.tax_ids)[:1]
         if not template:
             template = order.order_line.filtered(
                 lambda l: not l.display_type and not l.luumos_shopify_is_replacement
-                and l.product_id.type == 'consu' and l.tax_id)[:1]
-        return template.tax_id
+                and l.product_id.type == 'consu' and l.tax_ids)[:1]
+        return template.tax_ids
 
     def _get_order_replacement_tag(self):
         """Search-or-create the 'replacement' CRM tag for sale orders."""
@@ -264,6 +264,6 @@ class LuumosShopifyOrderReplacementWizardLine(models.TransientModel):
         help='Any sellable storable product — the replacement may be a different '
              'size or variant than the original item.')
     quantity = fields.Float(
-        string='Quantity', digits='Product Unit of Measure', default=1.0,
+        string='Quantity', digits='Product Unit', default=1.0,
         help='Pre-filled order products start at 0 — set a quantity on the row(s) '
              'to replace. Rows you add manually default to 1.')

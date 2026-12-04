@@ -404,18 +404,18 @@ class LuumosShopifyOrderRemovalWizardLine(models.TransientModel):
         'product.product', string='Product',
         related='sale_order_line_id.product_id', store=True)
     qty_ordered = fields.Float(
-        string='Ordered', digits='Product Unit of Measure',
+        string='Ordered', digits='Product Unit',
         related='sale_order_line_id.product_uom_qty')
     qty_delivered = fields.Float(
-        string='Delivered', digits='Product Unit of Measure',
+        string='Delivered', digits='Product Unit',
         related='sale_order_line_id.qty_delivered')
     qty_invoiced = fields.Float(
-        string='Invoiced', digits='Product Unit of Measure',
+        string='Invoiced', digits='Product Unit',
         related='sale_order_line_id.qty_invoiced')
     available_to_remove = fields.Float(
-        string='Available', digits='Product Unit of Measure', readonly=True)
+        string='Available', digits='Product Unit', readonly=True)
     qty_to_remove = fields.Float(
-        string='To Remove', digits='Product Unit of Measure')
+        string='To Remove', digits='Product Unit')
     reason_id = fields.Many2one(
         'luumos.shopify.order.reason', string='Reason',
         domain=[('applies_to', 'in', ('removal', 'both'))])

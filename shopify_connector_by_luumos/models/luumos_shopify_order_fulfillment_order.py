@@ -84,11 +84,10 @@ class LuumosShopifyOrderFulfillmentOrder(models.Model):
         'stock.picking', string='Transfer', ondelete='set null',
         help='The Odoo transfer built for this Shopify operation.')
 
-    _sql_constraints = [
-        ('luumos_shopify_order_fulfillment_order_uniq',
-         'unique(order_id, luumos_shopify_external_id)',
-         'This Shopify fulfillment order is already recorded on the order.'),
-    ]
+    _luumos_shopify_order_fulfillment_order_uniq = models.Constraint(
+        'unique(order_id, luumos_shopify_external_id)',
+        'This Shopify fulfillment order is already recorded on the order.',
+    )
 
     # ------------------------------------------------------------------ #
     #  The one mapper — import and webhook both come through here         #

@@ -111,7 +111,7 @@ class TestLuumosShopifyPaymentCurrency(TransactionCase):
                 'product_id': self.product.id,
                 'product_uom_qty': 1,
                 'price_unit': price,
-                'tax_id': [(6, 0, [])],
+                'tax_ids': [(6, 0, [])],
             })],
         }
         if pricelist:

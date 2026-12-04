@@ -138,7 +138,7 @@
                 <filter name="created_this_month" string="This Month" domain="[
                         ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
                         ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
-                <group string="Group By">
+                <group>
                     <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
                     <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
                     <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
@@ -239,7 +239,7 @@
                         domain="[('state', '=', 'partially_done')]"/>
                 <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
                 <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
-                <group expand="0" string="Group By">
+                <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_instance" string="Instance"
                             context="{'group_by': 'luumos_shopify_instance_id'}"/>
@@ -395,7 +395,7 @@
                 <filter name="created_this_month" string="This Month" domain="[
                         ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
                         ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
-                <group string="Group By">
+                <group>
                     <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
                     <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
                     <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
@@ -496,7 +496,7 @@
                         domain="[('state', '=', 'partially_done')]"/>
                 <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
                 <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
-                <group expand="0" string="Group By">
+                <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_instance" string="Instance"
                             context="{'group_by': 'luumos_shopify_instance_id'}"/>
@@ -652,7 +652,7 @@
                 <filter name="created_this_month" string="This Month" domain="[
                         ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
                         ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
-                <group string="Group By">
+                <group>
                     <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
                     <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
                     <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
@@ -753,7 +753,7 @@
                         domain="[('state', '=', 'partially_done')]"/>
                 <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
                 <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
-                <group expand="0" string="Group By">
+                <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_instance" string="Instance"
                             context="{'group_by': 'luumos_shopify_instance_id'}"/>
@@ -909,7 +909,7 @@
                 <filter name="created_this_month" string="This Month" domain="[
                         ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
                         ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
-                <group string="Group By">
+                <group>
                     <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
                     <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
                     <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
@@ -1010,7 +1010,7 @@
                         domain="[('state', '=', 'partially_done')]"/>
                 <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
                 <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
-                <group expand="0" string="Group By">
+                <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_instance" string="Instance"
                             context="{'group_by': 'luumos_shopify_instance_id'}"/>
@@ -1166,7 +1166,7 @@
                 <filter name="created_this_month" string="This Month" domain="[
                         ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
                         ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
-                <group string="Group By">
+                <group>
                     <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
                     <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
                     <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
@@ -1267,7 +1267,7 @@
                         domain="[('state', '=', 'partially_done')]"/>
                 <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
                 <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
-                <group expand="0" string="Group By">
+                <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_instance" string="Instance"
                             context="{'group_by': 'luumos_shopify_instance_id'}"/>
@@ -1423,7 +1423,7 @@
                 <filter name="created_this_month" string="This Month" domain="[
                         ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
                         ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
-                <group string="Group By">
+                <group>
                     <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
                     <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
                     <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
@@ -1524,7 +1524,7 @@
                         domain="[('state', '=', 'partially_done')]"/>
                 <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
                 <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
-                <group expand="0" string="Group By">
+                <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_instance" string="Instance"
                             context="{'group_by': 'luumos_shopify_instance_id'}"/>
@@ -1680,7 +1680,7 @@
                 <filter name="created_this_month" string="This Month" domain="[
                         ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
                         ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
-                <group string="Group By">
+                <group>
                     <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
                     <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
                     <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
@@ -1781,7 +1781,7 @@
                         domain="[('state', '=', 'partially_done')]"/>
                 <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
                 <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
-                <group expand="0" string="Group By">
+                <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_instance" string="Instance"
                             context="{'group_by': 'luumos_shopify_instance_id'}"/>
@@ -1937,7 +1937,7 @@
                 <filter name="created_this_month" string="This Month" domain="[
                         ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
                         ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
-                <group string="Group By">
+                <group>
                     <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
                     <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
                     <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
@@ -2038,7 +2038,7 @@
                         domain="[('state', '=', 'partially_done')]"/>
                 <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
                 <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
-                <group expand="0" string="Group By">
+                <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_instance" string="Instance"
                             context="{'group_by': 'luumos_shopify_instance_id'}"/>
@@ -2194,7 +2194,7 @@
                 <filter name="created_this_month" string="This Month" domain="[
                         ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
                         ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
-                <group string="Group By">
+                <group>
                     <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
                     <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
                     <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
@@ -2295,7 +2295,7 @@
                         domain="[('state', '=', 'partially_done')]"/>
                 <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
                 <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
-                <group expand="0" string="Group By">
+                <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_instance" string="Instance"
                             context="{'group_by': 'luumos_shopify_instance_id'}"/>
@@ -2451,7 +2451,7 @@
                 <filter name="created_this_month" string="This Month" domain="[
                         ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
                         ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
-                <group string="Group By">
+                <group>
                     <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
                     <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
                     <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
@@ -2552,7 +2552,7 @@
                         domain="[('state', '=', 'partially_done')]"/>
                 <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
                 <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
-                <group expand="0" string="Group By">
+                <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_instance" string="Instance"
                             context="{'group_by': 'luumos_shopify_instance_id'}"/>
@@ -2708,7 +2708,7 @@
                 <filter name="created_this_month" string="This Month" domain="[
                         ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
                         ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
-                <group string="Group By">
+                <group>
                     <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
                     <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
                     <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
@@ -2809,7 +2809,7 @@
                         domain="[('state', '=', 'partially_done')]"/>
                 <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
                 <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
-                <group expand="0" string="Group By">
+                <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_instance" string="Instance"
                             context="{'group_by': 'luumos_shopify_instance_id'}"/>
@@ -2967,7 +2967,7 @@
                 <filter name="created_this_month" string="This Month" domain="[
                         ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
                         ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
-                <group string="Group By">
+                <group>
                     <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
                     <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
                     <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
@@ -3068,7 +3068,7 @@
                         domain="[('state', '=', 'partially_done')]"/>
                 <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
                 <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
-                <group expand="0" string="Group By">
+                <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_instance" string="Instance"
                             context="{'group_by': 'luumos_shopify_instance_id'}"/>

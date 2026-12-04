@@ -44,10 +44,10 @@ class LuumosShopifyOrderReason(models.Model):
     sequence = fields.Integer(default=10)
     active = fields.Boolean(default=True)
 
-    _sql_constraints = [
-        ('luumos_shopify_order_reason_code_uniq', 'unique(code)',
-         'A reason with this code already exists.'),
-    ]
+    _luumos_shopify_order_reason_code_uniq = models.Constraint(
+        'unique(code)',
+        'A reason with this code already exists.',
+    )
 
     @api.depends('applies_to')
     def _compute_for_cancel(self):

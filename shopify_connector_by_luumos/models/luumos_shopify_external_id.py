@@ -42,14 +42,14 @@ class ShopifyExternalId(models.Model):
         ('native', 'Native'),
     ], default='native', required=True)
 
-    _sql_constraints = [
-        ('luumos_shopify_external_id_uniq',
-         'unique(luumos_shopify_instance_id, external_type, external_id)',
-         'External ID already mapped for this instance and type.'),
-        ('luumos_shopify_record_uniq',
-         'unique(luumos_shopify_instance_id, res_model, res_id, external_type)',
-         'Odoo record already mapped to a Shopify object of this type for this instance.'),
-    ]
+    _luumos_shopify_external_id_uniq = models.Constraint(
+        'unique(luumos_shopify_instance_id, external_type, external_id)',
+        'External ID already mapped for this instance and type.',
+    )
+    _luumos_shopify_record_uniq = models.Constraint(
+        'unique(luumos_shopify_instance_id, res_model, res_id, external_type)',
+        'Odoo record already mapped to a Shopify object of this type for this instance.',
+    )
 
     @api.model_create_multi
     def create(self, vals_list):

@@ -2,7 +2,7 @@
 import logging
 import re
 import secrets
-import threading
+import odoo.modules.module
 import time
 from datetime import date, timedelta
 
@@ -458,11 +458,10 @@ class ShopifyInstance(models.Model):
              'and keep the managed topics active automatically.',
     )
 
-    _sql_constraints = [
-        ('luumos_shopify_shop_domain_uniq',
-         'unique(company_id, luumos_shopify_shop_domain)',
-         'A Shopify instance with this shop domain already exists for this company.'),
-    ]
+    _luumos_shopify_shop_domain_uniq = models.Constraint(
+        'unique(company_id, luumos_shopify_shop_domain)',
+        'A Shopify instance with this shop domain already exists for this company.',
+    )
 
     @api.constrains('luumos_shopify_shop_domain')
     def _luumos_shopify_check_shop_domain(self):
@@ -2129,14 +2128,14 @@ class ShopifyInstance(models.Model):
         the same thread flag Odoo core checks (``res.company``,
         ``ir.module.module``).
         """
-        if getattr(threading.current_thread(), 'testing', False):
+        if odoo.modules.module.current_test:
             return
         self.env.cr.commit()
 
     def _luumos_shopify_backfill_rollback(self):
         """Drop a failed run's uncommitted chunk (its committed chunks stay).
         Skipped under the test runner, like ``_luumos_shopify_backfill_commit_chunk``."""
-        if getattr(threading.current_thread(), 'testing', False):
+        if odoo.modules.module.current_test:
             return
         self.env.cr.rollback()
 

@@ -143,7 +143,6 @@ class TestLuumosShopifyStockExportModes(TransactionCase):
         shipped = self._variant('SM-SHIPPED', 'gid://shopify/InventoryItem/7004')
         self._set_on_hand(shipped, 2)
         move = self.env['stock.move'].create({
-            'name': 'Stock Modes out',
             'product_id': shipped.id,
             'product_uom_qty': 1,
             'location_id': self.warehouse.lot_stock_id.id,

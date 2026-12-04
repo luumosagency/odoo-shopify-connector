@@ -12,7 +12,7 @@ import time
 from psycopg2 import errors as pg_errors
 from psycopg2.extensions import TRANSACTION_STATUS_INERROR
 
-from odoo import _, fields
+from odoo import fields, release
 from odoo.exceptions import UserError
 
 _logger = logging.getLogger(__name__)
@@ -52,7 +52,7 @@ class ShopifyGraphQLClient:
             'Content-Type': 'application/json',
             'X-Shopify-Access-Token': self.access_token,
             'Accept': 'application/json',
-            'User-Agent': f'odoo-shopify-connector/18.0 (instance={self.instance.id})',
+            'User-Agent': f'odoo-shopify-connector/{release.series} (instance={self.instance.id})',
         }
 
     def execute(self, query, variables=None, *, retry_throttle_once=True):
@@ -64,7 +64,7 @@ class ShopifyGraphQLClient:
         try:
             import httpx
         except ImportError as exc:
-            raise UserError(_(
+            raise UserError(self.instance.env._(
                 'The httpx Python package is required by shopify_connector_by_luumos. '
                 'Install it via the project requirements.txt.'
             )) from exc
@@ -95,7 +95,7 @@ class ShopifyGraphQLClient:
                     message=f'Timeout: {exc}',
                 )
                 raise ShopifyTransientError(
-                    _('Shopify call timed out: %s') % exc
+                    self.instance.env._('Shopify call timed out: %s') % exc
                 ) from exc
             except httpx.HTTPError as exc:
                 self._record_execution_log(
@@ -104,7 +104,7 @@ class ShopifyGraphQLClient:
                     message=f'HTTP error: {exc}',
                 )
                 raise ShopifyTransientError(
-                    _('Shopify HTTP error: %s') % exc
+                    self.instance.env._('Shopify HTTP error: %s') % exc
                 ) from exc
 
             duration_ms = int((time.monotonic() - call_start) * 1000)
@@ -121,7 +121,7 @@ class ShopifyGraphQLClient:
                     time.sleep(retry_after)
                     continue
                 raise ShopifyThrottledError(
-                    _('Shopify returned 429; retry-after=%s') % retry_after
+                    self.instance.env._('Shopify returned 429; retry-after=%s') % retry_after
                 )
             if 500 <= response.status_code < 600:
                 self._record_execution_log(
@@ -130,7 +130,7 @@ class ShopifyGraphQLClient:
                     message=f'5xx: {response.text[:200]}',
                 )
                 raise ShopifyTransientError(
-                    _('Shopify 5xx (%s): %s') % (response.status_code, response.text[:500])
+                    self.instance.env._('Shopify 5xx (%s): %s') % (response.status_code, response.text[:500])
                 )
             if response.status_code != 200:
                 self._record_execution_log(
@@ -139,7 +139,7 @@ class ShopifyGraphQLClient:
                     message=f'HTTP {response.status_code}: {response.text[:200]}',
                 )
                 raise ShopifyAPIError(
-                    _('Shopify HTTP %s: %s') % (response.status_code, response.text[:1000])
+                    self.instance.env._('Shopify HTTP %s: %s') % (response.status_code, response.text[:1000])
                 )
 
             try:
@@ -151,7 +151,7 @@ class ShopifyGraphQLClient:
                     message=f'Non-JSON body: {response.text[:200]}',
                 )
                 raise ShopifyAPIError(
-                    _('Shopify returned non-JSON body: %s') % response.text[:500]
+                    self.instance.env._('Shopify returned non-JSON body: %s') % response.text[:500]
                 ) from exc
 
             self._reconcile_cost(data.get('extensions') or {})
@@ -183,7 +183,7 @@ class ShopifyGraphQLClient:
                         message='THROTTLED',
                     )
                     raise ShopifyThrottledError(
-                        _('Shopify throttled: %s') % json.dumps(errors)[:500]
+                        self.instance.env._('Shopify throttled: %s') % json.dumps(errors)[:500]
                     )
                 # Other GraphQL errors are not retryable in-band.
                 self._record_execution_log(
@@ -192,7 +192,7 @@ class ShopifyGraphQLClient:
                     message=f'userErrors: {json.dumps(errors)[:200]}',
                 )
                 raise ShopifyAPIError(
-                    _('Shopify GraphQL errors: %s') % json.dumps(errors)[:1000]
+                    self.instance.env._('Shopify GraphQL errors: %s') % json.dumps(errors)[:1000]
                 )
 
             self._record_execution_log(

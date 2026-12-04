@@ -48,10 +48,10 @@ class LuumosShopifyOrderReturn(models.Model):
         'stock.picking', string='Return', ondelete='set null',
         help='The Odoo incoming transfer built for this Shopify return.')
 
-    _sql_constraints = [
-        ('luumos_shopify_order_return_uniq', 'unique(order_id, luumos_shopify_external_id)',
-         'This Shopify return is already recorded on the order.'),
-    ]
+    _luumos_shopify_order_return_uniq = models.Constraint(
+        'unique(order_id, luumos_shopify_external_id)',
+        'This Shopify return is already recorded on the order.',
+    )
 
     # ------------------------------------------------------------------ #
     #  The one mapper — import and webhook both come through here         #

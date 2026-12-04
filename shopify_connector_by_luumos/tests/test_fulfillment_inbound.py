@@ -22,6 +22,7 @@ Coverage:
 import json
 
 from odoo.tests import TransactionCase, tagged
+from .sale_link import sale_line_for
 
 ORDER_GID = 'gid://shopify/Order/5011111111111'
 VARIANT_GID = 'gid://shopify/ProductVariant/45011111111111'
@@ -122,13 +123,14 @@ class TestLuumosShopifyFulfillmentInbound(TransactionCase):
             'carrier_id': self.carrier.id,
         })
         move = self.env['stock.move'].create({
-            'name': self.product.name,
             'product_id': self.product.id,
             'product_uom_qty': qty,
             'product_uom': self.product.uom_id.id,
             'picking_id': picking.id,
             'location_id': picking.location_id.id,
             'location_dest_id': picking.location_dest_id.id,
+            # Odoo 19 links a transfer to its order through its moves.
+            'sale_line_id': sale_line_for(order, self.product).id,
         })
         picking.action_confirm()
         if done:

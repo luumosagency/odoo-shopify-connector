@@ -52,10 +52,10 @@ class LuumosShopifyOrderMailEvent(models.Model):
     message = fields.Char()
     mail_message_id = fields.Many2one('mail.message', ondelete='set null')
 
-    _sql_constraints = [
-        ('event_gid_instance_uniq', 'unique(luumos_shopify_instance_id, event_gid)',
-         'A Shopify email event is recorded once per instance.'),
-    ]
+    _event_gid_instance_uniq = models.Constraint(
+        'unique(luumos_shopify_instance_id, event_gid)',
+        'A Shopify email event is recorded once per instance.',
+    )
 
 
 class SaleOrder(models.Model):
