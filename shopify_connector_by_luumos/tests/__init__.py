@@ -93,3 +93,4 @@ from . import test_3pl_cancel_first
 from . import test_order_edits
 from . import test_cancel_requests
 from . import test_queue_view_speed
+from . import test_routes

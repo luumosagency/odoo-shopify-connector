@@ -183,7 +183,7 @@ class ShopifyWebhookController(http.Controller):
         return bool(rec and rec._name == 'sale.order')
 
     @http.route(
-        '/shopify/webhook/<string:topic_family>/<string:topic_event>',
+        '/luumos_shopify/webhook/<string:topic_family>/<string:topic_event>',
         type='http', auth='public', csrf=False, methods=['POST'],
     )
     def luumos_shopify_webhook(self, topic_family, topic_event, **_kwargs):
@@ -281,22 +281,22 @@ class ShopifyWebhookController(http.Controller):
 
     # --- GDPR: synchronous handlers (Shopify enforces 30-day SLA) ---
 
-    @http.route('/shopify/webhook/customers/redact',
+    @http.route('/luumos_shopify/webhook/customers/redact',
                 type='http', auth='public', csrf=False, methods=['POST'])
     def luumos_shopify_webhook_customers_redact(self, **_kwargs):
         return self._handle_compliance_topic('customers/redact')
 
-    @http.route('/shopify/webhook/customers/data_request',
+    @http.route('/luumos_shopify/webhook/customers/data_request',
                 type='http', auth='public', csrf=False, methods=['POST'])
     def luumos_shopify_webhook_customers_data_request(self, **_kwargs):
         return self._handle_compliance_topic('customers/data_request')
 
-    @http.route('/shopify/webhook/shop/redact',
+    @http.route('/luumos_shopify/webhook/shop/redact',
                 type='http', auth='public', csrf=False, methods=['POST'])
     def luumos_shopify_webhook_shop_redact(self, **_kwargs):
         return self._handle_compliance_topic('shop/redact')
 
-    @http.route('/shopify/webhook/app/uninstalled',
+    @http.route('/luumos_shopify/webhook/app/uninstalled',
                 type='http', auth='public', csrf=False, methods=['POST'])
     def luumos_shopify_webhook_app_uninstalled(self, **_kwargs):
         headers = request.httprequest.headers

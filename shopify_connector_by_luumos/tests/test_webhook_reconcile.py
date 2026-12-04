@@ -148,7 +148,7 @@ class TestLuumosShopifyWebhookReconcile(TransactionCase):
     # -- fix 1: a stale callbackUrl is detected and forced back ----------- #
 
     def test_stale_callback_url_forces_a_resubscribe(self):
-        stale = 'https://odoo-build-0.example.com/shopify/webhook/orders/create'
+        stale = 'https://odoo-build-0.example.com/luumos_shopify/webhook/orders/create'
         sub = self._seed_sub('orders/create', 'gid://shopify/WebhookSubscription/OLD')
         calls = self._patch_shopify([
             self._node('orders/create', stale,

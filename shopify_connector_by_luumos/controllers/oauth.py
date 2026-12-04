@@ -5,7 +5,7 @@ Flow (Partner-dashboard custom-distribution app):
     1. Admin clicks "Install" on a luumos.shopify.instance form
        → action_luumos_shopify_open_install builds an authorize URL and creates
          a luumos.shopify.oauth.flow row holding the state nonce.
-    2. Shopify redirects merchant back to /shopify/oauth/callback with
+    2. Shopify redirects merchant back to /luumos_shopify/oauth/callback with
        ?code=...&shop=...&state=...&hmac=...
     3. We verify the state nonce + Shopify HMAC over the query string,
        exchange the code for an access token, and store it on the instance.
@@ -40,7 +40,7 @@ def _verify_oauth_hmac(query_params, secret):
 
 class ShopifyOAuthController(http.Controller):
 
-    @http.route('/shopify/oauth/callback', type='http', auth='public', csrf=False, methods=['GET'])
+    @http.route('/luumos_shopify/oauth/callback', type='http', auth='public', csrf=False, methods=['GET'])
     def luumos_shopify_oauth_callback(self, **params):
         Param = request.env['ir.config_parameter'].sudo()
         Flow = request.env['luumos.shopify.oauth.flow'].sudo()

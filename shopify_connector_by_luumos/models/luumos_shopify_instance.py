@@ -613,7 +613,7 @@ class ShopifyInstance(models.Model):
         base_url = Param.get_param('web.base.url', default='').rstrip('/')
         if not base_url:
             raise UserError(_('System parameter web.base.url is not configured.'))
-        redirect_uri = f'{base_url}/shopify/oauth/callback'
+        redirect_uri = f'{base_url}/luumos_shopify/oauth/callback'
 
         install_url = (
             f'https://{self.luumos_shopify_shop_domain}/admin/oauth/authorize'
@@ -830,7 +830,7 @@ class ShopifyInstance(models.Model):
             raise UserError(_('System parameter web.base.url is not configured.'))
         # Ensure the controller can route by family/event from the path.
         family, event = topic.split('/', 1)
-        return f'{base_url}/shopify/webhook/{family}/{event}'
+        return f'{base_url}/luumos_shopify/webhook/{family}/{event}'
 
     def _luumos_shopify_register_webhooks(self):
         """Create luumos.shopify.webhook.subscription rows for managed topics and call Shopify."""

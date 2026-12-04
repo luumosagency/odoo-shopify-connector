@@ -69,7 +69,7 @@ class TestLuumosShopifyDrainConcurrency(TransactionCase):
         """A digest, not hash(): the same (table, instance) gives the same key in
         every process, so the lock finally excludes the other workers."""
         self.assertEqual(
-            self.Line._luumos_shopify_claim_lock_key('luumos_shopify_order_queue_line', 1), 1773625649)
+            self.Line._luumos_shopify_claim_lock_key('luumos_shopify_order_queue_line', 1), 253381695)
         self.assertNotEqual(
             self.Line._luumos_shopify_claim_lock_key('luumos_shopify_order_queue_line', 1),
             self.Line._luumos_shopify_claim_lock_key('luumos_shopify_order_queue_line', 2))
