@@ -25,12 +25,10 @@
             <field name="priority">15</field>
         </record>
         <!-- Sweep validated deliveries not yet fulfilled on Shopify and enqueue
-             them. Internally gated by the Sync Fulfillments toggle +
-             per-instance flag, but shipped INACTIVE: after the order GID backfill
-             stamps the instance onto every migrated order, this sweep would pick
-             up every historic done delivery the fulfillment backfill has not
-             stamped the moment Sync Fulfillments is turned on. Enable it once the
-             fulfillment backfill preview reports no gaps. -->
+             them. Gated by the Fulfillments setting, the store's Send
+             Fulfillments switch and its "Sweep Missed Fulfillments Since"
+             date. Shipped INACTIVE: a store connected to an Odoo that already
+             holds orders would otherwise resend every historic delivery. -->
         <!-- Retry deliveries Shopify already shows as fulfilled (a sale in the
              shop) whose validation failed at order import. Active: it only
              touches open deliveries that carry a Shopify fulfillment, and sends
@@ -258,19 +256,6 @@
             <field name="interval_type">days</field>
             <field name="active" eval="True"/>
             <field name="priority">30</field>
-        </record>
-        <!-- One-off: the language each Shopify order was placed in (18.0.3.6.0).
-             1000 orders per run, oldest first, re-triggers itself until done,
-             then switches itself off. -->
-        <record id="ir_cron_luumos_shopify_backfill_order_lang" model="ir.cron">
-            <field name="name">Shopify: Backfill Order Language</field>
-            <field name="model_id" ref="sale.model_sale_order"/>
-            <field name="state">code</field>
-            <field name="code">model._luumos_shopify_cron_backfill_order_lang()</field>
-            <field name="interval_number">1</field>
-            <field name="interval_type">hours</field>
-            <field name="active" eval="True"/>
-            <field name="priority">40</field>
         </record>
         <!-- Customer cancel requests from Shopify. Gated by "Process
              Cancel Requests" (off by default) and needs Sync Order Cancels +

@@ -103,7 +103,7 @@ class LuumosShopifyPayout(models.Model):
 
     name = fields.Char(required=True, default=lambda self: _('New'), copy=False, tracking=True)
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', string='Instance', required=True, ondelete='cascade', index=True,
+        'luumos.shopify.instance', string='Store', required=True, ondelete='cascade', index=True,
     )
     external_id = fields.Char(
         string='Payout GID', index=True, copy=False,

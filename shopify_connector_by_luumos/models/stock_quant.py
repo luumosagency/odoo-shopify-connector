@@ -65,8 +65,8 @@ class StockQuant(models.Model):
             'The Shopify store of this location is not connected, or is paused.'
         ),
         'auto_sync_off': (
-            '"Stock" is off on this store (store form, Syncs tab). The Shopify '
-            'Settings switch alone is not enough.'
+            '"Send Stock Levels" is off on this store (Syncs tab of the '
+            'store). The Settings switch alone is not enough.'
         ),
         'no_stock_location': (
             'The location mapping has neither a stock location nor a '

@@ -18,7 +18,7 @@ class ShopifyApiVersion(models.Model):
     _rec_name = 'handle'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', string='Instance', required=True,
+        'luumos.shopify.instance', string='Store', required=True,
         ondelete='cascade', index=True,
     )
     handle = fields.Char(

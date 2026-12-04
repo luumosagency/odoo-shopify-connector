@@ -26,7 +26,7 @@ class ProductTemplate(models.Model):
     _inherit = 'product.template'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', string='Shopify Instance (Connector)', index=True, copy=False,
+        'luumos.shopify.instance', string='Shopify Store', index=True, copy=False,
     )
     luumos_shopify_external_id = fields.Char(string='Shopify Product GID', index=True, copy=False)
     luumos_shopify_handle = fields.Char(copy=False)
@@ -111,8 +111,8 @@ class ProductTemplate(models.Model):
             instance = template._luumos_shopify_resolve_export_instance()
             if not instance:
                 raise UserError(_(
-                    'Cannot resolve a Shopify instance for "%s". Set its Shopify '
-                    'Instance, or ensure exactly one active instance exists.'
+                    'Cannot resolve a Shopify store for "%s". Set its Shopify '
+                    'Store, or ensure exactly one active store exists.'
                 ) % template.display_name)
             header = headers.get(instance.id)
             if not header:
@@ -161,7 +161,7 @@ class ProductTemplate(models.Model):
         if not lines:
             raise UserError(_(
                 'Nothing was queued — the selected record(s) have no resolvable '
-                'active Shopify instance.'))
+                'active Shopify store.'))
         action = {
             'type': 'ir.actions.act_window',
             'name': name,
@@ -204,8 +204,8 @@ class ProductTemplate(models.Model):
         if not instance or not instance.luumos_shopify_shop_domain:
             raise UserError(_(
                 'Cannot resolve a Shopify shop domain for "%s". Set its Shopify '
-                'Instance (with a shop domain), or ensure exactly one active '
-                'instance exists.') % self.display_name)
+                'Store (with a shop domain), or ensure exactly one active '
+                'store exists.') % self.display_name)
         numeric_id = self.luumos_shopify_external_id.split('/')[-1]
         url = 'https://%s/admin/products/%s' % (instance.luumos_shopify_shop_domain, numeric_id)
         return {'type': 'ir.actions.act_url', 'url': url, 'target': 'new'}
@@ -435,7 +435,7 @@ class ProductProduct(models.Model):
         if not lines:
             raise UserError(_(
                 'No stock to sync — the selected variant(s) have no resolvable '
-                'active Shopify instance, or that instance has no active location '
+                'active Shopify store, or that store has no active location '
                 'mapping with a stock location configured.'))
 
         action = {
@@ -470,8 +470,8 @@ class ProductProduct(models.Model):
         if not instance or not instance.luumos_shopify_shop_domain:
             raise UserError(_(
                 'Cannot resolve a Shopify shop domain for "%s". Set its Shopify '
-                'Instance (with a shop domain), or ensure exactly one active '
-                'instance exists.') % self.display_name)
+                'Store (with a shop domain), or ensure exactly one active '
+                'store exists.') % self.display_name)
         domain = instance.luumos_shopify_shop_domain
         template_gid = template.luumos_shopify_external_id
         variant_gid = self.luumos_shopify_external_id

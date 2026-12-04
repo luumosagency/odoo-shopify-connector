@@ -18,7 +18,7 @@ class AccountPayment(models.Model):
     _inherit = 'account.payment'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', string='Shopify Instance (Connector)', index=True, copy=False,
+        'luumos.shopify.instance', string='Shopify Store', index=True, copy=False,
     )
     luumos_shopify_order_id = fields.Many2one(
         'sale.order', string='Shopify Order', index=True, copy=False,
@@ -45,8 +45,7 @@ class AccountPayment(models.Model):
              'back to (parentTransaction when present, else the first transaction).')
     luumos_shopify_initial_sync_date = fields.Datetime(
         string='Initial Sync', readonly=True, copy=False,
-        help='When this payment was first linked to its Shopify transaction '
-             '(order import or fidelity backfill).')
+        help='When this payment was first linked to its Shopify transaction.')
     luumos_shopify_last_sync_date = fields.Datetime(
         string='Last Sync', readonly=True, copy=False,
         help='Most recent time the Shopify transaction details were written on this payment.')

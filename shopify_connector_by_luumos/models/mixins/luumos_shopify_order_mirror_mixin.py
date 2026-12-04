@@ -25,7 +25,7 @@ class LuumosShopifyOrderMirrorMixin(models.AbstractModel):
         'sale.order', string='Order', required=True, index=True,
         ondelete='cascade')
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', string='Shopify Instance', ondelete='cascade')
+        'luumos.shopify.instance', string='Shopify Store', ondelete='cascade')
     luumos_shopify_external_id = fields.Char(
         string='Shopify ID', required=True, index=True,
         help='The Shopify GID — the identity this row is keyed on.')

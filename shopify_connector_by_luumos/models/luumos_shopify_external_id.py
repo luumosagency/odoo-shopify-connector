@@ -14,7 +14,7 @@ class ShopifyExternalId(models.Model):
     _rec_name = 'external_id'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', required=True, ondelete='cascade', index=True,
+        'luumos.shopify.instance', string='Store', required=True, ondelete='cascade', index=True,
     )
     res_model = fields.Char(required=True, index=True)
     res_id = fields.Many2oneReference(model_field='res_model', required=True, index=True)

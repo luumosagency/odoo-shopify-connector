@@ -69,7 +69,7 @@ class SaleOrder(models.Model):
     _inherit = 'sale.order'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', string='Shopify Instance (Connector)', index=True, copy=False,
+        'luumos.shopify.instance', string='Shopify Store', index=True, copy=False,
     )
     luumos_shopify_external_id = fields.Char(string='Shopify Order GID', index=True, copy=False)
     luumos_shopify_order_number = fields.Char(string='Shopify Order Number (Connector)', copy=False)
@@ -126,8 +126,8 @@ class SaleOrder(models.Model):
     luumos_shopify_is_locked = fields.Boolean(
         compute='_luumos_shopify_compute_is_locked', store=True,
         help='True if the order date falls inside an active luumos.shopify.lock.period for '
-             'this instance, or the order is cancelled / fully returned and the '
-             'instance locks such orders.',
+             'this store, or the order is cancelled / fully returned and the '
+             'store locks such orders.',
     )
     luumos_shopify_lock_reason = fields.Selection(
         [('period', 'Lock Period'),
@@ -287,13 +287,13 @@ class SaleOrder(models.Model):
                     raise UserError(_(
                         'Order %(order)s is cancelled and locked. Edits to %(fields)s '
                         'are blocked. Set it to Quotation, or switch off "Lock '
-                        'Cancelled Orders" (Shopify instance → Lock Periods).',
+                        'Cancelled Orders" (Shopify store → Lock Periods).',
                         order=order.name, fields=blocked))
                 if order.luumos_shopify_lock_reason == 'returned':
                     raise UserError(_(
                         'Order %(order)s is fully returned and locked. Edits to '
                         '%(fields)s are blocked. Switch off "Lock Returned Orders" '
-                        '(Shopify instance → Lock Periods) to override.',
+                        '(Shopify store → Lock Periods) to override.',
                         order=order.name, fields=blocked))
                 raise UserError(_(
                     'Order %s is in a Shopify lock period. Edits to %s are blocked. '
@@ -375,7 +375,7 @@ class SaleOrder(models.Model):
         if not lines:
             raise UserError(_(
                 'No Shopify order to sync — the selected order(s) have no Shopify '
-                'GID or resolvable active instance.'))
+                'GID or resolvable active store.'))
         action = {
             'type': 'ir.actions.act_window',
             'name': _('Shopify Order Queue'),
@@ -446,7 +446,7 @@ class SaleOrder(models.Model):
                 ) % {'orders': ', '.join(waiting)})
             raise UserError(_(
                 'No Shopify order to export — the selected order(s) have no Shopify '
-                'GID or resolvable active instance.'))
+                'GID or resolvable active store.'))
         action = {
             'type': 'ir.actions.act_window',
             'name': _('Shopify Order Queue'),
@@ -480,7 +480,7 @@ class SaleOrder(models.Model):
         if not instance or not instance.luumos_shopify_shop_domain:
             raise UserError(_(
                 'Cannot resolve a Shopify shop domain for "%s". Set its Shopify '
-                'Instance (with a shop domain).') % self.display_name)
+                'Store (with a shop domain).') % self.display_name)
         numeric_id = self.luumos_shopify_external_id.split('/')[-1]
         url = 'https://%s/admin/orders/%s' % (instance.luumos_shopify_shop_domain, numeric_id)
         return {'type': 'ir.actions.act_url', 'url': url, 'target': 'new'}

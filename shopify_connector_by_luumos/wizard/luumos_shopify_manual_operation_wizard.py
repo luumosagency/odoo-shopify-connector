@@ -119,7 +119,7 @@ class LuumosShopifyManualOperationWizard(models.TransientModel):
     _description = 'Shopify Manual Import / Export'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', string='Shopify Instance', required=True,
+        'luumos.shopify.instance', string='Shopify Store', required=True,
         default=lambda self: self.env.context.get('active_id'),
     )
     instance_state = fields.Selection(related='luumos_shopify_instance_id.state', readonly=True)
@@ -455,7 +455,7 @@ class LuumosShopifyManualOperationWizard(models.TransientModel):
             'op': operation, 'done': len(lines), 'total': total}
         if truncated:
             summary += _(' Result set was capped at %d records — narrow the date '
-                         'range or use Bulk Backfill for a full catalog export.') % (
+                         'range and run it again for the rest.') % (
                 _LUUMOS_SHOPIFY_SEARCH_MAX_PAGES * 100)
         return lines, summary
 
@@ -907,9 +907,9 @@ class LuumosShopifyManualOperationWizard(models.TransientModel):
         self.ensure_one()
         instance = self.luumos_shopify_instance_id
         if not instance:
-            raise UserError(_('Select a Shopify instance.'))
+            raise UserError(_('Select a Shopify store.'))
         if instance.state != 'active':
-            raise UserError(_('Instance %(name)s is not active (state: %(state)s).') % {
+            raise UserError(_('Store %(name)s is not active (state: %(state)s).') % {
                 'name': instance.name, 'state': instance.state})
 
         handler = getattr(self, '_luumos_shopify_wizard_%s_%s' % (self.operation, self.direction), None)

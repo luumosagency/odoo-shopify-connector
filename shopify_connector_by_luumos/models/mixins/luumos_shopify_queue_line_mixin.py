@@ -105,7 +105,7 @@ class LuumosShopifyQueueLineMixin(models.AbstractModel):
     _luumos_shopify_toggle_gates_inbound_only = False
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', required=True, ondelete='cascade', index=True,
+        'luumos.shopify.instance', string='Store', required=True, ondelete='cascade', index=True,
     )
     entity_type = fields.Char(
         required=True, index=True,
@@ -168,7 +168,7 @@ class LuumosShopifyQueueLineMixin(models.AbstractModel):
     source_event_id = fields.Char(
         index=True,
         help='X-Shopify-Webhook-Id for webhooks, bulk-op GID for bulk lines, '
-             'or hash of (instance, entity, external_id) for cron-generated lines.',
+             'or hash of (store, entity, external_id) for cron-generated lines.',
     )
     idempotency_key = fields.Char(index=True)
     dedup_window_until = fields.Datetime()
@@ -937,7 +937,7 @@ class LuumosShopifyQueueLineMixin(models.AbstractModel):
             instance = line.luumos_shopify_instance_id
             if instance.state != 'active':
                 raise UserError(_(
-                    'Instance %s is not active — cannot process %s.'
+                    'Store %s is not active — cannot process %s.'
                 ) % (instance.display_name, line.display_name))
             try:
                 with self.env.cr.savepoint():

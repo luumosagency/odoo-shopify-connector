@@ -60,7 +60,7 @@ class LuumosShopifyOrderEditRequest(models.Model):
     _rec_name = 'shopify_gid'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', string='Instance', required=True, ondelete='cascade', index=True)
+        'luumos.shopify.instance', string='Store', required=True, ondelete='cascade', index=True)
     shopify_gid = fields.Char(string='Shopify Request GID', required=True, index=True, readonly=True)
     shopify_order_gid = fields.Char(string='Shopify Order GID', required=True, index=True, readonly=True)
     shopify_order_name = fields.Char(string='Shopify Order', readonly=True)

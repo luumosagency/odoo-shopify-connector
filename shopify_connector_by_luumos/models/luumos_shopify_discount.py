@@ -47,7 +47,7 @@ class ShopifyDiscount(models.Model):
     _rec_name = 'name'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', required=True, ondelete='cascade', index=True,
+        'luumos.shopify.instance', string='Store', required=True, ondelete='cascade', index=True,
     )
     active = fields.Boolean(default=True)
 

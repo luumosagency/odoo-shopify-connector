@@ -52,7 +52,7 @@ class LuumosShopifyTaxDiscoveryWizard(models.TransientModel):
     _description = 'Discover Shopify Tax Mappings from Recent Orders'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', string='Instance', required=True,
+        'luumos.shopify.instance', string='Store', required=True,
         default=lambda self: self.env['luumos.shopify.instance'].search(
             [('state', '=', 'active')], limit=1),
     )

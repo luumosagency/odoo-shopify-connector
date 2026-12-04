@@ -98,9 +98,9 @@ class ShopifyExecutionLog(models.Model):
     _rec_name = 'endpoint'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', string='Instance', ondelete='cascade', index=True,
-        help='The instance the call belongs to. Empty for app-level calls '
-             '(e.g. OAuth token exchange before an instance is fully linked).',
+        'luumos.shopify.instance', string='Store', ondelete='cascade', index=True,
+        help='The store the call belongs to. Empty for app-level calls '
+             '(e.g. OAuth token exchange before a store is fully linked).',
     )
     http_method = fields.Char(string='Method', readonly=True)
     endpoint = fields.Char(string='Endpoint', readonly=True, index=True)
