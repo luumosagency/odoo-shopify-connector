@@ -56,7 +56,7 @@ class ShopifyChangelogEntry(models.Model):
     affects_pinned_api_version = fields.Boolean(
         compute='_luumos_shopify_compute_affects_pinned', store=True, index=True,
         help='True when one of the API versions mentioned matches a version '
-             'pinned on any active luumos.shopify.instance.',
+             'pinned on any active Shopify store.',
     )
 
     _luumos_shopify_changelog_guid_uniq = models.Constraint(

@@ -21,7 +21,7 @@ class ShopifyPaymentGateway(models.Model):
     _rec_name = 'display_name'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', required=True, ondelete='cascade', index=True,
+        'luumos.shopify.instance', string='Store', required=True, ondelete='cascade', index=True,
     )
     sequence = fields.Integer(default=10)
     active = fields.Boolean(default=True)
@@ -83,7 +83,7 @@ class ShopifyPaymentGateway(models.Model):
                 if others.filtered(lambda o: not o.luumos_shopify_order_tag_ids):
                     raise ValidationError(_(
                         'Gateway "%s" already has a row without order tags on this '
-                        'Shopify instance. Give one of them order tags.')
+                        'Shopify store. Give one of them order tags.')
                         % rec.luumos_shopify_gateway_code)
                 continue
             mine = {self._luumos_shopify_norm_tag(n) for n in rec.luumos_shopify_order_tag_ids.mapped('name')}
@@ -93,7 +93,7 @@ class ShopifyPaymentGateway(models.Model):
                 if shared:
                     raise ValidationError(_(
                         'Gateway "%(code)s": tag(s) %(tags)s already route to '
-                        'another row on this Shopify instance.',
+                        'another row on this Shopify store.',
                         code=rec.luumos_shopify_gateway_code, tags=', '.join(sorted(shared))))
 
     @staticmethod

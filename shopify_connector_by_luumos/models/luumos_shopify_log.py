@@ -10,7 +10,7 @@ class ShopifyLog(models.Model):
     _rec_name = 'summary'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', required=True, ondelete='cascade', index=True,
+        'luumos.shopify.instance', string='Store', required=True, ondelete='cascade', index=True,
     )
     # Generic link to the per-entity queue line that produced this log
     # (the queue is now split, so this can't be a single FK).

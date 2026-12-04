@@ -29,7 +29,7 @@ class AccountMove(models.Model):
     _inherit = 'account.move'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', string='Shopify Instance (Connector)', index=True, copy=False,
+        'luumos.shopify.instance', string='Shopify Store', index=True, copy=False,
     )
     luumos_shopify_refund_id = fields.Char(
         string='Shopify Refund ID', index=True, copy=False,
@@ -214,7 +214,7 @@ class AccountMove(models.Model):
         self.ensure_one()
         instance = self._luumos_shopify_return_instance()
         if not instance:
-            raise UserError(_('This credit note is not linked to an active Shopify instance.'))
+            raise UserError(_('This credit note is not linked to an active Shopify store.'))
         if self.state != 'posted':
             raise UserError(_(
                 'Post the credit note first — Shopify is told what was '

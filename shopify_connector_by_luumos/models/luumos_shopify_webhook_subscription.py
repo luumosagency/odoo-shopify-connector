@@ -68,7 +68,7 @@ class ShopifyWebhookSubscription(models.Model):
     _rec_name = 'topic'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', required=True, ondelete='cascade', index=True,
+        'luumos.shopify.instance', string='Store', required=True, ondelete='cascade', index=True,
     )
     topic = fields.Char(required=True, index=True)
     endpoint_url = fields.Char(required=True)

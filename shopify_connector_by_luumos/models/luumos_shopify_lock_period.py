@@ -14,7 +14,7 @@ class ShopifyLockPeriod(models.Model):
     _rec_name = 'display_name'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', required=True, ondelete='cascade', index=True,
+        'luumos.shopify.instance', string='Store', required=True, ondelete='cascade', index=True,
     )
     name = fields.Char()
     date_from = fields.Date(required=True)

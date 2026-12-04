@@ -20,14 +20,14 @@ class LuumosShopifyQueueHeaderMixin(models.AbstractModel):
 
     name = fields.Char(required=True, default=lambda self: _('New'), tracking=True)
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', required=True, ondelete='cascade', index=True, tracking=True,
+        'luumos.shopify.instance', string='Store', required=True, ondelete='cascade', index=True, tracking=True,
     )
     trigger_source = fields.Selection([
         ('webhook', 'Webhook'),
         ('cron', 'Scheduled'),
         ('hook', 'Odoo Hook'),
         ('manual', 'Manual'),
-        ('bulk', 'Bulk Backfill'),
+        ('bulk', 'Bulk Import'),
     ], required=True, default='manual', index=True)
 
     state = fields.Selection([

@@ -269,8 +269,8 @@ class LuumosShopifyInstanceStockComparison(models.Model):
         cron._trigger()
         return self._luumos_shopify_notify_and_reload(
             title=_('Stock comparison queued'),
-            message=_('It runs in the background on every active instance. Each '
+            message=_('It runs in the background on every active store. Each '
                       'location gets its own CSV in the chatter; the result also '
-                      'shows on the Migration tab and on each location mapping.'),
+                      'shows on the Health Checks tab of the store and on each location mapping.'),
             ntype='info',
         )

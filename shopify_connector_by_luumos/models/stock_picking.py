@@ -30,7 +30,7 @@ class StockPicking(models.Model):
     _inherit = 'stock.picking'
 
     luumos_shopify_instance_id = fields.Many2one(
-        'luumos.shopify.instance', string='Shopify Instance (Connector)', index=True, copy=False,
+        'luumos.shopify.instance', string='Shopify Store', index=True, copy=False,
     )
     luumos_shopify_fulfillment_id = fields.Char(
         string='Shopify Fulfillment GID', index=True, copy=False,
@@ -553,7 +553,7 @@ class StockPicking(models.Model):
         self.ensure_one()
         instance = self._luumos_shopify_resolve_instance()
         if not instance:
-            raise UserError(_('This transfer is not linked to an active Shopify instance.'))
+            raise UserError(_('This transfer is not linked to an active Shopify store.'))
         if self.state != 'done':
             raise UserError(_(
                 'Validate the return transfer first — Shopify is told what came '
@@ -572,7 +572,7 @@ class StockPicking(models.Model):
         self.ensure_one()
         instance = self._luumos_shopify_resolve_instance()
         if not instance:
-            raise UserError(_('This transfer is not linked to an active Shopify instance.'))
+            raise UserError(_('This transfer is not linked to an active Shopify store.'))
         if not self.luumos_shopify_return_id:
             raise UserError(_('This transfer carries no Shopify return to cancel.'))
         self.env['luumos.shopify.return.queue.line'].sudo()._luumos_shopify_enqueue_cancel(
@@ -695,9 +695,9 @@ class StockPicking(models.Model):
                 continue
             if not instance.luumos_shopify_auto_sync_fulfillments:
                 picking._luumos_shopify_note_location_move_skipped(instance, _(
-                    'The operation type changed, but fulfillment auto-sync is '
-                    'switched off on Shopify instance "%s", so Shopify was not '
-                    'told to fulfil from the new location.'
+                    'The operation type changed, but "Send Fulfillments" is off '
+                    'on Shopify store "%s", so Shopify was not told to fulfil '
+                    'from the new location.'
                 ) % instance.display_name)
                 continue
             gid = Mapping._luumos_shopify_resolve_location_gid(instance, picking.location_id)
@@ -864,7 +864,7 @@ class StockPicking(models.Model):
         try:
             with self.env.cr.savepoint():
                 if not instance:
-                    raise UserError(_('The order has no Shopify instance.'))
+                    raise UserError(_('The order has no Shopify store.'))
                 body = instance._luumos_shopify_backfill_fetch_order(order.luumos_shopify_external_id)
                 if not body:
                     raise UserError(_('Shopify has no order %s.') % order.luumos_shopify_external_id)
@@ -1244,7 +1244,7 @@ class StockPicking(models.Model):
 
         instance = pickings[0]._luumos_shopify_resolve_instance()
         if not instance:
-            raise UserError(_('These deliveries do not resolve to a Shopify instance.'))
+            raise UserError(_('These deliveries do not resolve to a Shopify store.'))
 
         # Every picking must already map to an open fulfillment order.
         without_fo = pickings.filtered(lambda p: not p.luumos_shopify_fulfillment_order_id)
