@@ -349,13 +349,12 @@ class ShopifyInstance(models.Model):
     )
 
     luumos_shopify_pending_jobs_count = fields.Integer(
-        compute='_luumos_shopify_compute_job_counts', string='Pending Jobs',
+        compute='_luumos_shopify_compute_job_counts', string='Waiting',
+        help='Jobs of this store queued and not run yet, across every queue.',
     )
-    luumos_shopify_failed_jobs_count = fields.Integer(
-        compute='_luumos_shopify_compute_job_counts', string='Failed Jobs',
-    )
-    luumos_shopify_dead_letter_count = fields.Integer(
-        compute='_luumos_shopify_compute_job_counts', string='Dead-Letter Lines',
+    luumos_shopify_attention_count = fields.Integer(
+        compute='_luumos_shopify_compute_job_counts', string='Needs Attention',
+        help='Jobs of this store that keep failing or gave up, across every queue.',
     )
 
     location_mapping_ids = fields.One2many(
@@ -511,20 +510,12 @@ class ShopifyInstance(models.Model):
 
     @api.depends()
     def _luumos_shopify_compute_job_counts(self):
-        from .mixins.luumos_shopify_queue_constants import LUUMOS_SHOPIFY_QUEUE_LINE_MODELS
+        stored = self.filtered('id')
+        counts = self.env['luumos.shopify.job']._luumos_shopify_counts(stored)
         for rec in self:
-            pending = failed = dead = 0
-            for model_name in LUUMOS_SHOPIFY_QUEUE_LINE_MODELS:
-                if model_name not in self.env:
-                    continue
-                Line = self.env[model_name]
-                base = [('luumos_shopify_instance_id', '=', rec.id)]
-                pending += Line.search_count(base + [('state', 'in', ['pending', 'retrying', 'claimed'])])
-                failed += Line.search_count(base + [('state', '=', 'retrying')])
-                dead += Line.search_count(base + [('state', '=', 'dead_letter')])
-            rec.luumos_shopify_pending_jobs_count = pending
-            rec.luumos_shopify_failed_jobs_count = failed
-            rec.luumos_shopify_dead_letter_count = dead
+            rec_counts = counts.get(rec.id, {})
+            rec.luumos_shopify_pending_jobs_count = rec_counts.get('waiting', 0)
+            rec.luumos_shopify_attention_count = rec_counts.get('attention', 0)
 
     @api.depends('webhook_subscription_ids.is_active')
     def _luumos_shopify_compute_webhook_counts(self):
@@ -779,35 +770,21 @@ class ShopifyInstance(models.Model):
             'context': {'default_luumos_shopify_instance_id': self.id},
         }
 
-    def _luumos_shopify_view_order_queue(self, states, title):
-        """Open this instance's order queue lines filtered to ``states`` — the
-        representative drill-down for the stat buttons. Per-entity queues are
-        reachable from the Queues menu, so the cross-entity headline count can
-        exceed the order-only rows shown here."""
+    def _luumos_shopify_view_jobs(self, filter_name, title):
+        """Open this store's jobs of every queue, with one search filter on."""
         self.ensure_one()
-        return {
-            'name': title % self.name,
-            'type': 'ir.actions.act_window',
-            'res_model': 'luumos.shopify.order.queue.line',
-            'view_mode': 'list,form',
-            'domain': [
-                ('luumos_shopify_instance_id', '=', self.id),
-                ('state', 'in', states),
-            ],
-            'context': {'default_luumos_shopify_instance_id': self.id},
-        }
+        action = self.env['ir.actions.act_window']._for_xml_id(
+            'shopify_connector_by_luumos.action_luumos_shopify_job')
+        action['name'] = action['display_name'] = title % self.name
+        action['domain'] = [('luumos_shopify_instance_id', '=', self.id)]
+        action['context'] = {f'search_default_{filter_name}': 1}
+        return action
 
     def action_luumos_shopify_view_pending_jobs(self):
-        """Pending stat button → only in-flight lines (matches the count:
-        pending / retrying / claimed)."""
-        return self._luumos_shopify_view_order_queue(
-            ['pending', 'retrying', 'claimed'], _('Pending Queue — %s'))
+        return self._luumos_shopify_view_jobs('waiting', _('Waiting — %s'))
 
-    def action_luumos_shopify_view_dead_letter(self):
-        """Dead-Letter stat button → only dead-lettered lines (matches the
-        count)."""
-        return self._luumos_shopify_view_order_queue(
-            ['dead_letter'], _('Dead-Letter Queue — %s'))
+    def action_luumos_shopify_view_attention(self):
+        return self._luumos_shopify_view_jobs('attention', _('Needs Attention — %s'))
 
     def action_luumos_shopify_pause(self):
         self.write({'state': 'paused'})

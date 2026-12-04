@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Shopify Connector',
-    'version': '19.0.1.0.0',
+    'version': '19.0.1.1.0',
     'category': 'eCommerce',
     'summary': 'Shopify connector built on the modern GraphQL Admin API and webhooks',
     'description': """
@@ -45,6 +45,7 @@ Core capabilities:
         'data/luumos_shopify_order_reason_data.xml',
         'views/luumos_shopify_instance_views.xml',
         'views/luumos_shopify_queue_views.xml',
+        'views/luumos_shopify_job_views.xml',
         'views/luumos_shopify_external_id_views.xml',
         'views/luumos_shopify_log_views.xml',
         'views/luumos_shopify_location_mapping_views.xml',

@@ -38,3 +38,4 @@ from . import res_partner
 from . import product_template
 from . import delivery_carrier
 from . import queues
+from . import luumos_shopify_job

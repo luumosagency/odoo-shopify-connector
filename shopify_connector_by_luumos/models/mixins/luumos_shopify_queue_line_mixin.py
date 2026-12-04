@@ -63,6 +63,24 @@ LUUMOS_SHOPIFY_RECORD_REF_BASE_MODELS = (
 # very start. Reading it there skips parsing an order body of 100 KB per row.
 _LUUMOS_SHOPIFY_TOPIC_PREFIX_RE = re.compile(r'^\s*\{\s*"topic"\s*:\s*"([^"\\]*)"')
 
+# gid://shopify/FulfillmentOrder/55?x=1 -> ("FulfillmentOrder", "55")
+_LUUMOS_SHOPIFY_GID_RE = re.compile(r'^gid://shopify/([A-Za-z]+)/([^?/]+)')
+# FulfillmentOrder -> Fulfillment Order
+_LUUMOS_SHOPIFY_CAMEL_RE = re.compile(r'(?<=[a-z])(?=[A-Z])')
+
+
+def _luumos_shopify_readable_gid(external_id):
+    """``gid://shopify/FulfillmentOrder/55`` reads as ``Fulfillment Order 55``.
+
+    Anything that is not a plain GID (composite keys, numeric ids) is shown as
+    it is, so nothing is ever hidden.
+    """
+    match = _LUUMOS_SHOPIFY_GID_RE.match(external_id or '')
+    if not match:
+        return external_id
+    kind, ref = match.groups()
+    return f'{_LUUMOS_SHOPIFY_CAMEL_RE.sub(" ", kind)} {ref}'
+
 
 def _luumos_shopify_payload_topic(payload):
     """The webhook topic of a queue payload, or ''."""
@@ -224,13 +242,19 @@ class LuumosShopifyQueueLineMixin(models.AbstractModel):
 
     @api.depends('entity_type', 'external_id', 'res_model', 'res_id')
     def _luumos_shopify_compute_name(self):
+        """What a person reads in the lists: "Order 1001", not a GID.
+
+        The queue a line sits in already says what kind of work it is, so the
+        name only says which object.
+        """
         for rec in self:
             if rec.external_id:
-                rec.name = f'[{rec.entity_type}] {rec.external_id}'
-            elif rec.res_model and rec.res_id:
-                rec.name = f'[{rec.entity_type}] {rec.res_model}#{rec.res_id}'
+                rec.name = _luumos_shopify_readable_gid(rec.external_id)
+            elif rec.res_model and rec.res_id and rec.res_model in self.env:
+                record = self.env[rec.res_model].sudo().browse(rec.res_id).exists()
+                rec.name = record.display_name if record else f'{rec.res_model} #{rec.res_id}'
             else:
-                rec.name = f'[{rec.entity_type}] (unbound)'
+                rec.name = _('Not linked yet')
 
     # ------------------------------------------------------------------ #
     #  Direct record access + operation (create/update)                  #
