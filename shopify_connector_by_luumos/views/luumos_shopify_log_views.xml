@@ -50,7 +50,7 @@
     </record>
 
     <record id="action_luumos_shopify_log" model="ir.actions.act_window">
-        <field name="name">Shopify Logs</field>
+        <field name="name">Logs</field>
         <field name="res_model">luumos.shopify.log</field>
         <field name="view_mode">list,form</field>
     </record>

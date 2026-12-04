@@ -58,7 +58,7 @@
     </record>
 
     <record id="action_luumos_shopify_tax_discovery_wizard" model="ir.actions.act_window">
-        <field name="name">Discover Tax Mappings</field>
+        <field name="name">Find Missing Fiscal Positions</field>
         <field name="res_model">luumos.shopify.tax.discovery.wizard</field>
         <field name="view_mode">form</field>
         <field name="target">new</field>

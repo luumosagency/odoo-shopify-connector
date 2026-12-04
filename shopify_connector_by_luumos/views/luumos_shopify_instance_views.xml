@@ -43,10 +43,10 @@
                             <field name="luumos_shopify_pending_jobs_count" widget="statinfo"
                                    string="Waiting"/>
                         </button>
-                        <button name="action_luumos_shopify_view_dead_letter" type="object"
+                        <button name="action_luumos_shopify_view_attention" type="object"
                                 class="oe_stat_button" icon="fa-exclamation-triangle">
-                            <field name="luumos_shopify_dead_letter_count" widget="statinfo"
-                                   string="Failed"/>
+                            <field name="luumos_shopify_attention_count" widget="statinfo"
+                                   string="Needs Attention"/>
                         </button>
                         <button name="action_luumos_shopify_view_webhook_subscriptions" type="object"
                                 class="oe_stat_button" icon="fa-rss">
@@ -506,12 +506,87 @@
                        decoration-success="state == 'active'"
                        decoration-warning="state == 'paused'"
                        decoration-danger="state == 'uninstalled'"/>
-                <field name="luumos_shopify_pending_jobs_count" string="Waiting"/>
-                <field name="luumos_shopify_dead_letter_count" string="Failed"
-                       decoration-danger="luumos_shopify_dead_letter_count &gt; 0"/>
+                <field name="luumos_shopify_pending_jobs_count"/>
+                <field name="luumos_shopify_attention_count"
+                       decoration-danger="luumos_shopify_attention_count &gt; 0"/>
                 <field name="luumos_shopify_last_webhook_at" string="Last Webhook" optional="show"/>
                 <field name="luumos_shopify_api_version" optional="hide"/>
             </list>
+        </field>
+    </record>
+
+    <record id="luumos_shopify_instance_view_kanban" model="ir.ui.view">
+        <field name="name">luumos.shopify.instance.kanban</field>
+        <field name="model">luumos.shopify.instance</field>
+        <field name="arch" type="xml">
+            <kanban class="o_luumos_shopify_dashboard" create="1" can_open="1">
+                <field name="state"/>
+                <field name="luumos_shopify_attention_count"/>
+                <field name="luumos_shopify_pending_jobs_count"/>
+                <field name="webhook_active_count"/>
+                <templates>
+                    <t t-name="card" class="p-3">
+                        <div class="d-flex align-items-start justify-content-between gap-2">
+                            <div class="min-w-0">
+                                <field name="name" class="fw-bold fs-4 text-truncate d-block"/>
+                                <field name="luumos_shopify_shop_domain" class="text-muted text-truncate d-block"/>
+                            </div>
+                            <field name="state" widget="badge"
+                                   decoration-success="state == 'active'"
+                                   decoration-warning="state == 'paused'"
+                                   decoration-danger="state == 'uninstalled'"/>
+                        </div>
+                        <div class="row g-0 mt-3 text-center" invisible="state in ('pending_install', 'uninstalled')">
+                            <a class="col py-2" name="action_luumos_shopify_view_attention" type="object">
+                                <div t-attf-class="fs-2 #{record.luumos_shopify_attention_count.raw_value ? 'text-danger' : 'text-success'}">
+                                    <t t-esc="record.luumos_shopify_attention_count.value"/>
+                                </div>
+                                <div class="small text-muted">Needs Attention</div>
+                            </a>
+                            <a class="col py-2" name="action_luumos_shopify_view_pending_jobs" type="object">
+                                <div class="fs-2"><t t-esc="record.luumos_shopify_pending_jobs_count.value"/></div>
+                                <div class="small text-muted">Waiting</div>
+                            </a>
+                            <a class="col py-2" name="action_luumos_shopify_view_webhook_subscriptions" type="object">
+                                <div t-attf-class="fs-2 #{record.webhook_active_count.raw_value ? '' : 'text-warning'}">
+                                    <t t-esc="record.webhook_active_count.value"/>
+                                </div>
+                                <div class="small text-muted">Webhooks</div>
+                            </a>
+                        </div>
+                        <div class="mt-3" invisible="state not in ('pending_install', 'uninstalled')">
+                            <p class="text-muted mb-2">This store is not connected to Shopify yet.</p>
+                            <button name="action_luumos_shopify_open_install" type="object"
+                                    class="btn btn-primary btn-sm">Connect to Shopify</button>
+                        </div>
+                        <footer class="pt-2" invisible="state in ('pending_install', 'uninstalled')">
+                            <div class="small text-muted">
+                                Last webhook:
+                                <field name="luumos_shopify_last_webhook_at" widget="datetime"
+                                       invisible="not luumos_shopify_last_webhook_at"/>
+                                <span invisible="luumos_shopify_last_webhook_at">none yet</span>
+                            </div>
+                        </footer>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="action_luumos_shopify_dashboard" model="ir.actions.act_window">
+        <field name="name">Dashboard</field>
+        <field name="res_model">luumos.shopify.instance</field>
+        <field name="view_mode">kanban,form</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'kanban', 'view_id': ref('luumos_shopify_instance_view_kanban')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('luumos_shopify_instance_view_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Connect your first Shopify store</p>
+            <p>
+                Create a store with its myshopify.com address, then press
+                <b>Connect to Shopify</b> to approve the app for that shop.
+                Each store gets a card here with what needs your attention.
+            </p>
         </field>
     </record>
 
@@ -535,7 +610,7 @@
     <record id="action_luumos_shopify_instance" model="ir.actions.act_window">
         <field name="name">Stores</field>
         <field name="res_model">luumos.shopify.instance</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,kanban,form</field>
         <field name="search_view_id" ref="luumos_shopify_instance_view_search"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Connect your first Shopify store</p>

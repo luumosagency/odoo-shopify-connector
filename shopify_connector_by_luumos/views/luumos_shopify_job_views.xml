@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="luumos_shopify_job_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.job.list</field>
+        <field name="model">luumos.shopify.job</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0"
+                  decoration-muted="state in ('done', 'cancelled')">
+                <header>
+                    <button name="action_luumos_shopify_retry" type="object" string="Retry"
+                            groups="shopify_connector_by_luumos.group_luumos_shopify_manager"/>
+                    <button name="action_luumos_shopify_dismiss" type="object" string="Dismiss"
+                            groups="shopify_connector_by_luumos.group_luumos_shopify_manager"
+                            confirm="Mark the selected jobs as handled? They will not run again."/>
+                </header>
+                <field name="create_date"/>
+                <field name="luumos_shopify_instance_id" optional="show"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+                <field name="queue"/>
+                <field name="direction" optional="hide"/>
+                <field name="name"/>
+                <field name="external_id" optional="hide"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-info="state in ('pending', 'claimed', 'in_progress')"
+                       decoration-warning="state in ('retrying', 'paused')"
+                       decoration-danger="state == 'dead_letter'"/>
+                <field name="attempt" optional="show"/>
+                <field name="last_error" optional="show"/>
+                <field name="next_run_at" optional="hide"/>
+                <field name="last_run_at" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="luumos_shopify_job_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.job.form</field>
+        <field name="model">luumos.shopify.job</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <header>
+                    <button name="action_luumos_shopify_open_line" type="object" string="Open Details"
+                            class="btn-primary"/>
+                    <button name="action_luumos_shopify_retry" type="object" string="Retry"
+                            invisible="state not in ('dead_letter', 'retrying', 'cancelled', 'paused')"
+                            groups="shopify_connector_by_luumos.group_luumos_shopify_manager"/>
+                    <button name="action_luumos_shopify_dismiss" type="object" string="Dismiss"
+                            invisible="state in ('done', 'cancelled')"
+                            groups="shopify_connector_by_luumos.group_luumos_shopify_manager"
+                            confirm="Mark this job as handled? It will not run again."/>
+                    <field name="state" widget="statusbar" statusbar_visible="pending,done"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="queue"/>
+                            <field name="direction"/>
+                            <field name="external_id"/>
+                        </group>
+                        <group>
+                            <field name="create_date"/>
+                            <field name="attempt"/>
+                            <field name="last_run_at"/>
+                            <field name="next_run_at" invisible="state in ('done', 'cancelled', 'dead_letter')"/>
+                        </group>
+                    </group>
+                    <group string="Error" invisible="not last_error">
+                        <field name="last_error" nolabel="1" colspan="2" class="font-monospace"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="luumos_shopify_job_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.job.search</field>
+        <field name="model">luumos.shopify.job</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="external_id"/>
+                <field name="last_error"/>
+                <field name="luumos_shopify_instance_id"/>
+                <filter name="attention" string="Needs Attention" domain="[('needs_attention', '=', True)]"/>
+                <filter name="waiting" string="Waiting"
+                        domain="[('state', 'in', ('pending', 'claimed', 'in_progress'))]"/>
+                <separator/>
+                <filter name="failed" string="Failed" domain="[('state', '=', 'dead_letter')]"/>
+                <filter name="retrying" string="Retrying" domain="[('state', '=', 'retrying')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <filter name="dismissed" string="Dismissed" domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="inbound" string="Shopify to Odoo" domain="[('direction', '=', 'inbound')]"/>
+                <filter name="outbound" string="Odoo to Shopify" domain="[('direction', '=', 'outbound')]"/>
+                <separator/>
+                <filter name="queued_today" string="Queued Today"
+                        domain="[('create_date', '&gt;=', (context_today()).strftime('%Y-%m-%d'))]"/>
+                <group>
+                    <filter name="group_store" string="Store" context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="group_queue" string="Queue" context="{'group_by': 'queue'}"/>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_luumos_shopify_job_attention" model="ir.actions.act_window">
+        <field name="name">Needs Attention</field>
+        <field name="res_model">luumos.shopify.job</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_job_view_search"/>
+        <field name="context">{'search_default_attention': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing needs attention</p>
+            <p>
+                Jobs that keep failing, and jobs that gave up after their last
+                retry, show up here with the error Shopify or Odoo returned.
+                Fix the cause, then select them and press <b>Retry</b>.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_luumos_shopify_job" model="ir.actions.act_window">
+        <field name="name">All Jobs</field>
+        <field name="res_model">luumos.shopify.job</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_job_view_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">No jobs yet</p>
+            <p>
+                Every webhook, scheduled sync and button press that talks to
+                Shopify becomes a job: an order to import, a fulfillment to send,
+                a stock level to publish. They all show up here.
+            </p>
+        </field>
+    </record>
+</odoo>
