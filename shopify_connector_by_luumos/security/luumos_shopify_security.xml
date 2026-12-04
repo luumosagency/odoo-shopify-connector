@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <record id="module_category_shopify_connector" model="ir.module.category">
-        <field name="name">Shopify Connector</field>
-        <field name="description">Manage Shopify integration: instances, queues, mappings, webhooks.</field>
+        <field name="name">Shopify</field>
+        <field name="description">Access to the Shopify connector: stores, queues, records and settings.</field>
         <field name="sequence">20</field>
     </record>
 
@@ -13,20 +13,18 @@
     </record>
 
     <record id="group_luumos_shopify_user" model="res.groups">
-        <field name="name">Shopify User</field>
+        <field name="name">User</field>
         <field name="sequence">10</field>
         <field name="privilege_id" ref="res_groups_privilege_luumos_shopify"/>
-        <field name="comment">Read-only access to Shopify data and queue health.</field>
+        <field name="comment">Sees the Shopify dashboard, queues and records.</field>
     </record>
 
     <record id="group_luumos_shopify_manager" model="res.groups">
-        <field name="name">Shopify Manager</field>
+        <field name="name">Administrator</field>
         <field name="sequence">20</field>
         <field name="privilege_id" ref="res_groups_privilege_luumos_shopify"/>
         <field name="implied_ids" eval="[(4, ref('group_luumos_shopify_user'))]"/>
-        <field name="comment">
-            Configure instances, mappings, payment gateways, and replay dead-letter queue lines.
-            Required to install/uninstall the Shopify app and edit auth tokens.
-        </field>
+        <field name="user_ids" eval="[(4, ref('base.user_root')), (4, ref('base.user_admin'))]"/>
+        <field name="comment">Also connects stores, changes the Shopify settings and mappings, retries failed work, and runs manual imports and exports.</field>
     </record>
 </odoo>

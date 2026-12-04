@@ -32,7 +32,7 @@
                     <div class="text-muted">
                         The removed quantity is taken off the open delivery and the order
                         line, and a credit note is posted for the invoiced part. The
-                        Shopify refund is pushed only when "Sync Order Removals" is on.
+                        Shopify refund is sent only when "Item Removals" is on in Settings &gt; Shopify.
                     </div>
                 </sheet>
                 <footer>

@@ -1311,17 +1311,29 @@ class LuumosShopifyQueueLineMixin(models.AbstractModel):
             return False
 
     @api.model
+    def _luumos_shopify_retention_days(self):
+        """Days a finished line is kept: this queue's own parameter when someone
+        set one, else the retention of Settings, which applies to every queue."""
+        Param = self.env['ir.config_parameter'].sudo()
+        for key in (self._luumos_shopify_purge_param,
+                    'shopify_connector_by_luumos.queue_retention_days'):
+            raw = Param.get_str(key) if key else ''
+            if raw in (False, None, ''):
+                continue
+            try:
+                return max(int(raw), 0)
+            except (TypeError, ValueError):
+                _logger.warning('shopify_connector_by_luumos: %s is %r, not a number of days.',
+                                key, raw)
+        return 0
+
+    @api.model
     def _luumos_shopify_cron_purge_done(self):
         """Delete this entity's `done` lines older than its retention window."""
         Param = self.env['ir.config_parameter'].sudo()
         if not Param.get_bool('shopify_connector_by_luumos.is_queue_delete'):
             return
-        if not self._luumos_shopify_purge_param:
-            return
-        try:
-            days = int(Param.get_str(self._luumos_shopify_purge_param, default='0') or 0)
-        except (TypeError, ValueError):
-            days = 0
+        days = self._luumos_shopify_retention_days()
         if not days:
             return
         cutoff = fields.Datetime.now() - timedelta(days=days)

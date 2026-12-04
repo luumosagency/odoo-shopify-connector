@@ -55,19 +55,18 @@ class StockQuant(models.Model):
         'no_mapping': (
             'No active location mapping with Export Stock covers this stock '
             'location, so there is no Shopify location to push to. Check '
-            'Shopify > Configuration > Locations.'
+            'the Locations tab of the store.'
         ),
         'sync_off': (
-            'Sync Stock is OFF in Settings > Shopify Connector. The global '
-            'toggle gates every stock export; the per-instance Auto Sync '
-            'Inventory flag alone is not enough.'
+            '"Stock" is off in Settings > Shopify (What to Sync). It gates '
+            'every stock export, whatever the store says.'
         ),
         'instance_inactive': (
-            'The Shopify instance for this location is not active.'
+            'The Shopify store of this location is not connected, or is paused.'
         ),
         'auto_sync_off': (
-            'Auto Sync Inventory is OFF on this Shopify instance (Sync '
-            'Settings tab). The global Sync Stock toggle alone is not enough.'
+            '"Stock" is off on this store (store form, Syncs tab). The Shopify '
+            'Settings switch alone is not enough.'
         ),
         'no_stock_location': (
             'The location mapping has neither a stock location nor a '

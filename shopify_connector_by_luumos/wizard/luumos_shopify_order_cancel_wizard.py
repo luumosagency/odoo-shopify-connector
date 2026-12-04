@@ -123,10 +123,10 @@ class LuumosShopifyOrderCancelWizard(models.TransientModel):
         enabled = self.env['ir.config_parameter'].sudo().get_bool(
             CANCEL_SYNC_PARAM)
         if not enabled:
-            raise UserError(_('"Sync Order Cancels" is off in the Shopify settings, so '
-                              'nothing was cancelled. Enable it to cancel orders in '
-                              'Shopify from Odoo, or use the standard Cancel button '
-                              'for an Odoo-only cancellation.'))
+            raise UserError(_('Nothing was cancelled: "Cancellations" is off in the '
+                              'Settings > Shopify (Order Changes Made in Odoo). Switch '
+                              'it on to cancel orders in Shopify from Odoo, or use '
+                              'the standard Cancel button to cancel in Odoo only.'))
 
         # Deliveries at a warehouse go first. Checked before anything
         # changes, so a refusal leaves the order exactly as it was. Only a
