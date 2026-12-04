@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Unit tests for the customer migration match engine (_luumos_shopify_match_customer).
+"""Unit tests for the customer link match engine (_luumos_shopify_match_customer).
 
 `_luumos_shopify_match_customer` is pure ORM — it searches res.partner and writes the
 GID / mapping — so these run with NO network and NO client construction: we
 call it directly with an inline Shopify-customer node dict and assert the
 match/no-match/conflict/ambiguity rules and the resulting stats. Mirror of the
-product migration's variant-matching rules, adapted for contacts:
+product linking's variant-matching rules, adapted for contacts:
 
 * single email/phone match  -> link partner + write external.id mapping,
 * already-linked (same GID)  -> counted, never re-written,
@@ -41,7 +41,7 @@ def _fresh_stats():
 
 
 @tagged('post_install', '-at_install')
-class TestLuumosShopifyCustomerMigration(TransactionCase):
+class TestLuumosShopifyLinkExistingCustomers(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
@@ -49,7 +49,7 @@ class TestLuumosShopifyCustomerMigration(TransactionCase):
         cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Customer Migration Test Shop',
             'company_id': cls.env.company.id,
-            'luumos_shopify_shop_domain': 'customer-migration-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'customer-link-test.myshopify.com',
         })
         cls.Partner = cls.env['res.partner']
         cls.Mapper = cls.env['luumos.shopify.external.id']

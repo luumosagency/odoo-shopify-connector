@@ -83,7 +83,7 @@ _LUUMOS_SHOPIFY_SUPPORTED_DIRECTIONS = {
     'stock': ('inbound', 'outbound'),
     'metafield': ('inbound', 'outbound'),
     'payment': ('inbound',),
-    'migration': ('inbound',),
+    'link': ('inbound',),
 }
 
 # operation -> Shopify search root + date field, for the date-range mode.
@@ -134,7 +134,7 @@ class LuumosShopifyManualOperationWizard(models.TransientModel):
         ('stock', 'Inventory / Stock'),
         ('metafield', 'Metafield'),
         ('payment', 'Payment Payout'),
-        ('migration', 'Link to Shopify'),
+        ('link', 'Link to Shopify'),
     ], required=True, default='order')
 
     direction = fields.Selection([
@@ -244,17 +244,17 @@ class LuumosShopifyManualOperationWizard(models.TransientModel):
     days = fields.Integer(string='Days Back', default=30)
 
     # --- Link existing Odoo records to their Shopify counterpart ---
-    migration_model = fields.Selection([
+    link_model = fields.Selection([
         ('product.template', 'Product'),
         ('res.partner', 'Customer'),
     ], string='Link', default='product.template')
-    migration_product_tmpl_ids = fields.Many2many(
+    link_product_tmpl_ids = fields.Many2many(
         'product.template', 'luumos_shopify_manual_wiz_mig_tmpl_rel', string='Products to Link',
     )
-    migration_partner_ids = fields.Many2many(
+    link_partner_ids = fields.Many2many(
         'res.partner', 'luumos_shopify_manual_wiz_mig_partner_rel', string='Customers to Link',
     )
-    migration_dry_run = fields.Boolean(
+    link_dry_run = fields.Boolean(
         string='Preview Only', default=True,
         help='Report what would be linked, write nothing.',
     )
@@ -853,24 +853,24 @@ class LuumosShopifyManualOperationWizard(models.TransientModel):
         return lines, _('Metafield %(dir)s: %(done)d of %(total)d record(s) queued.') % {
             'dir': direction, 'done': len(lines), 'total': len(records)}
 
-    def _luumos_shopify_wizard_migration_inbound(self, instance):
+    def _luumos_shopify_wizard_link_inbound(self, instance):
         """Link the picked records to Shopify with the Products / Customers
-        tab's matchers (see ``luumos.shopify.instance._luumos_shopify_migrate_*``). Links in
+        tab's matchers (see ``luumos.shopify.instance._luumos_shopify_link_existing_*``). Links in
         place, queues nothing."""
         records = {
-            'product.template': self.migration_product_tmpl_ids,
-            'res.partner': self.migration_partner_ids,
-        }.get(self.migration_model)
+            'product.template': self.link_product_tmpl_ids,
+            'res.partner': self.link_partner_ids,
+        }.get(self.link_model)
         if records is None:
             raise UserError(_('Pick what to link: Product or Customer.'))
         if not records:
             raise UserError(_('Select at least one record.'))
         run = {
-            'product.template': instance._luumos_shopify_migrate_products,
-            'res.partner': instance._luumos_shopify_migrate_customers,
-        }[self.migration_model]
+            'product.template': instance._luumos_shopify_link_existing_products,
+            'res.partner': instance._luumos_shopify_link_existing_customers,
+        }[self.link_model]
         return (self.env['luumos.shopify.order.queue.line'].browse(),
-                run(records, dry_run=self.migration_dry_run))
+                run(records, dry_run=self.link_dry_run))
 
     def _luumos_shopify_wizard_payment_inbound(self, instance):
         Line = self.env['luumos.shopify.payment.queue.line'].sudo()
@@ -921,8 +921,8 @@ class LuumosShopifyManualOperationWizard(models.TransientModel):
         # Handlers return the actual queue-line recordset they enqueued/reset, so
         # we can redirect the operator straight to it.
         lines, summary = handler(instance)
-        if self.operation == 'migration':
-            return self._luumos_shopify_migration_done(instance, summary)
+        if self.operation == 'link':
+            return self._luumos_shopify_link_done(instance, summary)
         enqueued = len(lines)
 
         # Surface the sync-toggle-off case: lines are queued but won't drain.
@@ -950,8 +950,8 @@ class LuumosShopifyManualOperationWizard(models.TransientModel):
             ntype='success' if (enqueued and not hint) else 'warning',
         )
 
-    def _luumos_shopify_migration_done(self, instance, summary):
-        """Log the migration result and keep the dialog open on it, so a
+    def _luumos_shopify_link_done(self, instance, summary):
+        """Log the link result and keep the dialog open on it, so a
         preview can be read and followed by the real run."""
         self.env['luumos.shopify.log'].sudo()._luumos_shopify_log(
             instance, summary=summary, level='info', direction='inbound')

@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Customer dedup / match migration wizard.
+"""Merge Duplicate Customers wizard.
 
-A one-time migration aid for a large, messy customer base (duplicate emails,
-junk names) imported alongside Shopify data. Everything is dry-run-first: the
+Cleans up a large, messy customer base (duplicate emails, junk names), for
+example after customers were imported from several sources. Everything is dry-run-first: the
 scan actions are read-only and write nothing, the merge actions are destructive
 and hidden behind explicit confirm buttons.
 

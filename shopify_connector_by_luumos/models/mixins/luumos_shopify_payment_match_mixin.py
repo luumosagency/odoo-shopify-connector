@@ -18,7 +18,7 @@ stamps payments by these rules, kept here in one place:
 
 ``strict`` (backfill): when no amount matches, the live path stamps the next
 unclaimed transaction so a payment is never left without audit detail. A
-migration must not guess — in strict mode the fallback is only taken when it is
+backfill must not guess — in strict mode the fallback is only taken when it is
 unambiguous (exactly one unstamped payment and exactly one unclaimed money-in
 transaction); otherwise the payment is left blank and reported as unmatched.
 """

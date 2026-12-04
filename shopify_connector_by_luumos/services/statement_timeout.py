@@ -19,7 +19,7 @@ _logger = logging.getLogger(__name__)
 # Ceiling on any single statement inside queue processing. Generous next to real
 # work — the longest legitimate queue statement is far under a second — and
 # decisive next to six days. 0 (or negative) disables it, an escape hatch for a
-# one-off long migration or backfill.
+# one-off long backfill.
 LUUMOS_SHOPIFY_STATEMENT_TIMEOUT_PARAM = "shopify_connector_by_luumos.queue_statement_timeout_ms"
 LUUMOS_SHOPIFY_STATEMENT_TIMEOUT_DEFAULT = 60000
 

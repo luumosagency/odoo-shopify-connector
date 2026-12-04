@@ -50,5 +50,11 @@
         <field name="name">Webhook Subscriptions</field>
         <field name="res_model">luumos.shopify.webhook.subscription</field>
         <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">No webhooks registered</p>
+            <p>
+                Press <b>Register Webhooks</b> on a store (Syncs tab), so Shopify tells Odoo about every order, refund and stock change as it happens.
+            </p>
+        </field>
     </record>
 </odoo>

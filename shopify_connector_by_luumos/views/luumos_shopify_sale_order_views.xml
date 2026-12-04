@@ -172,22 +172,22 @@
                 <field name="luumos_shopify_pending_queue_count" invisible="1"/>
                 <button name="action_luumos_shopify_process_queue" type="object"
                         string="Process Queue"
-                        class="luumos_shopify_button"
+                        class="btn-secondary"
                         invisible="luumos_shopify_pending_queue_count == 0"/>
                 <!-- Remove / Replace Items wizards. -->
                 <button name="action_luumos_shopify_open_removal_wizard" type="object"
                         string="Remove Items"
-                        class="luumos_shopify_button"
+                        class="btn-secondary"
                         invisible="not luumos_shopify_instance_id or state not in ('sale', 'done')"/>
                 <button name="action_luumos_shopify_open_replacement_wizard" type="object"
                         string="Replace Items"
-                        class="luumos_shopify_button"
+                        class="btn-secondary"
                         invisible="not luumos_shopify_instance_id or state not in ('sale', 'done')"/>
                 <!-- Cancel in Shopify (18.0.2.44.0): cancel the Odoo order + credit note,
                      then queue orderCancel (refund + restock) and settle the credit note. -->
                 <button name="action_luumos_shopify_open_cancel_wizard" type="object"
                         string="Cancel in Shopify"
-                        class="luumos_shopify_button"
+                        class="btn-secondary"
                         invisible="not luumos_shopify_instance_id or state == 'cancel'"/>
             </xpath>
             <!-- Shopify mails the customer itself; Odoo's Send by Email and the

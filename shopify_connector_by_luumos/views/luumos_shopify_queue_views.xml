@@ -44,7 +44,7 @@
                     <button name="action_luumos_shopify_resume" type="object" string="Resume"
                             invisible="state != 'paused'"/>
                     <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
-                            class="luumos_shopify_button"
+                            class="btn-primary"
                             invisible="state in ('done', 'cancelled')"/>
                     <field name="state" widget="statusbar"/>
                 </header>
@@ -155,6 +155,15 @@
         <!-- Open on the work still outstanding; the user can
              untick "Open" to see done / cancelled history. -->
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing waiting</p>
+            <p>
+                Every order Shopify sends is imported from here as a sales order: created, confirmed, invoiced and paid. Later changes to the order come through here too.
+            </p>
+            <p>
+                Finished jobs are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
     <record id="luumos_shopify_order_queue_view_form" model="ir.ui.view">
         <field name="name">luumos.shopify.order.queue.form</field>
@@ -250,11 +259,20 @@
         </field>
     </record>
     <record id="action_luumos_shopify_order_queue" model="ir.actions.act_window">
-        <field name="name">Orders Batches</field>
+        <field name="name">Order Batches</field>
         <field name="res_model">luumos.shopify.order.queue</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="luumos_shopify_order_queue_view_search"/>
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No open batches</p>
+            <p>
+                A batch holds the jobs of one webhook delivery, scheduled run or import.
+            </p>
+            <p>
+                Finished batches are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
 
 
@@ -301,7 +319,7 @@
                     <button name="action_luumos_shopify_resume" type="object" string="Resume"
                             invisible="state != 'paused'"/>
                     <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
-                            class="luumos_shopify_button"
+                            class="btn-primary"
                             invisible="state in ('done', 'cancelled')"/>
                     <field name="state" widget="statusbar"/>
                 </header>
@@ -412,6 +430,15 @@
         <!-- Open on the work still outstanding; the user can
              untick "Open" to see done / cancelled history. -->
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing waiting</p>
+            <p>
+                When a delivery is validated in Odoo, it goes to Shopify from here as a fulfillment, with its tracking number.
+            </p>
+            <p>
+                Finished jobs are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
     <record id="luumos_shopify_fulfillment_queue_view_form" model="ir.ui.view">
         <field name="name">luumos.shopify.fulfillment.queue.form</field>
@@ -507,11 +534,20 @@
         </field>
     </record>
     <record id="action_luumos_shopify_fulfillment_queue" model="ir.actions.act_window">
-        <field name="name">Fulfillments Batches</field>
+        <field name="name">Fulfillment Batches</field>
         <field name="res_model">luumos.shopify.fulfillment.queue</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="luumos_shopify_fulfillment_queue_view_search"/>
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No open batches</p>
+            <p>
+                A batch holds the jobs of one webhook delivery, scheduled run or import.
+            </p>
+            <p>
+                Finished batches are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
 
 
@@ -558,7 +594,7 @@
                     <button name="action_luumos_shopify_resume" type="object" string="Resume"
                             invisible="state != 'paused'"/>
                     <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
-                            class="luumos_shopify_button"
+                            class="btn-primary"
                             invisible="state in ('done', 'cancelled')"/>
                     <field name="state" widget="statusbar"/>
                 </header>
@@ -669,6 +705,15 @@
         <!-- Open on the work still outstanding; the user can
              untick "Open" to see done / cancelled history. -->
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing waiting</p>
+            <p>
+                Returns opened in Shopify become return receipts in Odoo. Once the goods are in and the credit note is posted, Shopify is told to refund and close the return.
+            </p>
+            <p>
+                Finished jobs are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
     <record id="luumos_shopify_return_queue_view_form" model="ir.ui.view">
         <field name="name">luumos.shopify.return.queue.form</field>
@@ -764,11 +809,20 @@
         </field>
     </record>
     <record id="action_luumos_shopify_return_queue" model="ir.actions.act_window">
-        <field name="name">Returns Batches</field>
+        <field name="name">Return Batches</field>
         <field name="res_model">luumos.shopify.return.queue</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="luumos_shopify_return_queue_view_search"/>
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No open batches</p>
+            <p>
+                A batch holds the jobs of one webhook delivery, scheduled run or import.
+            </p>
+            <p>
+                Finished batches are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
 
 
@@ -815,7 +869,7 @@
                     <button name="action_luumos_shopify_resume" type="object" string="Resume"
                             invisible="state != 'paused'"/>
                     <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
-                            class="luumos_shopify_button"
+                            class="btn-primary"
                             invisible="state in ('done', 'cancelled')"/>
                     <field name="state" widget="statusbar"/>
                 </header>
@@ -926,6 +980,15 @@
         <!-- Open on the work still outstanding; the user can
              untick "Open" to see done / cancelled history. -->
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing waiting</p>
+            <p>
+                Refunds made in Shopify become credit notes in Odoo, built from the order's invoice and the refunded items.
+            </p>
+            <p>
+                Finished jobs are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
     <record id="luumos_shopify_refund_queue_view_form" model="ir.ui.view">
         <field name="name">luumos.shopify.refund.queue.form</field>
@@ -1021,11 +1084,20 @@
         </field>
     </record>
     <record id="action_luumos_shopify_refund_queue" model="ir.actions.act_window">
-        <field name="name">Refunds Batches</field>
+        <field name="name">Refund Batches</field>
         <field name="res_model">luumos.shopify.refund.queue</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="luumos_shopify_refund_queue_view_search"/>
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No open batches</p>
+            <p>
+                A batch holds the jobs of one webhook delivery, scheduled run or import.
+            </p>
+            <p>
+                Finished batches are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
 
 
@@ -1072,7 +1144,7 @@
                     <button name="action_luumos_shopify_resume" type="object" string="Resume"
                             invisible="state != 'paused'"/>
                     <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
-                            class="luumos_shopify_button"
+                            class="btn-primary"
                             invisible="state in ('done', 'cancelled')"/>
                     <field name="state" widget="statusbar"/>
                 </header>
@@ -1183,6 +1255,15 @@
         <!-- Open on the work still outstanding; the user can
              untick "Open" to see done / cancelled history. -->
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing waiting</p>
+            <p>
+                Shopify Payments payouts and their transactions, imported for bank reconciliation by the Import Payouts schedule in Settings.
+            </p>
+            <p>
+                Finished jobs are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
     <record id="luumos_shopify_payment_queue_view_form" model="ir.ui.view">
         <field name="name">luumos.shopify.payment.queue.form</field>
@@ -1278,11 +1359,20 @@
         </field>
     </record>
     <record id="action_luumos_shopify_payment_queue" model="ir.actions.act_window">
-        <field name="name">Payments Batches</field>
+        <field name="name">Payment Batches</field>
         <field name="res_model">luumos.shopify.payment.queue</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="luumos_shopify_payment_queue_view_search"/>
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No open batches</p>
+            <p>
+                A batch holds the jobs of one webhook delivery, scheduled run or import.
+            </p>
+            <p>
+                Finished batches are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
 
 
@@ -1329,7 +1419,7 @@
                     <button name="action_luumos_shopify_resume" type="object" string="Resume"
                             invisible="state != 'paused'"/>
                     <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
-                            class="luumos_shopify_button"
+                            class="btn-primary"
                             invisible="state in ('done', 'cancelled')"/>
                     <field name="state" widget="statusbar"/>
                 </header>
@@ -1440,6 +1530,15 @@
         <!-- Open on the work still outstanding; the user can
              untick "Open" to see done / cancelled history. -->
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing waiting</p>
+            <p>
+                Stock changes in Odoo, sent to Shopify for every mapped location.
+            </p>
+            <p>
+                Finished jobs are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
     <record id="luumos_shopify_stock_queue_view_form" model="ir.ui.view">
         <field name="name">luumos.shopify.stock.queue.form</field>
@@ -1540,6 +1639,15 @@
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="luumos_shopify_stock_queue_view_search"/>
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No open batches</p>
+            <p>
+                A batch holds the jobs of one webhook delivery, scheduled run or import.
+            </p>
+            <p>
+                Finished batches are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
 
 
@@ -1586,7 +1694,7 @@
                     <button name="action_luumos_shopify_resume" type="object" string="Resume"
                             invisible="state != 'paused'"/>
                     <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
-                            class="luumos_shopify_button"
+                            class="btn-primary"
                             invisible="state in ('done', 'cancelled')"/>
                     <field name="state" widget="statusbar"/>
                 </header>
@@ -1697,6 +1805,15 @@
         <!-- Open on the work still outstanding; the user can
              untick "Open" to see done / cancelled history. -->
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing waiting</p>
+            <p>
+                Products imported from Shopify, and changes to linked products sent back to it.
+            </p>
+            <p>
+                Finished jobs are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
     <record id="luumos_shopify_product_queue_view_form" model="ir.ui.view">
         <field name="name">luumos.shopify.product.queue.form</field>
@@ -1792,11 +1909,20 @@
         </field>
     </record>
     <record id="action_luumos_shopify_product_queue" model="ir.actions.act_window">
-        <field name="name">Products Batches</field>
+        <field name="name">Product Batches</field>
         <field name="res_model">luumos.shopify.product.queue</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="luumos_shopify_product_queue_view_search"/>
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No open batches</p>
+            <p>
+                A batch holds the jobs of one webhook delivery, scheduled run or import.
+            </p>
+            <p>
+                Finished batches are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
 
 
@@ -1843,7 +1969,7 @@
                     <button name="action_luumos_shopify_resume" type="object" string="Resume"
                             invisible="state != 'paused'"/>
                     <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
-                            class="luumos_shopify_button"
+                            class="btn-primary"
                             invisible="state in ('done', 'cancelled')"/>
                     <field name="state" widget="statusbar"/>
                 </header>
@@ -1954,6 +2080,15 @@
         <!-- Open on the work still outstanding; the user can
              untick "Open" to see done / cancelled history. -->
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing waiting</p>
+            <p>
+                Customers and their addresses imported from Shopify, matched by email so nobody is created twice.
+            </p>
+            <p>
+                Finished jobs are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
     <record id="luumos_shopify_customer_queue_view_form" model="ir.ui.view">
         <field name="name">luumos.shopify.customer.queue.form</field>
@@ -2049,11 +2184,20 @@
         </field>
     </record>
     <record id="action_luumos_shopify_customer_queue" model="ir.actions.act_window">
-        <field name="name">Customers Batches</field>
+        <field name="name">Customer Batches</field>
         <field name="res_model">luumos.shopify.customer.queue</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="luumos_shopify_customer_queue_view_search"/>
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No open batches</p>
+            <p>
+                A batch holds the jobs of one webhook delivery, scheduled run or import.
+            </p>
+            <p>
+                Finished batches are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
 
 
@@ -2100,7 +2244,7 @@
                     <button name="action_luumos_shopify_resume" type="object" string="Resume"
                             invisible="state != 'paused'"/>
                     <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
-                            class="luumos_shopify_button"
+                            class="btn-primary"
                             invisible="state in ('done', 'cancelled')"/>
                     <field name="state" widget="statusbar"/>
                 </header>
@@ -2211,6 +2355,15 @@
         <!-- Open on the work still outstanding; the user can
              untick "Open" to see done / cancelled history. -->
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing waiting</p>
+            <p>
+                Metafield values sent to Shopify or read from it, as set up on the store's Metafields tab.
+            </p>
+            <p>
+                Finished jobs are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
     <record id="luumos_shopify_metafield_queue_view_form" model="ir.ui.view">
         <field name="name">luumos.shopify.metafield.queue.form</field>
@@ -2306,11 +2459,20 @@
         </field>
     </record>
     <record id="action_luumos_shopify_metafield_queue" model="ir.actions.act_window">
-        <field name="name">Metafields Batches</field>
+        <field name="name">Metafield Batches</field>
         <field name="res_model">luumos.shopify.metafield.queue</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="luumos_shopify_metafield_queue_view_search"/>
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No open batches</p>
+            <p>
+                A batch holds the jobs of one webhook delivery, scheduled run or import.
+            </p>
+            <p>
+                Finished batches are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
 
 
@@ -2357,7 +2519,7 @@
                     <button name="action_luumos_shopify_resume" type="object" string="Resume"
                             invisible="state != 'paused'"/>
                     <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
-                            class="luumos_shopify_button"
+                            class="btn-primary"
                             invisible="state in ('done', 'cancelled')"/>
                     <field name="state" widget="statusbar"/>
                 </header>
@@ -2468,6 +2630,15 @@
         <!-- Open on the work still outstanding; the user can
              untick "Open" to see done / cancelled history. -->
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing waiting</p>
+            <p>
+                Items taken off an order with <b>Remove Items</b>: the matching refund is posted to Shopify from here.
+            </p>
+            <p>
+                Finished jobs are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
     <record id="luumos_shopify_order_removal_queue_view_form" model="ir.ui.view">
         <field name="name">luumos.shopify.order.removal.queue.form</field>
@@ -2563,11 +2734,20 @@
         </field>
     </record>
     <record id="action_luumos_shopify_order_removal_queue" model="ir.actions.act_window">
-        <field name="name">Order Removal Batches</field>
+        <field name="name">Item Removal Batches</field>
         <field name="res_model">luumos.shopify.order.removal.queue</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="luumos_shopify_order_removal_queue_view_search"/>
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No open batches</p>
+            <p>
+                A batch holds the jobs of one webhook delivery, scheduled run or import.
+            </p>
+            <p>
+                Finished batches are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
 
 
@@ -2614,7 +2794,7 @@
                     <button name="action_luumos_shopify_resume" type="object" string="Resume"
                             invisible="state != 'paused'"/>
                     <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
-                            class="luumos_shopify_button"
+                            class="btn-primary"
                             invisible="state in ('done', 'cancelled')"/>
                     <field name="state" widget="statusbar"/>
                 </header>
@@ -2725,6 +2905,15 @@
         <!-- Open on the work still outstanding; the user can
              untick "Open" to see done / cancelled history. -->
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing waiting</p>
+            <p>
+                Orders cancelled with <b>Cancel in Shopify</b>: the cancellation, refund and restock go to Shopify from here.
+            </p>
+            <p>
+                Finished jobs are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
     <record id="luumos_shopify_order_cancel_queue_view_form" model="ir.ui.view">
         <field name="name">luumos.shopify.order.cancel.queue.form</field>
@@ -2820,11 +3009,20 @@
         </field>
     </record>
     <record id="action_luumos_shopify_order_cancel_queue" model="ir.actions.act_window">
-        <field name="name">Order Cancel Batches</field>
+        <field name="name">Cancellation Batches</field>
         <field name="res_model">luumos.shopify.order.cancel.queue</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="luumos_shopify_order_cancel_queue_view_search"/>
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No open batches</p>
+            <p>
+                A batch holds the jobs of one webhook delivery, scheduled run or import.
+            </p>
+            <p>
+                Finished batches are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
 
 
@@ -2872,7 +3070,7 @@
                     <button name="action_luumos_shopify_resume" type="object" string="Resume"
                             invisible="state != 'paused'"/>
                     <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
-                            class="luumos_shopify_button"
+                            class="btn-primary"
                             invisible="state in ('done', 'cancelled')"/>
                     <field name="state" widget="statusbar"/>
                 </header>
@@ -2984,6 +3182,15 @@
         <!-- Open on the work still outstanding; the user can
              untick "Open" to see done / cancelled history. -->
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing waiting</p>
+            <p>
+                Free replacements added with <b>Replace Items</b> are added to the Shopify order from here, as an order edit.
+            </p>
+            <p>
+                Finished jobs are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
     <record id="luumos_shopify_order_replacement_queue_view_form" model="ir.ui.view">
         <field name="name">luumos.shopify.order.replacement.queue.form</field>
@@ -3079,11 +3286,20 @@
         </field>
     </record>
     <record id="action_luumos_shopify_order_replacement_queue" model="ir.actions.act_window">
-        <field name="name">Order Replacement Batches</field>
+        <field name="name">Replacement Batches</field>
         <field name="res_model">luumos.shopify.order.replacement.queue</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="luumos_shopify_order_replacement_queue_view_search"/>
         <field name="context">{'search_default_not_done': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No open batches</p>
+            <p>
+                A batch holds the jobs of one webhook delivery, scheduled run or import.
+            </p>
+            <p>
+                Finished batches are hidden: remove the <b>Open</b> filter to see them.
+            </p>
+        </field>
     </record>
 
 
