@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="shpfy_order_removal_wizard_view_form" model="ir.ui.view">
+        <field name="name">shpfy.order.removal.wizard.form</field>
+        <field name="model">shpfy.order.removal.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Remove Items">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="sale_order_id"/>
+                            <field name="shpfy_instance_id"/>
+                        </group>
+                        <group>
+                            <field name="payment_id"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="amount"/>
+                        </group>
+                    </group>
+                    <field name="line_ids" nolabel="1">
+                        <list editable="bottom" create="0" delete="0">
+                            <field name="sale_order_line_id" column_invisible="1"/>
+                            <field name="product_id" readonly="1"/>
+                            <field name="qty_ordered" readonly="1"/>
+                            <field name="qty_delivered" readonly="1"/>
+                            <field name="qty_invoiced" readonly="1"/>
+                            <field name="available_to_remove" readonly="1"/>
+                            <field name="qty_to_remove"/>
+                            <field name="reason_id" required="qty_to_remove > 0"/>
+                        </list>
+                    </field>
+                    <div class="text-muted">
+                        The removed quantity is taken off the open delivery and the order
+                        line, and a credit note is posted for the invoiced part. The
+                        Shopify refund is pushed only when "Sync Order Removals" is on.
+                    </div>
+                </sheet>
+                <footer>
+                    <button name="action_confirm_removal" type="object"
+                            string="Remove" class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_shpfy_order_removal_wizard" model="ir.actions.act_window">
+        <field name="name">Remove Items</field>
+        <field name="res_model">shpfy.order.removal.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="shpfy_order_removal_wizard_view_form"/>
+        <field name="target">new</field>
+    </record>
+</odoo>

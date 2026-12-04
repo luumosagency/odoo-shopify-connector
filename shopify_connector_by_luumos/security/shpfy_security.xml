@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="module_category_shopify_connector" model="ir.module.category">
+        <field name="name">Shopify Connector</field>
+        <field name="description">Manage Shopify integration: instances, queues, mappings, webhooks.</field>
+        <field name="sequence">20</field>
+    </record>
+
+    <record id="group_shpfy_user" model="res.groups">
+        <field name="name">Shopify User</field>
+        <field name="category_id" ref="module_category_shopify_connector"/>
+        <field name="comment">Read-only access to Shopify data and queue health.</field>
+    </record>
+
+    <record id="group_shpfy_manager" model="res.groups">
+        <field name="name">Shopify Manager</field>
+        <field name="category_id" ref="module_category_shopify_connector"/>
+        <field name="implied_ids" eval="[(4, ref('group_shpfy_user'))]"/>
+        <field name="comment">
+            Configure instances, mappings, payment gateways, and replay dead-letter queue lines.
+            Required to install/uninstall the Shopify app and edit auth tokens.
+        </field>
+    </record>
+
+    <record id="rule_shpfy_instance_company" model="ir.rule">
+        <field name="name">shpfy.instance: multi-company</field>
+        <field name="model_id" ref="model_shpfy_instance"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_write" eval="True"/>
+        <field name="perm_create" eval="True"/>
+        <field name="perm_unlink" eval="True"/>
+    </record>
+</odoo>

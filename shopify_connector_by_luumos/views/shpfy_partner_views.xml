@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Main contact form: Shopify tab -->
+    <record id="view_partner_form_shpfy" model="ir.ui.view">
+        <field name="name">res.partner.form.shpfy</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="Shopify" name="shopify">
+                    <group>
+                        <group string="Link">
+                            <field name="shpfy_instance_id"/>
+                            <field name="shpfy_external_id" readonly="1"/>
+                            <field name="shpfy_address_gid" readonly="1"/>
+                            <field name="shpfy_tags" widget="many2many_tags"/>
+                            <field name="shpfy_accepts_marketing"/>
+                        </group>
+                        <group string="Sync">
+                            <field name="shpfy_initial_sync_date"/>
+                            <field name="shpfy_last_sync_date"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Child delivery / invoice address dialog: Shopify fields -->
+    <record id="view_partner_address_form_shpfy" model="ir.ui.view">
+        <field name="name">res.partner.address.form.shpfy</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_address_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='country_id']" position="after">
+                <field name="shpfy_external_id" string="Shopify GID" readonly="1"/>
+                <field name="shpfy_initial_sync_date"/>
+                <field name="shpfy_last_sync_date"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Contact: Export to Shopify (Action menu, mirror of the product export) -->
+    <record id="action_shpfy_export_res_partner" model="ir.actions.server">
+        <field name="name">Export to Shopify</field>
+        <field name="model_id" ref="base.model_res_partner"/>
+        <field name="binding_model_id" ref="base.model_res_partner"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">records.action_shpfy_export_to_shopify()</field>
+    </record>
+</odoo>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="shpfy_customer_dedup_wizard_view_form" model="ir.ui.view">
+        <field name="name">shpfy.customer.dedup.wizard.form</field>
+        <field name="model">shpfy.customer.dedup.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Customer Dedup">
+                <div class="alert alert-warning" role="alert">
+                    One-time migration aid. Always run <b>Scan (Dry Run)</b> first —
+                    it writes nothing. <b>Merge Duplicates</b> is destructive: it
+                    folds duplicate customer contacts into a survivor and reassigns
+                    their orders and invoices. It cannot be undone.
+                </div>
+                <group>
+                    <group>
+                        <field name="only_customers"/>
+                        <field name="max_groups"/>
+                    </group>
+                </group>
+                <group string="Result">
+                    <field name="result_summary" nolabel="1" colspan="2" readonly="1"
+                           invisible="not result_summary"/>
+                </group>
+                <group string="Report">
+                    <field name="preview" nolabel="1" colspan="2" readonly="1"
+                           invisible="not preview"/>
+                </group>
+                <footer>
+                    <button name="action_scan" type="object"
+                            string="Scan (Dry Run)" class="btn-primary"/>
+                    <button name="action_merge" type="object"
+                            string="Merge Duplicates" class="btn-danger"
+                            confirm="This merges the AUTO-MERGE duplicate customer contacts into the survivor and reassigns their orders/invoices. Name-divergent and user-linked contacts are left for manual review. Run a Dry Run first. Continue?"/>
+                    <button name="action_scan_child_addresses" type="object"
+                            string="Scan Child Addresses" class="btn-primary"/>
+                    <button name="action_merge_child_addresses" type="object"
+                            string="Merge Child Addresses" class="btn-danger"
+                            confirm="This merges duplicate delivery/invoice child addresses under each customer into one survivor address and reassigns their order/invoice address references. Run a Dry Run first. Continue?"/>
+                    <button string="Close" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_shpfy_customer_dedup_wizard" model="ir.actions.act_window">
+        <field name="name">Customer Dedup</field>
+        <field name="res_model">shpfy.customer.dedup.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

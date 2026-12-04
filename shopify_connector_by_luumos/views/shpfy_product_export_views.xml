@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        Manual product-export entry points (Tier 2, Odoo → Shopify), named like
+        the AfterShip ones so they sit together in the Action menu:
+
+        • "Shopify: Sync Template" on product.template — one outbound
+          shpfy.product.queue.line per selected template; the drain runs
+          productSet (create-or-update of the WHOLE product: title, description,
+          vendor, type, tags, status, every variant's SKU / barcode / price /
+          compare-at, images).
+        • "Shopify: Sync Variant" on product.product — same work unit for the
+          selected variants' parent templates (several variants of one template
+          collapse onto one line); the selected SKUs are carried for the summary.
+
+        Both post "queued" on the record chatter and, as manual outbound lines,
+        report done / retry / dead-letter there too. These are the supported
+        triggers while the real-time write-hook stays dormant
+        (SHPFY_PRODUCT_EXPORT_HOOK_ENABLED in models/product_template.py).
+    -->
+    <record id="action_shpfy_export_product_template" model="ir.actions.server">
+        <field name="name">Shopify: Sync Template</field>
+        <field name="model_id" ref="product.model_product_template"/>
+        <field name="binding_model_id" ref="product.model_product_template"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_shpfy_export_to_shopify()</field>
+    </record>
+
+    <record id="action_shpfy_sync_variant_product_product" model="ir.actions.server">
+        <field name="name">Shopify: Sync Variant</field>
+        <field name="model_id" ref="product.model_product_product"/>
+        <field name="binding_model_id" ref="product.model_product_product"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_shpfy_sync_variant()</field>
+    </record>
+</odoo>

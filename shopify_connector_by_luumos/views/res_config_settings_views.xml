@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_shopify" model="ir.ui.view">
+        <field name="name">res.config.settings.form.shopify</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="base.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="inside">
+                <app data-string="Shopify Connector" string="Shopify Connector" name="shopify_connector_by_luumos"
+                     groups="shopify_connector_by_luumos.group_shpfy_manager">
+                    <block title="OAuth App Credentials"
+                           help="Configure your Partner-dashboard custom-distribution app credentials.">
+                        <setting>
+                            <field name="shpfy_oauth_client_id"/>
+                        </setting>
+                        <setting>
+                            <field name="shpfy_oauth_client_secret" password="True"/>
+                        </setting>
+                        <setting>
+                            <field name="shpfy_oauth_scopes"/>
+                        </setting>
+                    </block>
+                    <block title="Sync Activation"
+                           help="One switch per sync. Flipping a toggle ON activates that entity's drain cron (and OFF stops it) — this is the single control, no separate Scheduled Action step. Off by default. A sync whose handler isn't built yet stays locked. Per-instance flags on each Shopify instance act as a second layer (a sync runs only if both allow).">
+                        <setting string="Sync Orders"
+                                 help="Import orders from Shopify → confirm, invoice and register payment. Also gates the order webhooks (orders/create, orders/paid, …).">
+                            <field name="shpfy_order_ready" invisible="1"/>
+                            <field name="shpfy_sync_order" widget="boolean_toggle" readonly="not shpfy_order_ready"/>
+                            <div class="text-warning" invisible="shpfy_order_ready">Handler not built yet — unlocks once it is available.</div>
+                        </setting>
+                        <setting string="Sync Fulfillments"
+                                 help="Push Odoo delivery tracking to Shopify and ingest fulfillment webhooks.">
+                            <field name="shpfy_fulfillment_ready" invisible="1"/>
+                            <field name="shpfy_sync_fulfillment" widget="boolean_toggle" readonly="not shpfy_fulfillment_ready"/>
+                            <div class="text-warning" invisible="shpfy_fulfillment_ready">Handler not built yet — unlocks once it is available.</div>
+                        </setting>
+                        <setting string="Sync Returns"
+                                 help="Run the return queue, both directions. Inbound: import Shopify returns as Odoo return pickings. Outbound: once the return is received and its credit note posted, run returnProcess with the refund and then close the return (two separate calls — the close only fires when the money is confirmed), and cancel a Shopify return whose Odoo transfer was called off. A credit note spanning several Shopify returns is split into one queued close per return. The outbound push is additionally gated per instance by &quot;Finish returns in Shopify from Odoo&quot;; OFF there, refund and close the return in the Shopify admin by hand.">
+                            <field name="shpfy_return_ready" invisible="1"/>
+                            <field name="shpfy_sync_return" widget="boolean_toggle" readonly="not shpfy_return_ready"/>
+                            <div class="text-warning" invisible="shpfy_return_ready">Handler not built yet — unlocks once it is available.</div>
+                        </setting>
+                        <setting string="Sync Refunds"
+                                 help="Import Shopify refunds as Odoo credit notes.">
+                            <field name="shpfy_refund_ready" invisible="1"/>
+                            <field name="shpfy_sync_refund" widget="boolean_toggle" readonly="not shpfy_refund_ready"/>
+                            <div class="text-warning" invisible="shpfy_refund_ready">Handler not built yet — unlocks once it is available.</div>
+                        </setting>
+                        <setting string="Sync Payments"
+                                 help="Shopify Payments payout/payment queue. Payouts run via their own finance crons — this queue toggle stays locked for now.">
+                            <field name="shpfy_payment_ready" invisible="1"/>
+                            <field name="shpfy_sync_payment" widget="boolean_toggle" readonly="not shpfy_payment_ready"/>
+                            <div class="text-warning" invisible="shpfy_payment_ready">Handler not built yet — unlocks once it is available.</div>
+                        </setting>
+                        <setting string="Sync Stock"
+                                 help="Push Odoo on-hand changes to Shopify inventory and ingest inventory_levels webhooks.">
+                            <field name="shpfy_stock_ready" invisible="1"/>
+                            <field name="shpfy_sync_stock" widget="boolean_toggle" readonly="not shpfy_stock_ready"/>
+                            <div class="text-warning" invisible="shpfy_stock_ready">Handler not built yet — unlocks once it is available.</div>
+                        </setting>
+                        <setting string="Sync Products"
+                                 help="Import products from Shopify and export product / price / image updates.">
+                            <field name="shpfy_product_ready" invisible="1"/>
+                            <field name="shpfy_sync_product" widget="boolean_toggle" readonly="not shpfy_product_ready"/>
+                            <div class="text-warning" invisible="shpfy_product_ready">Handler not built yet — unlocks once it is available.</div>
+                        </setting>
+                        <setting string="Sync Customers"
+                                 help="Import / export customers (email dedup) and address sync.">
+                            <field name="shpfy_customer_ready" invisible="1"/>
+                            <field name="shpfy_sync_customer" widget="boolean_toggle" readonly="not shpfy_customer_ready"/>
+                            <div class="text-warning" invisible="shpfy_customer_ready">Handler not built yet — unlocks once it is available.</div>
+                        </setting>
+                        <setting string="Sync Metafields"
+                                 help="Push / pull metafields for products, orders and customers.">
+                            <field name="shpfy_metafield_ready" invisible="1"/>
+                            <field name="shpfy_sync_metafield" widget="boolean_toggle" readonly="not shpfy_metafield_ready"/>
+                            <div class="text-warning" invisible="shpfy_metafield_ready">Handler not built yet — unlocks once it is available.</div>
+                        </setting>
+                        <setting string="Sync Order Removals"
+                                 help="Push Sale Order Removal refunds to Shopify: ON lets the removal wizard enqueue the refund AND activates the drain cron that posts it (refundCreate). OFF = the Odoo credit note owns the refund, nothing is pushed to Shopify.">
+                            <field name="shpfy_order_removal_ready" invisible="1"/>
+                            <field name="shpfy_sync_order_removal" widget="boolean_toggle" readonly="not shpfy_order_removal_ready"/>
+                            <div class="text-warning" invisible="shpfy_order_removal_ready">Handler not built yet — unlocks once it is available.</div>
+                        </setting>
+                        <setting string="Sync Order Replacements"
+                                 help="Process the order-replacement queue: run the Shopify order edit (free replacement) queued by the Sale Order Replacement wizard. Enabling activates its drain cron.">
+                            <field name="shpfy_order_replacement_ready" invisible="1"/>
+                            <field name="shpfy_sync_order_replacement" widget="boolean_toggle" readonly="not shpfy_order_replacement_ready"/>
+                            <div class="text-warning" invisible="shpfy_order_replacement_ready">Handler not built yet — unlocks once it is available.</div>
+                        </setting>
+                        <setting string="Sync Order Cancels"
+                                 help="Enable the &quot;Cancel in Shopify&quot; button on Shopify sale orders: the wizard cancels the order in Odoo (credit note for the posted invoice) and queues the Shopify cancellation (orderCancel with refund + restock); the drain cron then pushes it, stamps the credit note with the Shopify refund and registers + reconciles the refund payment. OFF = the button refuses; use the standard Cancel for an Odoo-only cancel.">
+                            <field name="shpfy_order_cancel_ready" invisible="1"/>
+                            <field name="shpfy_sync_order_cancel" widget="boolean_toggle" readonly="not shpfy_order_cancel_ready"/>
+                            <div class="text-warning" invisible="shpfy_order_cancel_ready">Handler not built yet — unlocks once it is available.</div>
+                        </setting>
+                        <setting string="Process Cancel Requests"
+                                 help="Customers ask to cancel an order, or to remove items, in their Shopify account. ON: every 10 minutes Odoo reads the open requests, checks JTL first, then cancels the order (all remaining items requested) or removes the items, and marks the request resolved in Shopify. Too late (the warehouse is picking or it has shipped): nothing changes, the request stays open in Shopify and CC gets a To-Do. Needs Sync Order Cancels and Sync Order Removals on. List: Shopify &gt; Queues &gt; Cancel Requests.">
+                            <div>
+                                <field name="shpfy_process_cancel_requests" widget="boolean_toggle"/>
+                            </div>
+                        </setting>
+                        <setting string="Cancel To-Dos For"
+                                 help="Each user gets the To-Do when a cancellation or a lower quantity could not be applied because the warehouse is already picking the delivery, or JTL could not be reached. Empty: the salesperson of the order.">
+                            <field name="shpfy_cancel_activity_user_ids" widget="many2many_tags"/>
+                        </setting>
+                    </block>
+                    <block title="Order Import Products"
+                           help="Service products the order-import handler uses to turn Shopify shipping / gift-card / duty / tip / rounding amounts into REAL sale-order lines so imported totals match Shopify exactly. Each is optional — leave one blank and that amount is recorded as a visible note line instead (nothing crashes). Use dedicated 'service'-type products.">
+                        <setting>
+                            <field name="shpfy_shipping_product_id"/>
+                        </setting>
+                        <setting>
+                            <field name="shpfy_giftcard_product_id"/>
+                        </setting>
+                        <setting>
+                            <field name="shpfy_duty_product_id"/>
+                        </setting>
+                        <setting>
+                            <field name="shpfy_tip_product_id"/>
+                        </setting>
+                        <setting>
+                            <field name="shpfy_rounding_product_id"/>
+                        </setting>
+                        <setting help="Shopify discounts (per-line and order-level) are booked as a SEPARATE negative line on this product carrying the discounted line's taxes, so downstream discount manipulation works. Leave blank to fall back to a native per-line percentage discount instead (a warning is logged).">
+                            <field name="shpfy_discount_product_id"/>
+                        </setting>
+                    </block>
+                    <block title="Payouts (Finance)"
+                           help="Shopify Payments payout import + bank reconciliation. The import/reconcile crons are inactive by default — enable them under Technical → Scheduled Actions once the settlement journal is set and the payout scope is granted.">
+                        <setting>
+                            <field name="shpfy_settlement_journal_id"/>
+                        </setting>
+                    </block>
+                    <block title="Auto-Purge Configuration"
+                           help="Per-queue-type retention. Done lines older than the configured days are deleted by the purge cron. Dead-letter and retrying lines are kept forever.">
+                        <setting>
+                            <field name="is_shpfy_queue_delete"/>
+                        </setting>
+                        <setting invisible="not is_shpfy_queue_delete">
+                            <field name="shpfy_product_queue_dlt"/>
+                        </setting>
+                        <setting invisible="not is_shpfy_queue_delete">
+                            <field name="shpfy_order_queue_dlt"/>
+                        </setting>
+                        <setting invisible="not is_shpfy_queue_delete">
+                            <field name="shpfy_inventory_queue_dlt"/>
+                        </setting>
+                        <setting invisible="not is_shpfy_queue_delete">
+                            <field name="shpfy_fulfillment_queue_dlt"/>
+                        </setting>
+                        <setting invisible="not is_shpfy_queue_delete">
+                            <field name="shpfy_return_queue_dlt"/>
+                        </setting>
+                        <setting invisible="not is_shpfy_queue_delete">
+                            <field name="shpfy_metafield_queue_dlt"/>
+                        </setting>
+                        <setting invisible="not is_shpfy_queue_delete">
+                            <field name="shpfy_customer_queue_dlt"/>
+                        </setting>
+                        <setting>
+                            <field name="is_shpfy_logs_delete"/>
+                        </setting>
+                        <setting invisible="not is_shpfy_logs_delete">
+                            <field name="shpfy_logs_dlt"/>
+                        </setting>
+                        <setting help="Starred, unread, breaking-change, and entries affecting a pinned API version are NEVER auto-deleted regardless of age.">
+                            <field name="is_shpfy_changelog_delete"/>
+                        </setting>
+                        <setting invisible="not is_shpfy_changelog_delete">
+                            <field name="shpfy_changelog_dlt"/>
+                        </setting>
+                        <setting help="Per-API-call records accumulate fast — one row per Shopify call. Short retention (1-2 weeks) is usually enough; switch off if you need long-term audit.">
+                            <field name="is_shpfy_execution_log_delete"/>
+                        </setting>
+                        <setting invisible="not is_shpfy_execution_log_delete">
+                            <field name="shpfy_execution_log_dlt"/>
+                        </setting>
+                    </block>
+                </app>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_shpfy_settings" model="ir.actions.act_window">
+        <field name="name">Shopify Settings</field>
+        <field name="res_model">res.config.settings</field>
+        <field name="view_mode">form</field>
+        <field name="target">inline</field>
+        <field name="context">{'module': 'shopify_connector_by_luumos'}</field>
+    </record>
+</odoo>

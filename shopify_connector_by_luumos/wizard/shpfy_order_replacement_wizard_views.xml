@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="shpfy_order_replacement_wizard_view_form" model="ir.ui.view">
+        <field name="name">shpfy.order.replacement.wizard.form</field>
+        <field name="model">shpfy.order.replacement.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Replace Items">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="sale_order_id"/>
+                            <field name="shpfy_instance_id"/>
+                        </group>
+                        <group>
+                            <field name="reason_id"/>
+                        </group>
+                    </group>
+                    <field name="line_ids" nolabel="1">
+                        <list editable="bottom">
+                            <field name="product_id"/>
+                            <field name="quantity"/>
+                        </list>
+                    </field>
+                    <div class="text-muted">
+                        The selected products ship free of charge: a zero-price line is
+                        added to the order, the delivery is tagged "replacement" + the
+                        reason, and on Shopify the item is added to the customer's order
+                        at 100 % discount and fulfilled with tracking once the delivery
+                        is validated.
+                    </div>
+                </sheet>
+                <footer>
+                    <button name="action_confirm_replacement" type="object"
+                            string="Create Replacement" class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_shpfy_order_replacement_wizard" model="ir.actions.act_window">
+        <field name="name">Replace Items</field>
+        <field name="res_model">shpfy.order.replacement.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="shpfy_order_replacement_wizard_view_form"/>
+        <field name="target">new</field>
+    </record>
+</odoo>

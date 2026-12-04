@@ -1,0 +1,66 @@
+<section class="oe_container">
+    <div class="oe_row oe_spaced">
+        <h2 class="oe_slogan">Shopify Connector by Luumos</h2>
+        <h3 class="oe_slogan">GraphQL Admin API · Webhooks · Queues · Open source</h3>
+        <div class="oe_span12">
+            <p class="oe_mt32">
+                Connects Odoo 18 with one or more Shopify stores: orders, payments,
+                fulfillments, returns, refunds, products, stock, customers, markets
+                and taxes. Built on Shopify's GraphQL Admin API and HMAC-verified
+                webhooks. LGPL-3.
+            </p>
+        </div>
+    </div>
+</section>
+
+<section class="oe_container oe_dark">
+    <div class="oe_row oe_spaced">
+        <h2 class="oe_slogan">Architecture</h2>
+
+        <div class="oe_span6">
+            <h3 class="oe_slogan">GraphQL client</h3>
+            <p class="oe_mt32">
+                One API version per store. The client tracks Shopify's cost-based
+                rate limit on every call, retries throttled requests and backs off
+                on transient errors.
+            </p>
+        </div>
+
+        <div class="oe_span6">
+            <h3 class="oe_slogan">Webhooks</h3>
+            <p class="oe_mt32">
+                Topics are registered after the OAuth install. Every delivery is
+                verified with HMAC-SHA256 and processed once. A daily check
+                re-subscribes topics Shopify has switched off.
+            </p>
+        </div>
+    </div>
+</section>
+
+<section class="oe_container">
+    <div class="oe_row oe_spaced">
+        <h2 class="oe_slogan">Queues</h2>
+        <div class="oe_span12">
+            <p class="oe_mt32">
+                Every sync runs through a queue per record type, with priorities
+                (webhook before cron before bulk), retries with backoff and a
+                dead-letter state for lines that need a person. Failed lines can be
+                inspected and retried from Odoo.
+            </p>
+        </div>
+    </div>
+</section>
+
+<section class="oe_container oe_dark">
+    <div class="oe_row oe_spaced">
+        <h2 class="oe_slogan">Migration, customization and support</h2>
+        <div class="oe_span12">
+            <p class="oe_mt32">
+                Luumos moves existing databases from other Shopify connectors, builds
+                bridges to 3PLs, carriers and tracking services, and offers support
+                retainers. <a href="https://luumos.ch">luumos.ch</a> ·
+                hello@luumos.ch
+            </p>
+        </div>
+    </div>
+</section>

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Expose the outbound Shopify tracking fields on the Delivery Method form.
+         The fields already live on delivery.carrier (models/delivery_carrier.py);
+         this is what lets an operator map each Odoo carrier to the carrier name
+         Shopify recognises, so fulfillments push the right tracking company/URL. -->
+    <record id="view_delivery_carrier_form_shpfy" model="ir.ui.view">
+        <field name="name">delivery.carrier.form.shopify</field>
+        <field name="model">delivery.carrier</field>
+        <field name="inherit_id" ref="delivery.view_delivery_carrier_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="Shopify" name="shpfy">
+                    <group>
+                        <group string="Outbound Tracking">
+                            <field name="shpfy_carrier_name"
+                                   placeholder="e.g. Swiss Post, DHL, DPD, GLS, UPS, PostNL"/>
+                            <field name="shpfy_tracking_url_template"
+                                   placeholder="https://track.example.com/{tracking_number}"/>
+                        </group>
+                        <group string="Carrier Allocation">
+                            <field name="shpfy_map_to_carrier_id"/>
+                        </group>
+                    </group>
+                    <div class="text-muted mt-2">
+                        <p>
+                            Sent to Shopify as the fulfillment's tracking
+                            <b>company</b> and <b>URL</b>. When
+                            <b>Shopify Carrier Name</b> matches a carrier Shopify
+                            recognises (Swiss Post / Die Post, DHL, DHL Express,
+                            DPD, GLS, UPS, FedEx, PostNL, Sendcloud …), Shopify
+                            resolves the carrier and auto-builds the tracking link
+                            in the customer's shipping email. Leave it empty to
+                            fall back to this delivery method's name.
+                        </p>
+                        <p>
+                            <b>Tracking URL Template</b> uses a
+                            <code>{tracking_number}</code> placeholder. It is used
+                            only when the picking has no tracking URL of its own,
+                            and is the reliable fallback for carriers Shopify does
+                            not auto-resolve.
+                        </p>
+                    </div>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

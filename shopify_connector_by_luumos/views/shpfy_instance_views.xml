@@ -1,0 +1,551 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="shpfy_instance_view_form" model="ir.ui.view">
+        <field name="name">shpfy.instance.form</field>
+        <field name="model">shpfy.instance</field>
+        <field name="arch" type="xml">
+            <form string="Shopify Instance">
+                <header>
+                    <button name="action_shpfy_open_install" type="object"
+                            string="Install"
+                            class="btn-primary"
+                            invisible="state not in ('pending_install', 'uninstalled')"/>
+                    <button name="action_shpfy_open_install" type="object"
+                            string="Reauthorize"
+                            class="shpfy_button"
+                            invisible="state not in ('active', 'paused')"
+                            help="Re-run OAuth to grant new scopes or refresh the access token. Replaces the current token."/>
+                    <button name="action_shpfy_test_connection" type="object"
+                            string="Test Connection"
+                            class="shpfy_button"
+                            invisible="state != 'active'"/>
+                    <button name="action_shpfy_register_webhooks" type="object"
+                            string="Register Webhooks"
+                            class="shpfy_button"
+                            invisible="state != 'active'"/>
+                    <button name="action_shpfy_reconcile_webhooks" type="object"
+                            string="Reconcile Webhooks"
+                            class="shpfy_button"
+                            invisible="state != 'active'"/>
+                    <button name="action_shpfy_resubscribe_all_webhooks" type="object"
+                            string="Resubscribe All Webhooks"
+                            class="shpfy_button"
+                            confirm="Delete and recreate every webhook subscription on Shopify with the current callback URL. Use after the instance URL changed. Continue?"
+                            invisible="state != 'active'"/>
+                    <button name="action_shpfy_open_manual_operation_wizard" type="object"
+                            string="Manual Operation"
+                            class="shpfy_button"
+                            icon="fa-exchange"
+                            invisible="state != 'active'"
+                            groups="shopify_connector_by_luumos.group_shpfy_manager"
+                            help="Manually import or export orders, products, customers, fulfillments, returns, refunds, stock and metafields by Shopify ID, date range, or Odoo record — the same GraphQL queue handlers webhooks use."/>
+                    <button name="action_shpfy_pause" type="object"
+                            string="Pause"
+                            invisible="state != 'active'"/>
+                    <button name="action_shpfy_resume" type="object"
+                            string="Resume"
+                            invisible="state != 'paused'"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="pending_install,active,paused"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_shpfy_view_pending_jobs" type="object"
+                                class="oe_stat_button" icon="fa-tasks">
+                            <field name="shpfy_pending_jobs_count" widget="statinfo"
+                                   string="Pending"/>
+                        </button>
+                        <button name="action_shpfy_view_dead_letter" type="object"
+                                class="oe_stat_button" icon="fa-exclamation-triangle">
+                            <field name="shpfy_dead_letter_count" widget="statinfo"
+                                   string="Dead-Letter"/>
+                        </button>
+                        <button name="action_shpfy_view_webhook_subscriptions" type="object"
+                                class="oe_stat_button" icon="fa-rss">
+                            <field name="webhook_active_count" widget="statinfo"
+                                   string="Active Webhooks"/>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="Instance name"/></h1>
+                    </div>
+                    <group>
+                        <group string="Shop">
+                            <field name="shpfy_shop_domain" placeholder="my-shop.myshopify.com"/>
+                            <field name="shpfy_api_version"/>
+                            <field name="shpfy_api_version_id"
+                                   invisible="not shpfy_api_version_ids"
+                                   options="{'no_create': True, 'no_open': True}"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="shpfy_shop_id" readonly="1"/>
+                            <field name="shpfy_currency_code" readonly="1"/>
+                            <field name="shpfy_order_currency"/>
+                        </group>
+                        <group string="Auth (managed by OAuth)">
+                            <field name="shpfy_access_token" password="True" readonly="1"/>
+                            <field name="shpfy_granted_scopes" readonly="1"
+                                   style="display:block; max-height:3.2em; overflow-y:auto; white-space:normal; word-break:break-word;"/>
+                            <field name="shpfy_webhook_secret" password="True" readonly="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Sync Settings">
+                            <group>
+                                <group>
+                                    <field name="shpfy_auto_sync_orders"/>
+                                    <field name="shpfy_auto_sync_products"/>
+                                    <field name="shpfy_auto_sync_inventory"/>
+                                    <field name="shpfy_auto_sync_customers"/>
+                                </group>
+                                <group>
+                                    <field name="shpfy_auto_sync_fulfillments"/>
+                                    <field name="shpfy_fulfillment_sweep_since" invisible="not shpfy_auto_sync_fulfillments"/>
+                                    <field name="shpfy_auto_sync_returns"/>
+                                    <field name="shpfy_return_creates_credit_lines" invisible="not shpfy_auto_sync_returns"/>
+                                    <field name="shpfy_return_sync_outbound"/>
+                                    <field name="shpfy_refund_notify_customer"/>
+                                    <field name="shpfy_notify_customer"/>
+                                    <field name="shpfy_pay_later_sync"/>
+                                    <field name="shpfy_backfill_refunds_on_sync"/>
+                                    <field name="shpfy_auto_sync_metafields"/>
+                                    <field name="shpfy_import_carrier"/>
+                                    <field name="shpfy_sync_mail_events"/>
+                                </group>
+                            </group>
+                            <group string="Taxes">
+                                <field name="shpfy_apply_tax_in_order"/>
+                                <div class="text-muted" colspan="2">
+                                    By default the tax
+                                    Shopify charged wins, inclusion flag and all.
+                                    On a tax-inclusive shop that imports the gross
+                                    price verbatim and the order total lands on
+                                    Shopify's to the cent.
+                                </div>
+                                <field name="shpfy_hold_on_tax_mismatch"/>
+                                <div class="text-muted" colspan="2">
+                                    Every imported order is checked against
+                                    Shopify's own tax lines, per rate and in
+                                    total. A difference is always flagged on the
+                                    order and logged; with this on it also keeps
+                                    the order out of the automatic
+                                    invoice/payment workflow until someone has
+                                    looked at it.
+                                </div>
+                                <div colspan="2" invisible="state != 'active'">
+                                    <button name="action_shpfy_discover_tax_mappings"
+                                            type="object"
+                                            string="Discover Tax Mappings from Recent Orders"
+                                            class="shpfy_button"
+                                            icon="fa-search"/>
+                                    <span class="text-muted ms-2">
+                                        Shopify has no list of the taxes it charges. This
+                                        reads recent orders and reports the country / rate /
+                                        B2B combinations you have no mapping row for.
+                                    </span>
+                                </div>
+                            </group>
+                            <group string="Webhooks">
+                                <field name="shpfy_auto_subscribe_webhooks"/>
+                                <div class="text-muted" colspan="2">
+                                    When off (default), authenticating a new
+                                    instance subscribes no Shopify webhooks and
+                                    the daily reconcile cron skips it — the shop
+                                    stays dormant until you turn webhooks on
+                                    deliberately with the Register Webhooks
+                                    button (or by enabling this).
+                                </div>
+                            </group>
+                            <group>
+                                <field name="warehouse_id"/>
+                                <field name="shpfy_test_order_warehouse_id"/>
+                                <field name="shpfy_test_order_tag" invisible="not shpfy_test_order_warehouse_id"/>
+                                <field name="team_id"/>
+                                <field name="shpfy_stock_field"/>
+                                <field name="shpfy_order_name_prefix"/>
+                            </group>
+                        </page>
+                        <page string="API Version">
+                            <div class="oe_button_box mb-2" invisible="state != 'active'">
+                                <button name="action_shpfy_fetch_api_versions" type="object"
+                                        string="Fetch API Versions"
+                                        class="btn-primary"
+                                        icon="fa-cloud-download"/>
+                                <span class="text-muted ms-2">
+                                    Pulls the Admin API versions Shopify advertises for this shop.
+                                    Pick a supported one in "Pick API Version" above — it sets the
+                                    effective API Version used for every GraphQL call.
+                                </span>
+                            </div>
+                            <field name="shpfy_api_version_ids" readonly="1">
+                                <list string="Available API Versions" default_order="handle desc">
+                                    <field name="handle"/>
+                                    <field name="version_display"/>
+                                    <field name="supported"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Locations">
+                            <div class="oe_button_box mb-2" invisible="state != 'active'">
+                                <button name="action_shpfy_import_locations" type="object"
+                                        string="Import Locations from Shopify"
+                                        class="btn-primary"
+                                        icon="fa-cloud-download"/>
+                                <span class="text-muted ms-2">
+                                    Pulls every Shopify location and pre-fills name + GID.
+                                    Pick the matching Odoo warehouse on each row.
+                                </span>
+                            </div>
+                            <field name="location_mapping_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="shpfy_location_id"/>
+                                    <field name="shpfy_location_name"/>
+                                    <field name="warehouse_id"/>
+                                    <field name="stock_location_id"
+                                           domain="[('usage', 'in', ('internal', 'transit')), ('warehouse_id', '=', warehouse_id)]"/>
+                                    <field name="return_location_id"
+                                           domain="[('usage', '=', 'internal'), ('warehouse_id', '=', warehouse_id)]"
+                                           optional="hide"/>
+                                    <field name="export_stock"/>
+                                    <field name="import_inventory_levels" optional="hide"/>
+                                    <field name="is_return_receipt"/>
+                                    <field name="shpfy_last_stock_check_summary" optional="show"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Products">
+                            <div class="oe_button_box mb-2" invisible="state != 'active'">
+                                <button name="action_shpfy_import_products" type="object"
+                                        string="Import Products from Shopify"
+                                        class="btn-primary"
+                                        icon="fa-cloud-download"/>
+                                <span class="text-muted ms-2">
+                                    Migration import. Matches Shopify variants against
+                                    existing Odoo products by the field selected below.
+                                    Match-only — unmatched variants are reported but
+                                    NOT auto-created. Idempotent; safe to re-run.
+                                </span>
+                                <button name="action_shpfy_bulk_backfill_products" type="object"
+                                        string="Backfill Products"
+                                        class="btn-secondary ms-2"
+                                        icon="fa-download"/>
+                                <button name="action_shpfy_reset_product_backfill_cursor" type="object"
+                                        string="Restart from the Beginning"
+                                        class="btn-link ms-2"
+                                        icon="fa-undo"
+                                        invisible="not shpfy_product_backfill_cursor"/>
+                                <span class="text-muted ms-2">
+                                    Enqueues the next batch of Shopify products for import —
+                                    at most "Records per Backfill Run" (Migration tab) per
+                                    click — and continues where the last click stopped.
+                                </span>
+                            </div>
+                            <group>
+                                <group string="Match configuration">
+                                    <field name="shpfy_product_match_field" widget="radio"/>
+                                    <field name="shpfy_product_backfill_cursor"/>
+                                </group>
+                                <group string="Last import">
+                                    <field name="shpfy_last_product_import_at" readonly="1"/>
+                                    <field name="shpfy_last_product_import_summary" readonly="1" nolabel="1"/>
+                                </group>
+                            </group>
+                            <div class="alert alert-info" role="alert">
+                                <strong>Migration logic:</strong>
+                                For each Shopify variant we look up an Odoo
+                                <code>product.product</code> where the configured
+                                match field equals the Shopify SKU (or barcode).
+                                On match, we set <code>shpfy_external_id</code>
+                                and <code>shpfy_inventory_item_id</code> on the
+                                Odoo variant. When ALL matched variants of a
+                                <code>product.template</code> resolve to the same
+                                Shopify product, the template gets linked too.
+                                <br/>
+                                <strong>Conflicts</strong> (already-linked variant
+                                pointing elsewhere, multiple Odoo variants sharing the
+                                same SKU, missing key on Shopify side) are logged in
+                                the chatter and to the Logs menu — never silently
+                                overwritten.
+                            </div>
+                        </page>
+                        <page string="Customers">
+                            <div class="oe_button_box mb-2" invisible="state != 'active'">
+                                <button name="action_shpfy_import_customers" type="object"
+                                        string="Import Customers from Shopify"
+                                        class="btn-primary"
+                                        icon="fa-cloud-download"/>
+                                <span class="text-muted ms-2">
+                                    Migration import. Matches Shopify customers against
+                                    existing Odoo contacts by the field selected below.
+                                    Match-only — unmatched customers are reported but
+                                    NOT auto-created. Idempotent; safe to re-run.
+                                </span>
+                                <button name="action_shpfy_bulk_backfill_customers" type="object"
+                                        string="Backfill Customers"
+                                        class="btn-secondary ms-2"
+                                        icon="fa-download"/>
+                                <button name="action_shpfy_reset_customer_backfill_cursor" type="object"
+                                        string="Restart from the Beginning"
+                                        class="btn-link ms-2"
+                                        icon="fa-undo"
+                                        invisible="not shpfy_customer_backfill_cursor"/>
+                                <span class="text-muted ms-2">
+                                    Enqueues the next batch of Shopify customers for import —
+                                    at most "Records per Backfill Run" (Migration tab) per
+                                    click — and continues where the last click stopped.
+                                    Customers already linked to a contact are skipped.
+                                </span>
+                            </div>
+                            <group>
+                                <group string="Match configuration">
+                                    <field name="shpfy_customer_match_field" widget="radio"/>
+                                    <field name="shpfy_customer_backfill_cursor"/>
+                                </group>
+                                <group string="Last import">
+                                    <field name="shpfy_last_customer_import_at" readonly="1"/>
+                                    <field name="shpfy_last_customer_import_summary" readonly="1" nolabel="1"/>
+                                </group>
+                            </group>
+                            <div class="alert alert-info" role="alert">
+                                <strong>Migration logic:</strong>
+                                For each Shopify customer we look up a top-level Odoo
+                                <code>res.partner</code> (<code>parent_id = False</code>,
+                                so an address child that inherited its parent's email is
+                                never mistaken for the customer) where the configured
+                                match field equals the Shopify email (or phone).
+                                On a single match, we set <code>shpfy_external_id</code>
+                                on the Odoo contact and record the
+                                <code>shpfy.external.id</code> customer mapping.
+                                <br/>
+                                <strong>Conflicts and ambiguity</strong> (already-linked
+                                contact pointing elsewhere, more than one Odoo contact
+                                sharing the same email/phone, missing key on the Shopify
+                                side) are logged in the chatter and to the Logs menu —
+                                never silently overwritten or guessed.
+                            </div>
+                        </page>
+                        <page string="Health Checks">
+                            <group string="Stock per location (read-only)">
+                                <div class="oe_button_box mb-2" colspan="2" invisible="state != 'active'">
+                                    <button name="action_shpfy_compare_stock" type="object"
+                                            string="Compare Stock per Location"
+                                            class="btn-secondary"
+                                            icon="fa-balance-scale"/>
+                                    <span class="text-muted ms-2">
+                                        For every mapped location: the stock figure Odoo exports
+                                        against what Shopify shows as available, including items
+                                        only one side has. One CSV per location in the chatter.
+                                        Writes nothing and changes nothing on Shopify.
+                                    </span>
+                                </div>
+                                <group colspan="2">
+                                    <field name="shpfy_last_stock_check_at" readonly="1"/>
+                                    <field name="shpfy_last_stock_check_summary" readonly="1"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Markets">
+                            <div class="oe_button_box mb-2" invisible="state != 'active'">
+                                <button name="action_shpfy_import_markets" type="object"
+                                        string="Import Markets from Shopify"
+                                        class="btn-primary"
+                                        icon="fa-cloud-download"/>
+                                <span class="text-muted ms-2">
+                                    Pulls every Shopify Market with its region countries.
+                                    Pricelist mapping (next step) attaches an Odoo pricelist per market.
+                                </span>
+                            </div>
+                            <field name="market_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="name"/>
+                                    <field name="handle" optional="hide"/>
+                                    <field name="is_primary" widget="boolean_toggle"/>
+                                    <field name="is_enabled" widget="boolean_toggle"/>
+                                    <field name="region_country_ids" widget="many2many_tags"/>
+                                    <field name="pricelist_id"
+                                           string="Pricelist (next step)"
+                                           help="To be wired in the catalog/pricing iteration."/>
+                                    <field name="shpfy_market_id" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Discounts">
+                            <div class="oe_button_box mb-2" invisible="state != 'active'">
+                                <button name="action_shpfy_import_discounts" type="object"
+                                        string="Import Discounts from Shopify"
+                                        class="btn-primary"
+                                        icon="fa-cloud-download"/>
+                                <span class="text-muted ms-2">
+                                    Mirrors every discount the shop has, code and automatic alike.
+                                    Shopify stays the master: nothing here is pushed back, and a
+                                    discount removed in Shopify is archived on the next import.
+                                </span>
+                            </div>
+                            <field name="discount_ids" readonly="1">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="code"/>
+                                    <field name="discount_method"/>
+                                    <field name="discount_kind"/>
+                                    <field name="discount_value"/>
+                                    <field name="status" widget="badge"
+                                           decoration-success="status == 'ACTIVE'"
+                                           decoration-info="status == 'SCHEDULED'"
+                                           decoration-muted="status == 'EXPIRED'"/>
+                                    <field name="starts_at" optional="hide"/>
+                                    <field name="ends_at"/>
+                                    <field name="usage_count" optional="hide"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Tax Mappings">
+                            <div class="alert alert-info" role="alert">
+                                <i class="fa fa-info-circle me-1" title="Information" role="img" aria-label="Information"/>
+                                Mappings are evaluated by specificity:
+                                <strong>Market</strong> (4 pts) &gt;
+                                <strong>Country</strong> (2 pts) &gt;
+                                <strong>VAT condition</strong> (1 pt).
+                                Most-specific match wins; sequence is the tiebreaker.
+                                Empty fields = wildcard. Result is always an Odoo fiscal position
+                                that gets applied to the order partner.
+                            </div>
+                            <field name="tax_mapping_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="name"/>
+                                    <field name="shpfy_market_id"/>
+                                    <field name="country_id"/>
+                                    <field name="customer_has_vat" widget="boolean_toggle"/>
+                                    <field name="fiscal_position_id"/>
+                                    <field name="active" widget="boolean_toggle"/>
+                                </list>
+                            </field>
+                            <separator string="Lines Shopify charged no tax on"/>
+                            <div class="text-muted">
+                                Used only when <strong>Order Tax Source</strong> is
+                                "Use the tax Shopify charged". A line with no Shopify
+                                tax gets the row for its ship-to country, else the
+                                fallback tax, and only then the product's own tax.
+                            </div>
+                            <group>
+                                <field name="shpfy_fallback_tax_id"/>
+                            </group>
+                            <field name="shpfy_country_tax_ids">
+                                <list editable="bottom">
+                                    <field name="country_id"/>
+                                    <field name="tax_ids" widget="many2many_tags"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Metafield Mappings">
+                            <div class="oe_button_box mb-2" invisible="state != 'active'">
+                                <button name="action_shpfy_import_metafield_definitions" type="object"
+                                        string="Import Metafield Definitions from Shopify"
+                                        class="btn-primary"
+                                        icon="fa-cloud-download"/>
+                                <span class="text-muted ms-2">
+                                    Pulls metafield definitions for products, variants, customers, and orders.
+                                    Imported rows are inactive — assign Odoo Field, then tick Active.
+                                </span>
+                            </div>
+                            <field name="metafield_mapping_ids">
+                                <list>
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="name"/>
+                                    <field name="odoo_model"/>
+                                    <field name="odoo_field_id"/>
+                                    <field name="metafield_namespace"/>
+                                    <field name="metafield_key"/>
+                                    <field name="metafield_type"/>
+                                    <field name="direction"/>
+                                    <field name="active" widget="boolean_toggle"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Payment Gateways">
+                            <div class="oe_button_box mb-2" invisible="state != 'active'">
+                                <button name="action_shpfy_import_payment_gateways" type="object"
+                                        string="Import Payment Gateways from Shopify"
+                                        class="shpfy_button"
+                                        icon="fa-cloud-download"/>
+                                <span class="text-muted ms-2">
+                                    Scans the 50 most recent Shopify orders for distinct gateway codes
+                                    and adds new ones. Existing rows are not touched.
+                                </span>
+                            </div>
+                            <field name="payment_gateway_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="shpfy_gateway_code"/>
+                                    <field name="shpfy_order_tag_ids" widget="many2many_tags"/>
+                                    <field name="name"/>
+                                    <field name="payment_method_line_id"/>
+                                    <field name="journal_id"/>
+                                    <field name="auto_create_invoice"/>
+                                    <field name="auto_validate_picking"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Lock Periods">
+                            <group string="Lock Finished Orders">
+                                <field name="shpfy_lock_cancelled_orders"/>
+                                <field name="shpfy_lock_returned_orders"/>
+                            </group>
+                            <field name="lock_period_ids">
+                                <list editable="bottom">
+                                    <field name="name"/>
+                                    <field name="date_from"/>
+                                    <field name="date_to"/>
+                                    <field name="active"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Rate Limit">
+                            <group>
+                                <group>
+                                    <field name="shpfy_max_cost_points"/>
+                                    <field name="shpfy_restore_rate"/>
+                                </group>
+                                <group>
+                                    <field name="shpfy_currently_available" readonly="1"/>
+                                    <field name="shpfy_last_throttle_at" readonly="1"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Activity">
+                            <group>
+                                <field name="shpfy_last_call_at" readonly="1"/>
+                                <field name="shpfy_last_webhook_at" readonly="1"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="shpfy_instance_view_list" model="ir.ui.view">
+        <field name="name">shpfy.instance.list</field>
+        <field name="model">shpfy.instance</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="shpfy_shop_domain"/>
+                <field name="shpfy_api_version"/>
+                <field name="state"/>
+                <field name="shpfy_pending_jobs_count"/>
+                <field name="shpfy_dead_letter_count"/>
+                <field name="shpfy_last_webhook_at"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_shpfy_instance" model="ir.actions.act_window">
+        <field name="name">Shopify Instances</field>
+        <field name="res_model">shpfy.instance</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

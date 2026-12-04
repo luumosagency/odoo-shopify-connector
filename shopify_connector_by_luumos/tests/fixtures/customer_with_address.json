@@ -1,0 +1,48 @@
+{
+  "data": {
+    "customer": {
+      "id": "gid://shopify/Customer/7001234567890",
+      "legacyResourceId": "7001234567890",
+      "firstName": "Lena",
+      "lastName": "Meier",
+      "email": "lena.meier@example.ch",
+      "phone": "+41791234567",
+      "tags": ["vip", "newsletter"],
+      "note": "Prefers pickup at Zurich store.",
+      "createdAt": "2025-11-02T14:03:11Z",
+      "updatedAt": "2026-06-28T18:41:05Z",
+      "defaultAddress": {
+        "id": "gid://shopify/MailingAddress/9001234567890?model_name=CustomerAddress",
+        "address1": "Bahnhofstrasse 12",
+        "address2": "3. Stock",
+        "city": "Zurich",
+        "province": "Zurich",
+        "provinceCode": "ZH",
+        "country": "Switzerland",
+        "countryCodeV2": "CH",
+        "zip": "8001",
+        "phone": "+41791234567"
+      },
+      "addresses": [
+        {
+          "id": "gid://shopify/MailingAddress/9001234567890?model_name=CustomerAddress",
+          "address1": "Bahnhofstrasse 12",
+          "city": "Zurich",
+          "countryCodeV2": "CH",
+          "zip": "8001"
+        }
+      ]
+    }
+  },
+  "extensions": {
+    "cost": {
+      "requestedQueryCost": 5,
+      "actualQueryCost": 5,
+      "throttleStatus": {
+        "maximumAvailable": 2000.0,
+        "currentlyAvailable": 1995.0,
+        "restoreRate": 100.0
+      }
+    }
+  }
+}

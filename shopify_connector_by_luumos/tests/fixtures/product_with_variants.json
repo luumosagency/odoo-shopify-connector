@@ -1,0 +1,59 @@
+{
+  "data": {
+    "product": {
+      "id": "gid://shopify/Product/8001234567890",
+      "legacyResourceId": "8001234567890",
+      "title": "Merino Wool Beanie",
+      "handle": "merino-wool-beanie",
+      "status": "ACTIVE",
+      "vendor": "Example Brand",
+      "productType": "Headwear",
+      "tags": ["fw25", "wool", "unisex"],
+      "descriptionHtml": "<p>Soft merino wool beanie.</p>",
+      "updatedAt": "2026-06-30T09:15:22Z",
+      "variants": {
+        "nodes": [
+          {
+            "id": "gid://shopify/ProductVariant/45001234567890",
+            "legacyResourceId": "45001234567890",
+            "title": "Charcoal",
+            "sku": "BEANIE-CHR",
+            "barcode": "0761234500019",
+            "price": "29.90",
+            "compareAtPrice": "34.90",
+            "position": 1,
+            "inventoryItem": {
+              "id": "gid://shopify/InventoryItem/46001234567890",
+              "tracked": true
+            }
+          },
+          {
+            "id": "gid://shopify/ProductVariant/45001234567891",
+            "legacyResourceId": "45001234567891",
+            "title": "Oatmeal",
+            "sku": "BEANIE-OAT",
+            "barcode": "0761234500026",
+            "price": "29.90",
+            "compareAtPrice": null,
+            "position": 2,
+            "inventoryItem": {
+              "id": "gid://shopify/InventoryItem/46001234567891",
+              "tracked": true
+            }
+          }
+        ]
+      }
+    }
+  },
+  "extensions": {
+    "cost": {
+      "requestedQueryCost": 12,
+      "actualQueryCost": 8,
+      "throttleStatus": {
+        "maximumAvailable": 2000.0,
+        "currentlyAvailable": 1992.0,
+        "restoreRate": 100.0
+      }
+    }
+  }
+}

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="ir_sequence_shpfy_job" model="ir.sequence">
+            <field name="name">Shopify Job</field>
+            <field name="code">shpfy.job</field>
+            <field name="prefix">SHJOB/</field>
+            <field name="padding">6</field>
+            <field name="number_increment">1</field>
+            <field name="implementation">standard</field>
+        </record>
+
+        <record id="param_oauth_scopes" model="ir.config_parameter">
+            <field name="key">shopify_connector_by_luumos.oauth_scopes</field>
+            <field name="value">read_products,write_products,write_files,read_inventory,write_inventory,read_locations,read_markets,read_orders,write_orders,read_all_orders,read_assigned_fulfillment_orders,write_assigned_fulfillment_orders,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders,read_third_party_fulfillment_orders,write_third_party_fulfillment_orders,read_fulfillments,write_fulfillments,read_returns,write_returns,read_customers,write_customers,read_shopify_payments_payouts,read_price_rules,read_discounts,read_translations,write_translations,read_publications,write_publications,read_shopify_payments_accounts</field>
+        </record>
+
+        <record id="param_product_queue_dlt" model="ir.config_parameter">
+            <field name="key">shopify_connector_by_luumos.shopify_product_queue_dlt</field>
+            <field name="value">30</field>
+        </record>
+        <record id="param_order_queue_dlt" model="ir.config_parameter">
+            <field name="key">shopify_connector_by_luumos.shopify_order_queue_dlt</field>
+            <field name="value">30</field>
+        </record>
+        <record id="param_inventory_queue_dlt" model="ir.config_parameter">
+            <field name="key">shopify_connector_by_luumos.shopify_inventory_queue_dlt</field>
+            <field name="value">30</field>
+        </record>
+        <record id="param_fulfillment_queue_dlt" model="ir.config_parameter">
+            <field name="key">shopify_connector_by_luumos.shopify_fulfillment_queue_dlt</field>
+            <field name="value">30</field>
+        </record>
+        <record id="param_return_queue_dlt" model="ir.config_parameter">
+            <field name="key">shopify_connector_by_luumos.shopify_return_queue_dlt</field>
+            <field name="value">30</field>
+        </record>
+        <record id="param_refund_queue_dlt" model="ir.config_parameter">
+            <field name="key">shopify_connector_by_luumos.shopify_refund_queue_dlt</field>
+            <field name="value">30</field>
+        </record>
+        <record id="param_metafield_queue_dlt" model="ir.config_parameter">
+            <field name="key">shopify_connector_by_luumos.shopify_metafield_queue_dlt</field>
+            <field name="value">30</field>
+        </record>
+        <record id="param_customer_queue_dlt" model="ir.config_parameter">
+            <field name="key">shopify_connector_by_luumos.shopify_customer_queue_dlt</field>
+            <field name="value">30</field>
+        </record>
+        <record id="param_logs_dlt" model="ir.config_parameter">
+            <field name="key">shopify_connector_by_luumos.shopify_logs_dlt</field>
+            <field name="value">60</field>
+        </record>
+
+        <record id="param_changelog_feed_url" model="ir.config_parameter">
+            <field name="key">shopify_connector_by_luumos.changelog_feed_url</field>
+            <field name="value">https://shopify.dev/changelog/feed.xml</field>
+        </record>
+
+        <record id="param_changelog_dlt" model="ir.config_parameter">
+            <field name="key">shopify_connector_by_luumos.shopify_changelog_dlt</field>
+            <field name="value">90</field>
+        </record>
+
+        <record id="param_execution_log_dlt" model="ir.config_parameter">
+            <field name="key">shopify_connector_by_luumos.shopify_execution_log_dlt</field>
+            <field name="value">14</field>
+        </record>
+    </data>
+</odoo>

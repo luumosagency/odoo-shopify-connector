@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Order-sequence gap watcher.
+             Scans recently imported Shopify orders for holes in the order-number
+             sequence and re-enqueues an inbound order line per missing number so
+             the order queue re-fetches it. Inactive by default; enable once the
+             order sync is live on the instance. -->
+        <record id="ir_cron_shpfy_order_gap_watch" model="ir.cron">
+            <field name="name">Shopify: Order Sequence Gap Watcher</field>
+            <field name="model_id" ref="model_shpfy_instance"/>
+            <field name="state">code</field>
+            <field name="code">model._shpfy_cron_order_gap_watch(window_days=3)</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+            <field name="active" eval="False"/>
+            <field name="priority">20</field>
+        </record>
+    </data>
+</odoo>

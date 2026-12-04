@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Sale order form: Shopify tab (mirror of the product / contact tab) -->
+    <record id="view_order_form_shpfy" model="ir.ui.view">
+        <field name="name">sale.order.form.shpfy</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <field name="shpfy_show_open_in_shopify" invisible="1"/>
+                <button name="action_shpfy_open_in_shopify" type="object"
+                        class="oe_stat_button" icon="fa-shopping-bag"
+                        string="Shopify"
+                        invisible="not shpfy_show_open_in_shopify"/>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Shopify" name="shopify"
+                      invisible="not shpfy_instance_id and not shpfy_external_id">
+                    <!-- PAYMENTS, first thing on the tab. "Has that
+                         refund actually gone through?" is what people open a
+                         Shopify order to find out, and only Shopify's own
+                         transaction status answers it: the Odoo payment exists
+                         long before the money moves. -->
+                    <separator string="Payments" invisible="not shpfy_transaction_ids"/>
+                    <field name="shpfy_transaction_ids" nolabel="1" readonly="1"
+                           invisible="not shpfy_transaction_ids">
+                        <list string="Shopify Payments" create="false" delete="false">
+                            <field name="shpfy_created_at" string="Created on"/>
+                            <field name="shpfy_external_id"/>
+                            <field name="shpfy_payment_name"/>
+                            <field name="payment_id"/>
+                            <field name="shpfy_gateway" optional="hide"/>
+                            <field name="shpfy_gateway_payment_id" optional="hide"/>
+                            <field name="shpfy_processed_at" string="Processed on" optional="hide"/>
+                            <field name="kind"/>
+                            <field name="currency_id" column_invisible="1"/>
+                            <field name="amount"/>
+                            <field name="status" widget="badge"
+                                   decoration-success="status == 'success'"
+                                   decoration-warning="status in ('pending', 'awaiting_response')"
+                                   decoration-danger="status in ('failure', 'error')"/>
+                        </list>
+                    </field>
+                    <!-- DELIVERIES + SHIPMENTS + RETURNS.
+                         Same question as the payments, asked of the operations:
+                         what does SHOPIFY say? `shpfy_last_status` on the
+                         picking is our own sync result, so nothing in Odoo
+                         could tell you the parcel was in transit or the return
+                         still only requested.
+
+                         DELIVERIES are Shopify's fulfillment ORDERS — the work
+                         it created at checkout, one per location, which is why
+                         this list is there from the first import. SHIPMENTS are
+                         the fulfillments that came out of them, so that block
+                         stays hidden until something actually leaves. -->
+                    <separator string="Deliveries"
+                               invisible="not shpfy_fulfillment_order_ids"/>
+                    <field name="shpfy_fulfillment_order_ids" nolabel="1" readonly="1"
+                           invisible="not shpfy_fulfillment_order_ids">
+                        <list string="Shopify Deliveries" create="false" delete="false">
+                            <field name="shpfy_created_at" string="Created on"/>
+                            <field name="shpfy_location_name"/>
+                            <field name="picking_id"/>
+                            <field name="shpfy_delivery_method" optional="show"/>
+                            <field name="request_status" optional="hide"/>
+                            <field name="shpfy_fulfill_at" optional="hide"/>
+                            <field name="shpfy_fulfill_by" optional="hide"/>
+                            <field name="shpfy_external_id" optional="hide"/>
+                            <field name="status" widget="badge"
+                                   decoration-success="status == 'closed'"
+                                   decoration-info="status in ('open', 'in_progress')"
+                                   decoration-warning="status in ('on_hold', 'scheduled')"
+                                   decoration-danger="status in ('cancelled', 'incomplete')"/>
+                        </list>
+                    </field>
+                    <separator string="Shipments" invisible="not shpfy_fulfillment_ids"/>
+                    <field name="shpfy_fulfillment_ids" nolabel="1" readonly="1"
+                           invisible="not shpfy_fulfillment_ids">
+                        <list string="Shopify Shipments" create="false" delete="false">
+                            <field name="shpfy_created_at" string="Created on"/>
+                            <field name="shpfy_name"/>
+                            <field name="picking_id"/>
+                            <field name="shpfy_location_name" optional="show"/>
+                            <field name="tracking_company" optional="hide"/>
+                            <field name="tracking_number"/>
+                            <field name="tracking_url" widget="url" optional="hide"/>
+                            <field name="shpfy_estimated_delivery_at" string="Expected" optional="hide"/>
+                            <field name="shpfy_delivered_at" string="Delivered on" optional="hide"/>
+                            <field name="shpfy_external_id" optional="hide"/>
+                            <field name="display_status" widget="badge"
+                                   decoration-success="display_status == 'delivered'"
+                                   decoration-info="display_status in ('in_transit', 'out_for_delivery', 'carrier_picked_up', 'ready_for_pickup', 'picked_up')"
+                                   decoration-warning="display_status in ('delayed', 'attempted_delivery')"
+                                   decoration-danger="display_status in ('not_delivered', 'failure', 'canceled', 'label_voided')"/>
+                            <field name="status" widget="badge"
+                                   decoration-success="status == 'success'"
+                                   decoration-warning="status in ('open', 'pending')"
+                                   decoration-danger="status in ('cancelled', 'error', 'failure')"/>
+                        </list>
+                    </field>
+                    <separator string="Returns" invisible="not shpfy_return_ids"/>
+                    <field name="shpfy_return_ids" nolabel="1" readonly="1"
+                           invisible="not shpfy_return_ids">
+                        <list string="Shopify Returns" create="false" delete="false">
+                            <field name="shpfy_name"/>
+                            <field name="picking_id"/>
+                            <field name="shpfy_total_quantity"/>
+                            <field name="shpfy_external_id" optional="hide"/>
+                            <field name="status" widget="badge"
+                                   decoration-success="status == 'closed'"
+                                   decoration-info="status == 'open'"
+                                   decoration-warning="status == 'requested'"
+                                   decoration-danger="status in ('declined', 'canceled')"/>
+                        </list>
+                    </field>
+                    <group>
+                        <group string="Link">
+                            <field name="shpfy_instance_id" readonly="1"/>
+                            <field name="shpfy_external_id" readonly="1"/>
+                            <field name="shpfy_order_number" readonly="1"/>
+                            <field name="shpfy_payment_gateway" readonly="1"/>
+                            <field name="shpfy_tags" readonly="1"/>
+                        </group>
+                        <group string="Sync">
+                            <field name="shpfy_initial_sync_date"/>
+                            <field name="shpfy_last_sync_date"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group string="Status">
+                            <field name="shpfy_financial_status" readonly="1"/>
+                            <field name="shpfy_pay_later" readonly="1" invisible="not shpfy_pay_later"/>
+                            <field name="shpfy_fulfillment_status" readonly="1"/>
+                            <field name="shpfy_is_locked" readonly="1"/>
+                            <field name="shpfy_lock_reason" readonly="1"
+                                   invisible="not shpfy_is_locked"/>
+                        </group>
+                        <group string="Risk">
+                            <field name="shpfy_risk_level" readonly="1"/>
+                            <field name="shpfy_risk_recommendation" readonly="1"/>
+                        </group>
+                    </group>
+                    <group>
+                        <!-- What the import proved about the tax. A
+                             mismatch holds the order out of the auto
+                             invoice/payment workflow, so the reason has to be
+                             readable on the order itself, not only in the log. -->
+                        <group string="Tax Check">
+                            <field name="shpfy_tax_status" readonly="1"
+                                   widget="badge"
+                                   decoration-muted="shpfy_tax_status == 'not_checked'"
+                                   decoration-success="shpfy_tax_status == 'match'"
+                                   decoration-danger="shpfy_tax_status == 'mismatch'"/>
+                            <field name="fiscal_position_id" readonly="1"/>
+                            <field name="shpfy_tax_mismatch_note" readonly="1"
+                                   invisible="shpfy_tax_status != 'mismatch'"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+            <!-- A zero-quantity line is what the Remove Items wizard leaves
+                 behind, and what an order edit on Shopify sends back. It reads
+                 as an ordinary line at a glance, so flag it red. `display_type`
+                 excludes sections and notes, which legitimately have no qty;
+                 both fields are already in the core list. -->
+            <xpath expr="//field[@name='order_line']/list" position="attributes">
+                <attribute name="decoration-danger">not display_type and product_uom_qty == 0</attribute>
+            </xpath>
+
+            <!-- Process Queue button — visible only while draft queue lines exist -->
+            <xpath expr="//header" position="inside">
+                <field name="shpfy_pending_queue_count" invisible="1"/>
+                <button name="action_shpfy_process_queue" type="object"
+                        string="Process Queue"
+                        class="shpfy_button"
+                        invisible="shpfy_pending_queue_count == 0"/>
+                <!-- Remove / Replace Items wizards. -->
+                <button name="action_shpfy_open_removal_wizard" type="object"
+                        string="Remove Items"
+                        class="shpfy_button"
+                        invisible="not shpfy_instance_id or state not in ('sale', 'done')"/>
+                <button name="action_shpfy_open_replacement_wizard" type="object"
+                        string="Replace Items"
+                        class="shpfy_button"
+                        invisible="not shpfy_instance_id or state not in ('sale', 'done')"/>
+                <!-- Cancel in Shopify (18.0.2.44.0): cancel the Odoo order + credit note,
+                     then queue orderCancel (refund + restock) and settle the credit note. -->
+                <button name="action_shpfy_open_cancel_wizard" type="object"
+                        string="Cancel in Shopify"
+                        class="shpfy_button"
+                        invisible="not shpfy_instance_id or state == 'cancel'"/>
+            </xpath>
+            <!-- Shopify mails the customer itself; Odoo's Send by Email and the
+                 portal Preview are hidden on Shopify orders. -->
+            <xpath expr="//button[@id='send_by_email_primary']" position="attributes">
+                <attribute name="invisible" add="shpfy_instance_id" separator=" or "/>
+            </xpath>
+            <xpath expr="//button[@id='send_by_email']" position="attributes">
+                <attribute name="invisible" add="shpfy_instance_id" separator=" or "/>
+            </xpath>
+            <xpath expr="//button[@name='action_preview_sale_order']" position="attributes">
+                <attribute name="invisible">shpfy_instance_id</attribute>
+            </xpath>
+            <!-- Odoo's Cancel only cancels in Odoo; Shopify keeps the order
+                 open and charged. Cancel in Shopify is the only cancel on a
+                 Shopify order. -->
+            <xpath expr="//button[@name='action_cancel']" position="attributes">
+                <attribute name="invisible" add="shpfy_instance_id" separator=" or "/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Gear-menu action: manually re-import this order from Shopify -->
+    <record id="action_shpfy_sync_order" model="ir.actions.server">
+        <field name="name">Shopify: Sync Order</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="binding_model_id" ref="sale.model_sale_order"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_shpfy_sync_order()</field>
+    </record>
+
+    <!-- Gear-menu action: export newly-added order lines to Shopify -->
+    <record id="action_shpfy_export_order" model="ir.actions.server">
+        <field name="name">Shopify: Export Order</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="binding_model_id" ref="sale.model_sale_order"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_shpfy_export_order()</field>
+    </record>
+</odoo>

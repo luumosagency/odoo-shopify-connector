@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="shpfy_order_cancel_wizard_view_form" model="ir.ui.view">
+        <field name="name">shpfy.order.cancel.wizard.form</field>
+        <field name="model">shpfy.order.cancel.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Cancel in Shopify">
+                <sheet>
+                    <div class="alert alert-warning" role="alert" invisible="not warning">
+                        <field name="warning" nolabel="1" readonly="1"/>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="sale_order_id"/>
+                            <field name="shpfy_instance_id"/>
+                            <field name="reason_id"/>
+                            <field name="shpfy_cancel_reason"/>
+                            <field name="staff_note"/>
+                        </group>
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="has_done_picking" invisible="1"/>
+                            <field name="amount_invoiced"/>
+                            <field name="amount_paid"/>
+                            <field name="refund"/>
+                            <field name="restock"/>
+                            <field name="notify_customer"/>
+                        </group>
+                    </group>
+                    <div class="text-muted">
+                        The order is cancelled in Odoo and its posted invoice is reversed into
+                        a credit note. The Shopify cancellation (refund to the original payment
+                        method, restock) is queued and pushed by the connector; when Shopify
+                        confirms the refund, the credit note is matched with it and the refund
+                        payment is registered and reconciled. Every step is logged on the order.
+                    </div>
+                </sheet>
+                <footer>
+                    <button name="action_confirm_cancel" type="object"
+                            string="Cancel in Shopify" class="btn-primary"
+                            invisible="has_done_picking"/>
+                    <button string="Close" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_shpfy_order_cancel_wizard" model="ir.actions.act_window">
+        <field name="name">Cancel in Shopify</field>
+        <field name="res_model">shpfy.order.cancel.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="shpfy_order_cancel_wizard_view_form"/>
+        <field name="target">new</field>
+    </record>
+</odoo>

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="shpfy_log_view_list" model="ir.ui.view">
+        <field name="name">shpfy.log.list</field>
+        <field name="model">shpfy.log</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="level == 'error'"
+                  decoration-warning="level == 'warning'"
+                  decoration-info="level == 'info'">
+                <field name="create_date"/>
+                <field name="level"/>
+                <field name="direction"/>
+                <field name="shpfy_instance_id"/>
+                <field name="summary"/>
+                <field name="queue_line_model" optional="hide"/>
+                <field name="queue_line_id" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="shpfy_log_view_form" model="ir.ui.view">
+        <field name="name">shpfy.log.form</field>
+        <field name="model">shpfy.log</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="create_date" readonly="1"/>
+                            <field name="level"/>
+                            <field name="direction"/>
+                        </group>
+                        <group>
+                            <field name="shpfy_instance_id"/>
+                            <field name="queue_line_model"/>
+                            <field name="queue_line_id"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="summary"/>
+                        <field name="message"/>
+                    </group>
+                    <group string="Payload" invisible="not payload">
+                        <field name="payload" nolabel="1" widget="text"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_shpfy_log" model="ir.actions.act_window">
+        <field name="name">Shopify Logs</field>
+        <field name="res_model">shpfy.log</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

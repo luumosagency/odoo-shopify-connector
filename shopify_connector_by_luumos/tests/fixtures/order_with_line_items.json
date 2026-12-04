@@ -1,0 +1,175 @@
+{
+  "data": {
+    "order": {
+      "id": "gid://shopify/Order/5001234567890",
+      "legacyResourceId": "5001234567890",
+      "name": "#1042",
+      "email": "lena.meier@example.ch",
+      "createdAt": "2026-07-01T10:22:47Z",
+      "updatedAt": "2026-07-01T10:23:03Z",
+      "displayFinancialStatus": "PAID",
+      "displayFulfillmentStatus": "UNFULFILLED",
+      "tags": ["web", "fw25"],
+      "note": null,
+      "taxesIncluded": true,
+      "currentTotalPriceSet": {
+        "shopMoney": { "amount": "89.70", "currencyCode": "CHF" }
+      },
+      "totalPriceSet": {
+        "shopMoney": { "amount": "89.70", "currencyCode": "CHF" }
+      },
+      "currentTotalTaxSet": {
+        "shopMoney": { "amount": "6.72", "currencyCode": "CHF" }
+      },
+      "totalShippingPriceSet": {
+        "shopMoney": { "amount": "0.00", "currencyCode": "CHF" }
+      },
+      "totalDiscountsSet": {
+        "shopMoney": { "amount": "0.00", "currencyCode": "CHF" }
+      },
+      "customer": {
+        "id": "gid://shopify/Customer/7001234567890",
+        "legacyResourceId": "7001234567890",
+        "email": "lena.meier@example.ch"
+      },
+      "billingAddress": {
+        "firstName": "Lena",
+        "lastName": "Meier",
+        "company": null,
+        "address1": "Bahnhofstrasse 12",
+        "address2": "3. Stock",
+        "city": "Zurich",
+        "zip": "8001",
+        "province": "Zurich",
+        "provinceCode": "ZH",
+        "country": "Switzerland",
+        "countryCodeV2": "CH",
+        "phone": "+41791234567"
+      },
+      "shippingAddress": {
+        "firstName": "Lena",
+        "lastName": "Meier",
+        "company": null,
+        "address1": "Seefeldstrasse 5",
+        "address2": null,
+        "city": "Zurich",
+        "zip": "8008",
+        "province": "Zurich",
+        "provinceCode": "ZH",
+        "country": "Switzerland",
+        "countryCodeV2": "CH",
+        "phone": "+41791234567"
+      },
+      "shippingLines": { "nodes": [] },
+      "discountApplications": { "nodes": [] },
+      "transactions": [
+        {
+          "gateway": "shopify_payments",
+          "kind": "SALE",
+          "status": "SUCCESS",
+          "amountSet": {
+            "shopMoney": { "amount": "64.30", "currencyCode": "CHF" }
+          }
+        }
+      ],
+      "taxLines": [
+        {
+          "title": "VAT",
+          "rate": 0.081,
+          "priceSet": {
+            "shopMoney": { "amount": "4.82", "currencyCode": "CHF" }
+          }
+        }
+      ],
+      "lineItems": {
+        "nodes": [
+          {
+            "id": "gid://shopify/LineItem/13001234567890",
+            "name": "Merino Wool Beanie - Charcoal",
+            "quantity": 2,
+            "sku": "BEANIE-CHR",
+            "isGiftCard": false,
+            "variant": {
+              "id": "gid://shopify/ProductVariant/45001234567890",
+              "legacyResourceId": "45001234567890",
+              "sku": "BEANIE-CHR",
+              "barcode": null
+            },
+            "product": {
+              "id": "gid://shopify/Product/8001234567890",
+              "legacyResourceId": "8001234567890"
+            },
+            "originalUnitPriceSet": {
+              "shopMoney": { "amount": "29.90", "currencyCode": "CHF" }
+            },
+            "discountedUnitPriceSet": {
+              "shopMoney": { "amount": "29.90", "currencyCode": "CHF" }
+            },
+            "totalDiscountSet": {
+              "shopMoney": { "amount": "0.00", "currencyCode": "CHF" }
+            },
+            "duties": [],
+            "discountAllocations": [],
+            "taxLines": [
+              {
+                "title": "VAT",
+                "rate": 0.081,
+                "priceSet": {
+                  "shopMoney": { "amount": "4.48", "currencyCode": "CHF" }
+                }
+              }
+            ]
+          },
+          {
+            "id": "gid://shopify/LineItem/13001234567891",
+            "name": "Merino Wool Beanie - Oatmeal",
+            "quantity": 1,
+            "sku": "BEANIE-OAT",
+            "isGiftCard": false,
+            "variant": {
+              "id": "gid://shopify/ProductVariant/45001234567891",
+              "legacyResourceId": "45001234567891",
+              "sku": "BEANIE-OAT",
+              "barcode": null
+            },
+            "product": {
+              "id": "gid://shopify/Product/8001234567891",
+              "legacyResourceId": "8001234567891"
+            },
+            "originalUnitPriceSet": {
+              "shopMoney": { "amount": "29.90", "currencyCode": "CHF" }
+            },
+            "discountedUnitPriceSet": {
+              "shopMoney": { "amount": "29.90", "currencyCode": "CHF" }
+            },
+            "totalDiscountSet": {
+              "shopMoney": { "amount": "0.00", "currencyCode": "CHF" }
+            },
+            "duties": [],
+            "discountAllocations": [],
+            "taxLines": [
+              {
+                "title": "VAT",
+                "rate": 0.081,
+                "priceSet": {
+                  "shopMoney": { "amount": "2.24", "currencyCode": "CHF" }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "extensions": {
+    "cost": {
+      "requestedQueryCost": 18,
+      "actualQueryCost": 14,
+      "throttleStatus": {
+        "maximumAvailable": 2000.0,
+        "currentlyAvailable": 1986.0,
+        "restoreRate": 100.0
+      }
+    }
+  }
+}

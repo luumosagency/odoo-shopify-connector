@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Author of the customer emails Shopify sent, as posted on the order
+             chatter. Archived, like OdooBot: it signs notes and never
+             shows up as a contact to pick. The Shopify logo is its avatar;
+             existing databases get it from migrations/18.0.2.105.0. -->
+        <record id="res_partner_shopify" model="res.partner">
+            <field name="name">Shopify</field>
+            <field name="active" eval="False"/>
+            <field name="image_1920" type="base64" file="shopify_connector_by_luumos/static/description/icon.png"/>
+        </record>
+    </data>
+</odoo>

@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Replacement reasons (codes mirror the warehouse's Studio delivery tags). -->
+    <record id="reason_humanerror" model="shpfy.order.reason">
+        <field name="name">Human error</field>
+        <field name="code">humanerror</field>
+        <field name="applies_to">both</field>
+        <field name="sequence">10</field>
+    </record>
+    <record id="reason_packingmistake" model="shpfy.order.reason">
+        <field name="name">Packing mistake</field>
+        <field name="code">packingmistake</field>
+        <field name="applies_to">replacement</field>
+        <field name="sequence">20</field>
+    </record>
+    <record id="reason_defectproduct" model="shpfy.order.reason">
+        <field name="name">Product defect</field>
+        <field name="code">defectproduct</field>
+        <field name="applies_to">both</field>
+        <field name="sequence">30</field>
+    </record>
+    <record id="reason_defectdelivery" model="shpfy.order.reason">
+        <field name="name">Damaged in transit</field>
+        <field name="code">defectdelivery</field>
+        <field name="applies_to">replacement</field>
+        <field name="sequence">40</field>
+    </record>
+    <record id="reason_lostdelivery" model="shpfy.order.reason">
+        <field name="name">Lost delivery</field>
+        <field name="code">lostdelivery</field>
+        <field name="applies_to">replacement</field>
+        <field name="sequence">50</field>
+    </record>
+    <record id="reason_poswrongfulfilled" model="shpfy.order.reason">
+        <field name="name">POS wrongly fulfilled</field>
+        <field name="code">poswrongfulfilled</field>
+        <field name="applies_to">replacement</field>
+        <field name="sequence">60</field>
+    </record>
+    <!-- Removal reasons (mirror the AfterShip return reasons Customer Care knows). -->
+    <record id="reason_customer_cancelled" model="shpfy.order.reason">
+        <field name="name">Customer cancelled</field>
+        <field name="code">customercancelled</field>
+        <field name="applies_to">removal</field>
+        <field name="sequence">100</field>
+        <field name="for_cancel" eval="True"/>
+        <field name="shpfy_cancel_reason">CUSTOMER</field>
+    </record>
+    <record id="reason_leadtimecancel" model="shpfy.order.reason">
+        <field name="name">Lead time too long</field>
+        <field name="code">leadtimecancel</field>
+        <field name="applies_to">removal</field>
+        <field name="sequence">110</field>
+        <field name="for_cancel" eval="True"/>
+        <field name="shpfy_cancel_reason">CUSTOMER</field>
+    </record>
+    <record id="reason_out_of_stock" model="shpfy.order.reason">
+        <field name="name">Out of stock</field>
+        <field name="code">outofstock</field>
+        <field name="applies_to">removal</field>
+        <field name="sequence">120</field>
+        <field name="for_cancel" eval="True"/>
+        <field name="shpfy_cancel_reason">INVENTORY</field>
+    </record>
+    <record id="reason_incorrect_item" model="shpfy.order.reason">
+        <field name="name">Incorrect item ordered</field>
+        <field name="code">incorrectitem</field>
+        <field name="applies_to">removal</field>
+        <field name="sequence">130</field>
+    </record>
+    <record id="reason_other" model="shpfy.order.reason">
+        <field name="name">Other</field>
+        <field name="code">other</field>
+        <field name="applies_to">both</field>
+        <field name="sequence">900</field>
+        <field name="for_cancel" eval="True"/>
+        <field name="shpfy_cancel_reason">OTHER</field>
+    </record>
+    <!-- Cancel-only reasons (Cancel in Shopify wizard, 18.0.2.44.0). -->
+    <record id="reason_cancel_fraud" model="shpfy.order.reason">
+        <field name="name">Fraudulent order</field>
+        <field name="code">fraud</field>
+        <field name="applies_to">cancel</field>
+        <field name="for_cancel" eval="True"/>
+        <field name="shpfy_cancel_reason">FRAUD</field>
+        <field name="sequence">200</field>
+    </record>
+    <record id="reason_cancel_declined" model="shpfy.order.reason">
+        <field name="name">Payment declined</field>
+        <field name="code">paymentdeclined</field>
+        <field name="applies_to">cancel</field>
+        <field name="for_cancel" eval="True"/>
+        <field name="shpfy_cancel_reason">DECLINED</field>
+        <field name="sequence">210</field>
+    </record>
+    <record id="reason_cancel_staff" model="shpfy.order.reason">
+        <field name="name">Staff error</field>
+        <field name="code">stafferror</field>
+        <field name="applies_to">cancel</field>
+        <field name="for_cancel" eval="True"/>
+        <field name="shpfy_cancel_reason">STAFF</field>
+        <field name="sequence">220</field>
+    </record>
+</odoo>
