@@ -23,6 +23,9 @@ GraphQL Admin API and HMAC-verified webhooks.
   existing Odoo records. Exports stock per mapped location.
 - **Markets and taxes:** imports markets, discounts and tax mappings, with a tax
   discovery wizard.
+- **Run it from one place:** a dashboard per store, one Needs Attention list
+  across every queue with Retry and Dismiss, and a setup checklist that walks a
+  new store from connection to go-live.
 - **Reliability:**
   - every sync goes through a queue with priorities, retries and a dead-letter state;
   - webhooks are verified (HMAC-SHA256) and processed exactly once;
@@ -46,7 +49,14 @@ pip install httpx
 odoo-bin -d <database> -i shopify_connector_by_luumos
 ```
 
-A step-by-step setup guide follows with the first release.
+Then, in Odoo:
+
+1. **Shopify > Configuration > Settings:** enter your Shopify app's Client ID and
+   Client Secret.
+2. **Shopify > Dashboard > New:** enter the store's address (`my-shop.myshopify.com`)
+   and approve the app in Shopify.
+3. Back on the store, the setup checklist shows what is left: locations, payment
+   methods, products, the syncs to switch on, and the webhooks that take it live.
 
 ### Technical names
 
