@@ -254,7 +254,7 @@ class LuumosShopifyReturnQueueLine(models.Model):
             move_cmds.append((0, 0, {
                 'product_id': product.id,
                 'product_uom_qty': qty,
-                'product_uom': product.uom_id.id,
+                'uom_id': product.uom_id.id,
                 'location_id': src_location.id,
                 'location_dest_id': dest_location.id,
                 'luumos_shopify_return_line_id': node.get('id') or False,

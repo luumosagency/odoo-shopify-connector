@@ -51,7 +51,7 @@ class TestLuumosShopifyWebhookReconcile(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
-        cls.env['ir.config_parameter'].sudo().set_param('web.base.url', BASE_URL)
+        cls.env['ir.config_parameter'].sudo().set_str('web.base.url', BASE_URL)
         cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Reconcile Shop',
             'company_id': cls.env.company.id,
@@ -236,7 +236,7 @@ class TestLuumosShopifyWebhookRejectionVisibility(TransactionCase):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.secret = 'app-client-secret'
-        cls.env['ir.config_parameter'].sudo().set_param(
+        cls.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.oauth_client_secret', cls.secret)
         cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Rejection Shop',
@@ -338,7 +338,7 @@ class TestLuumosShopifyWebhookRejectionVisibility(TransactionCase):
     # -- fix 3c: arrival is stamped before the sync-toggle gate ----------- #
 
     def test_arrival_is_stamped_even_when_the_sync_toggle_is_off(self):
-        self.env['ir.config_parameter'].sudo().set_param(
+        self.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.sync_order', False)
         self.instance.luumos_shopify_last_webhook_at = False
         body = {'id': 1, 'admin_graphql_api_id': 'gid://shopify/Order/1'}

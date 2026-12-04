@@ -896,7 +896,7 @@ class LuumosShopifyManualOperationWizard(models.TransientModel):
         if not enqueued:
             return ''
         param = 'shopify_connector_by_luumos.sync_%s' % operation
-        if self.env['ir.config_parameter'].sudo().get_param(param):
+        if self.env['ir.config_parameter'].sudo().get_bool(param):
             return ''
         label = dict(self._fields['operation'].selection).get(operation, operation)
         return _(' — NOTE: "Sync %s" is OFF, so the drain will NOT process these '

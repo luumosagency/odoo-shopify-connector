@@ -2,7 +2,7 @@
 import logging
 
 from odoo import _, api, models
-from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
+from odoo.sql_db import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
 from .mixins.luumos_shopify_queue_constants import PRIORITY_CRON
 
@@ -216,11 +216,11 @@ class StockQuant(models.Model):
     def _luumos_shopify_stock_watch_reserved_forced(self):
         """The override parameter, read the way Odoo parameters have to be read.
 
-        ``get_param`` hands back a STRING, so the literal ``'False'`` and
+        ``get_str`` hands back a STRING, so the literal ``'False'`` and
         ``'0'`` an operator types are truthy in Python. Spell out what counts
         as off rather than trusting ``bool()``.
         """
-        forced = self.env['ir.config_parameter'].sudo().get_param(
+        forced = self.env['ir.config_parameter'].sudo().get_str(
             _LUUMOS_SHOPIFY_STOCK_WATCH_RESERVED_PARAM)
         return bool(forced) and str(forced).strip().lower() not in (
             '', '0', 'false', 'no', 'off')
@@ -254,7 +254,7 @@ class StockQuant(models.Model):
             return Line.browse()
 
         sync_on = bool(self.env['ir.config_parameter'].sudo()
-                       .get_param('shopify_connector_by_luumos.sync_stock'))
+                       .get_bool('shopify_connector_by_luumos.sync_stock'))
         mappings = Mapping.search([('export_stock', '=', True)])
 
         lines = Line.browse()

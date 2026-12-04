@@ -33,6 +33,11 @@ class ResPartner(models.Model):
              "a duplicate. Child address contacts store their MailingAddress GID in "
              "luumos_shopify_external_id instead.")
     luumos_shopify_accepts_marketing = fields.Boolean(copy=False)
+    # Odoo 20 dropped res.partner.company_name; the company line of a
+    # Shopify address is kept here so an export sends it back unchanged.
+    luumos_shopify_company_name = fields.Char(
+        string='Company (Shopify address)', copy=False,
+        help='The company line of the Shopify address this contact was imported from.')
     # The customer's tags in Shopify, shown as badges. Mirrored on
     # every customer and order import; a customer export sends them back.
     luumos_shopify_tags = fields.Many2many(

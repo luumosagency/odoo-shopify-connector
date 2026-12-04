@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Shopify Connector',
-    'version': '19.0.1.0.0',
+    'version': '20.0.1.0.0',
     'category': 'eCommerce',
     'summary': 'Shopify connector built on the modern GraphQL Admin API and webhooks',
     'description': """
 Shopify Connector
 =================
-Server-to-server integration between Odoo 19 and Shopify, built on the GraphQL
+Server-to-server integration between Odoo 20 and Shopify, built on the GraphQL
 Admin API (current-1) and HMAC-validated webhooks.
 
 Core capabilities:
@@ -36,7 +36,7 @@ Core capabilities:
     },
     'data': [
         'security/luumos_shopify_security.xml',
-        'security/ir.model.access.csv',
+        'security/ir.access.csv',
         'data/ir_config_parameter_data.xml',
         'data/ir_cron_data.xml',
         'data/ir_cron_gap_watch_data.xml',

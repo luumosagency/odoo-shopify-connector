@@ -28,7 +28,7 @@ class TestLuumosShopifyStockHookBreadth(TransactionCase):
             'luumos_shopify_auto_sync_inventory': True,
             'state': 'active',
         })
-        cls.env['ir.config_parameter'].sudo().set_param(
+        cls.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.sync_stock', 'True')
         cls.warehouse = cls.env['stock.warehouse'].create({
             'name': 'Breadth WH', 'code': 'BRWH',
@@ -213,7 +213,7 @@ class TestLuumosShopifyStockHookBreadth(TransactionCase):
         """For widening the hook without changing what is published."""
         self.instance.luumos_shopify_stock_field = 'qty_available'
         self._adjust(10)
-        self.env['ir.config_parameter'].sudo().set_param(
+        self.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.stock_hook_watch_reserved', 'True')
         self._drain()
         self._reserve(4)
@@ -224,7 +224,7 @@ class TestLuumosShopifyStockHookBreadth(TransactionCase):
         Quant = self.env['stock.quant']
         Param = self.env['ir.config_parameter'].sudo()
         for value in ('', '0', 'False', 'false', 'no', 'off'):
-            Param.set_param('shopify_connector_by_luumos.stock_hook_watch_reserved', value)
+            Param.set_str('shopify_connector_by_luumos.stock_hook_watch_reserved', value)
             self.assertNotIn(
                 'reserved_quantity', Quant._luumos_shopify_stock_watched_fields(),
                 'value %r should read as off' % value)

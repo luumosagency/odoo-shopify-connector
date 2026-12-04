@@ -106,7 +106,7 @@ class TestLuumosShopifyFulfillmentOrderStamp(TransactionCase):
             'luumos_shopify_auto_sync_fulfillments': True,
         })
         cls.instance.state = 'active'
-        cls.env['ir.config_parameter'].sudo().set_param(
+        cls.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.sync_fulfillment', '1')
         cls.Mapper = cls.env['luumos.shopify.external.id']
 
@@ -154,7 +154,7 @@ class TestLuumosShopifyFulfillmentOrderStamp(TransactionCase):
         move = self.env['stock.move'].create({
             'product_id': self.product.id,
             'product_uom_qty': qty,
-            'product_uom': self.product.uom_id.id,
+            'uom_id': self.product.uom_id.id,
             'picking_id': picking.id,
             'location_id': picking.location_id.id,
             'location_dest_id': picking.location_dest_id.id,

@@ -1148,7 +1148,7 @@ class TestLuumosShopifyReturnSyncCreate(_ReturnSyncCase):
                 'picking_id': picking.id,
                 'product_id': sol.product_id.id,
                 'product_uom_qty': abs(sol.product_uom_qty),
-                'product_uom': sol.product_id.uom_id.id,
+                'uom_id': sol.product_id.uom_id.id,
                 'location_id': picking.location_id.id,
                 'location_dest_id': picking.location_dest_id.id,
             })
@@ -1634,7 +1634,7 @@ class TestLuumosShopifyReturnSyncExchange(_ReturnSyncCase):
                 'picking_id': picking.id,
                 'product_id': sol.product_id.id,
                 'product_uom_qty': abs(sol.product_uom_qty),
-                'product_uom': sol.product_id.uom_id.id,
+                'uom_id': sol.product_id.uom_id.id,
                 'location_id': picking.location_id.id,
                 'location_dest_id': picking.location_dest_id.id,
             })
@@ -1759,7 +1759,7 @@ class TestLuumosShopifyReturnSyncExchange(_ReturnSyncCase):
     # -- the discount mode ---------------------------------------------- #
 
     def test_none_mode_sends_no_discount_and_asks_shopify_no_price(self):
-        self.env['ir.config_parameter'].sudo().set_param(DISCOUNT_PARAM, 'none')
+        self.env['ir.config_parameter'].sudo().set_str(DISCOUNT_PARAM, 'none')
         _o, _n, _p, _r, line, _problems = self._exchange_setup(discount=11.4)
         _result, fake = self._run(line)
         self.assertNotIn('luumosShopifyExchangePricing', self._ops(fake))
@@ -1771,7 +1771,7 @@ class TestLuumosShopifyReturnSyncExchange(_ReturnSyncCase):
         """Kept as a safety valve for a future store. On THIS one it is a money
         bug — a 100% discount makes the exchange item worth 0.00 and Shopify
         refunds the whole return credit to a shopper owed nothing."""
-        self.env['ir.config_parameter'].sudo().set_param(DISCOUNT_PARAM, 'full')
+        self.env['ir.config_parameter'].sudo().set_str(DISCOUNT_PARAM, 'full')
         _o, _n, _p, _r, line, _problems = self._exchange_setup()
         _result, fake = self._run(line)
         sent = [c for c in fake.calls if 'luumosShopifyReturnCreateExchange' in c[0]][0][1]
@@ -1782,7 +1782,7 @@ class TestLuumosShopifyReturnSyncExchange(_ReturnSyncCase):
     def test_a_typo_in_the_mode_falls_back_to_computed(self):
         """Guessing which of `none` and `full` was meant would be guessing with
         the shopper's money."""
-        self.env['ir.config_parameter'].sudo().set_param(DISCOUNT_PARAM, 'compputed')
+        self.env['ir.config_parameter'].sudo().set_str(DISCOUNT_PARAM, 'compputed')
         self.assertEqual(self.Line._luumos_shopify_exchange_discount_mode(), 'computed')
 
     # -- refusing BEFORE anything is sent ------------------------------- #

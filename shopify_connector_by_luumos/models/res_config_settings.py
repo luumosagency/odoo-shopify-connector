@@ -315,7 +315,7 @@ class ResConfigSettings(models.TransientModel):
                     "once its handler is available.", entity,
                 ))
         res = super().set_values()
-        self.env['ir.config_parameter'].sudo().set_param(
+        self.env['ir.config_parameter'].sudo().set_str(
             self.env['sale.order']._LUUMOS_SHOPIFY_CANCEL_ACTIVITY_PARAM,
             ','.join(str(i) for i in self.luumos_shopify_cancel_activity_user_ids.ids) or False)
         for entity in LUUMOS_SHOPIFY_SYNC_ENTITIES:

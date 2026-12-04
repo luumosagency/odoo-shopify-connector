@@ -182,7 +182,7 @@ class TestLuumosShopifyOrderRemovalWizard(_WizardCase):
     def test_removal_cuts_move_and_qty_posts_credit_note_gate_off(self):
         order, sol = self._make_order(qty=2.0)
         invoice = self._invoice(order)
-        self.env['ir.config_parameter'].sudo().set_param(SYNC_PARAM, '0')
+        self.env['ir.config_parameter'].sudo().set_str(SYNC_PARAM, '0')
 
         def _boom(_self):
             raise AssertionError('gate OFF must never build a Shopify client')
@@ -210,7 +210,7 @@ class TestLuumosShopifyOrderRemovalWizard(_WizardCase):
     def test_removal_gate_on_enqueues_refund_with_credit_note(self):
         order, sol = self._make_order(qty=2.0)
         invoice = self._invoice(order)
-        self.env['ir.config_parameter'].sudo().set_param(SYNC_PARAM, '1')
+        self.env['ir.config_parameter'].sudo().set_str(SYNC_PARAM, '1')
 
         self._wizard(order, sol, 2.0).action_confirm_removal()
 
@@ -249,7 +249,7 @@ class TestLuumosShopifyOrderRemovalWizard(_WizardCase):
         sol.write({'price_unit': 75.0, 'technical_price_unit': 75.0})
         self.assertNotEqual(sol.price_unit, self.product.list_price)
         self._invoice(order)
-        self.env['ir.config_parameter'].sudo().set_param(SYNC_PARAM, '0')
+        self.env['ir.config_parameter'].sudo().set_str(SYNC_PARAM, '0')
 
         self._wizard(order, sol, 2.0).action_confirm_removal()
 

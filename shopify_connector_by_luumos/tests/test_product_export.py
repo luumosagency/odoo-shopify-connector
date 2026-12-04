@@ -29,10 +29,10 @@ INV_GIDS = {
 MEDIA_GID = 'gid://shopify/MediaImage/70010000000001'
 PUBLICATION_GID = 'gid://shopify/Publication/244171671'
 
-# A 1x1 transparent PNG (base64) so image_1920 is truthy → a file is built.
+# A 1x1 transparent PNG (base64 string) so image_1920 is truthy → a file is built.
 PNG_1x1 = (
-    b'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk'
-    b'+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk'
+    '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 )
 
 
@@ -256,13 +256,13 @@ class TestLuumosShopifyProductExport(TransactionCase):
         ]
 
         # Gate OFF (sync_product disabled) → no line enqueued on a SKU write.
-        Param.set_param('shopify_connector_by_luumos.sync_product', '')
+        Param.set_bool('shopify_connector_by_luumos.sync_product', False)
         variant.default_code = 'BEANIE-CHR-OFF'
         self.assertEqual(QueueLine.search_count(domain), 0,
                          'SKU export must not enqueue while sync_product is off.')
 
         # Gate ON → exactly one outbound product line for the template.
-        Param.set_param('shopify_connector_by_luumos.sync_product', '1')
+        Param.set_str('shopify_connector_by_luumos.sync_product', '1')
         variant.default_code = 'BEANIE-CHR-ON'
         lines = QueueLine.search(domain)
         self.assertEqual(len(lines), 1)
@@ -273,7 +273,7 @@ class TestLuumosShopifyProductExport(TransactionCase):
         even with sync_product on — the hook is scoped to already-linked variants."""
         Param = self.env['ir.config_parameter'].sudo()
         QueueLine = self.env['luumos.shopify.product.queue.line']
-        Param.set_param('shopify_connector_by_luumos.sync_product', '1')
+        Param.set_str('shopify_connector_by_luumos.sync_product', '1')
         self.template.luumos_shopify_instance_id = self.instance.id
         variant = self.template.product_variant_ids[0]
         # Deliberately NOT linked (no luumos_shopify_external_id).
@@ -581,8 +581,8 @@ class TestLuumosShopifyProductExport(TransactionCase):
         # A distinct 2x2 red PNG so the variant image differs from the template
         # image (else the variant file is skipped as a duplicate upload).
         red_png = (
-            b'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR4nGP8'
-            b'z8Dwn4EIwDiqEF0RAF9zAv9V4B7BAAAAAElFTkSuQmCC'
+            'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR4nGP8'
+            'z8Dwn4EIwDiqEF0RAF9zAv9V4B7BAAAAAElFTkSuQmCC'
         )
         variant = self.template.product_variant_ids[:1]
         variant.image_variant_1920 = red_png
@@ -628,8 +628,8 @@ class TestLuumosShopifyProductExport(TransactionCase):
         _luumos_shopify_merge_variant_files must strip the variant `file` rather than emit
         an orphan that productSet would reject."""
         red_png = (
-            b'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR4nGP8'
-            b'z8Dwn4EIwDiqEF0RAF9zAv9V4B7BAAAAAElFTkSuQmCC'
+            'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR4nGP8'
+            'z8Dwn4EIwDiqEF0RAF9zAv9V4B7BAAAAAElFTkSuQmCC'
         )
         variant = self.template.product_variant_ids[:1]
         variant.image_variant_1920 = red_png
@@ -799,12 +799,12 @@ class TestLuumosShopifyProductSyncActions(TransactionCase):
             ('direction', '=', 'outbound'),
         ]
 
-        Param.set_param('shopify_connector_by_luumos.sync_product', '')
+        Param.set_bool('shopify_connector_by_luumos.sync_product', False)
         variant.barcode = '9999999900013'
         self.assertEqual(QueueLine.search_count(domain), 0,
                          'barcode export must not enqueue while sync_product is off.')
 
-        Param.set_param('shopify_connector_by_luumos.sync_product', '1')
+        Param.set_str('shopify_connector_by_luumos.sync_product', '1')
         variant.with_context(luumos_shopify_skip_outbound=True).barcode = '9999999900020'
         self.assertEqual(QueueLine.search_count(domain), 0,
                          'an inbound barcode write must not re-export.')

@@ -186,7 +186,7 @@ class TestLuumosShopifyFulfillment(TransactionCase):
             'luumos_shopify_currency_code': 'CHF',
         })
         # Enable the fulfillment sync flag so the enqueue hook would fire.
-        cls.env['ir.config_parameter'].sudo().set_param(
+        cls.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.sync_fulfillment', '1')
 
         cls.queue = cls.env['luumos.shopify.fulfillment.queue'].create({
@@ -248,7 +248,7 @@ class TestLuumosShopifyFulfillment(TransactionCase):
         move = self.env['stock.move'].create({
             'product_id': product.id,
             'product_uom_qty': qty,
-            'product_uom': product.uom_id.id,
+            'uom_id': product.uom_id.id,
             'picking_id': picking.id,
             'location_id': picking.location_id.id,
             'location_dest_id': picking.location_dest_id.id,

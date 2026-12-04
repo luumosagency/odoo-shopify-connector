@@ -26,14 +26,14 @@ class TestQueueViewSpeed(TransactionCase):
         cls.Line = cls.env['luumos.shopify.order.queue.line']
 
     def test_selection_is_cached(self):
-        self.env.registry.clear_cache()
+        self.env.transaction.invalidate_ormcache()
         first = self.Line._luumos_shopify_record_ref_selection()
         self.assertIn('sale.order', dict(first))
         with self.assertQueryCount(0):
             self.assertEqual(self.Line._luumos_shopify_record_ref_selection(), first)
 
     def test_new_mapped_model_refreshes_the_selection(self):
-        self.env.registry.clear_cache()
+        self.env.transaction.invalidate_ormcache()
         self.assertNotIn('res.country', dict(self.Line._luumos_shopify_record_ref_selection()))
         country = self.env.ref('base.ch')
         self.env['luumos.shopify.external.id'].create({

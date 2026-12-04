@@ -246,7 +246,7 @@ class TestLuumosShopifyOrderCancelWizard(_CancelCase):
 
     def test_gate_off_refuses_before_cancelling(self):
         order, invoice = self._make_order()
-        self.env['ir.config_parameter'].sudo().set_param(SYNC_PARAM, '0')
+        self.env['ir.config_parameter'].sudo().set_str(SYNC_PARAM, '0')
         with self.assertRaises(UserError):
             self._wizard(order).action_confirm_cancel()
         self.assertEqual(order.state, 'sale')
@@ -256,7 +256,7 @@ class TestLuumosShopifyOrderCancelWizard(_CancelCase):
 
     def test_gate_on_cancels_reverses_and_enqueues(self):
         order, invoice = self._make_order()
-        self.env['ir.config_parameter'].sudo().set_param(SYNC_PARAM, '1')
+        self.env['ir.config_parameter'].sudo().set_str(SYNC_PARAM, '1')
 
         action = self._wizard(order, staff_note='customer called').action_confirm_cancel()
 
@@ -299,7 +299,7 @@ class TestLuumosShopifyOrderCancelWizard(_CancelCase):
         Trigger = self.env['ir.cron.trigger']
         before = Trigger.search_count([('cron_id', '=', cron.id)])
         order, _invoice = self._make_order()
-        self.env['ir.config_parameter'].sudo().set_param(SYNC_PARAM, '1')
+        self.env['ir.config_parameter'].sudo().set_str(SYNC_PARAM, '1')
         self._wizard(order).action_confirm_cancel()
         self.env.cr.precommit.run()
         self.assertEqual(Trigger.search_count([('cron_id', '=', cron.id)]), before + 1)
@@ -314,7 +314,7 @@ class TestLuumosShopifyOrderCancelWizard(_CancelCase):
 
     def test_done_delivery_refuses(self):
         order, _invoice = self._make_order()
-        self.env['ir.config_parameter'].sudo().set_param(SYNC_PARAM, '1')
+        self.env['ir.config_parameter'].sudo().set_str(SYNC_PARAM, '1')
         picking = order.picking_ids
         picking.action_assign()
         for move in picking.move_ids:

@@ -20,10 +20,10 @@ FAKE_RESOURCE_URL = (
     'tmp/26371970/products/abc123/template.png'
 )
 
-# A 1x1 transparent PNG (base64) so image_1920 is truthy → a file is staged.
+# A 1x1 transparent PNG (base64 string) so image_1920 is truthy → a file is staged.
 PNG_1x1 = (
-    b'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk'
-    b'+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk'
+    '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 )
 
 
@@ -184,8 +184,8 @@ class TestLuumosShopifyProductImageExport(TransactionCase):
         template image) gets it staged + attached via ProductVariantSetInput.file."""
         # A distinct 2x2 red PNG so the variant image differs from the template.
         red_png = (
-            b'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR4nGP8'
-            b'z8Dwn4EIwDiqEF0RAF9zAv9V4B7BAAAAAElFTkSuQmCC'
+            'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR4nGP8'
+            'z8Dwn4EIwDiqEF0RAF9zAv9V4B7BAAAAAElFTkSuQmCC'
         )
         variant = self.template.product_variant_ids[:1]
         variant.image_variant_1920 = red_png

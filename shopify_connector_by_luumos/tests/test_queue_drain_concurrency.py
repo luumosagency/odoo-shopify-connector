@@ -35,7 +35,7 @@ class TestLuumosShopifyDrainConcurrency(TransactionCase):
             'luumos_shopify_instance_id': cls.instance.id,
         })
         cls.Line = cls.env['luumos.shopify.order.queue.line']
-        cls.env['ir.config_parameter'].sudo().set_param('shopify_connector_by_luumos.sync_order', 'True')
+        cls.env['ir.config_parameter'].sudo().set_str('shopify_connector_by_luumos.sync_order', 'True')
 
     def setUp(self):
         super().setUp()

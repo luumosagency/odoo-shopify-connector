@@ -37,7 +37,7 @@ class TestLuumosShopifyOrderEdits(_CancelCase):
         super().setUpClass()
         cls.cc_user = cls.env['res.users'].create({
             'name': 'CC order edits', 'login': 'cc_order_edits@example.com'})
-        cls.env['ir.config_parameter'].sudo().set_param(
+        cls.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.cancel_activity_user_id', str(cls.cc_user.id))
         cls.Line = cls.env['luumos.shopify.order.queue.line']
         cls.bag = cls.env['product.product'].create({
@@ -207,9 +207,9 @@ class TestLuumosShopifyOrderEdits(_CancelCase):
         Param = self.env['ir.config_parameter'].sudo()
         param = 'shopify_connector_by_luumos.order_edit_hold_minutes'
         self.assertEqual(picking._luumos_shopify_order_edit_hold_minutes(), 15)
-        Param.set_param(param, '0')
+        Param.set_str(param, '0')
         self.assertFalse(picking._luumos_shopify_order_edit_held())
-        Param.set_param(param, 'garbage')
+        Param.set_str(param, 'garbage')
         self.assertEqual(picking._luumos_shopify_order_edit_hold_minutes(), 15)
 
     def test_order_not_from_shopify_is_never_held(self):

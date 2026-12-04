@@ -8,7 +8,7 @@
         <record id="res_partner_shopify" model="res.partner">
             <field name="name">Shopify</field>
             <field name="active" eval="False"/>
-            <field name="image_1920" type="base64" file="shopify_connector_by_luumos/static/description/icon.png"/>
+            <field name="image_1920" type="bytes" file="shopify_connector_by_luumos/static/description/icon.png"/>
         </record>
     </data>
 </odoo>

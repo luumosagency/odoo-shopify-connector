@@ -23,7 +23,7 @@ import logging
 from datetime import timedelta
 
 from odoo import _, api, fields, models
-from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
+from odoo.sql_db import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
 from ..services.graphql_ops.order import ORDER_MAIL_EVENTS
 from ..services.shopify_datetime import luumos_shopify_parse_datetime

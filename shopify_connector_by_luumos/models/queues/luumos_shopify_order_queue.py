@@ -1794,6 +1794,16 @@ class LuumosShopifyOrderQueueLine(models.Model):
                             line.warehouse_id.display_name,
                         )
                         continue
+                    if not route.sale_selectable:
+                        # Odoo 20 only links routes that are "Selectable on Sales
+                        # Order Line"; a warehouse's delivery route is not by default.
+                        route.sudo().sale_selectable = True
+                        _logger.info(
+                            'shopify_connector_by_luumos: made the delivery route %s of '
+                            'warehouse %s selectable on sales order lines, so Shopify '
+                            'split orders can be routed to it.',
+                            route.display_name, warehouse.display_name,
+                        )
                     line.write({'route_ids': [(6, 0, route.ids)]})
                     moved += 1
                 if moved:
@@ -2360,8 +2370,8 @@ class LuumosShopifyOrderQueueLine(models.Model):
             order.partner_id, self._luumos_shopify_body_shipping_address(body), 'delivery')
         if not new_partner or new_partner == old_partner:
             return False
-        old_label = old_partner._display_address(without_company=True) or old_partner.display_name
-        new_label = new_partner._display_address(without_company=True) or new_partner.display_name
+        old_label = old_partner._display_address(without_name=True) or old_partner.display_name
+        new_label = new_partner._display_address(without_name=True) or new_partner.display_name
         Picking = self.env['stock.picking']
         pickings = order.picking_ids.filtered(
             lambda p: p.picking_type_code == 'outgoing'
@@ -3706,7 +3716,7 @@ class LuumosShopifyOrderQueueLine(models.Model):
         """
         Param = self.env['ir.config_parameter'].sudo()
         Product = self.env['product.product'].sudo()
-        raw = Param.get_param('shopify_connector_by_luumos.%s' % key)
+        raw = Param.get_str('shopify_connector_by_luumos.%s' % key)
         product = Product.browse()
         if raw:
             try:
@@ -3856,7 +3866,7 @@ class LuumosShopifyOrderQueueLine(models.Model):
             'phone': addr.get('phone') or False,
         })
         if addr.get('company'):
-            vals['company_name'] = addr.get('company')
+            vals['luumos_shopify_company_name'] = addr.get('company')
         if parent.email:
             vals['email'] = parent.email
         return parent._luumos_shopify_find_or_create_address(vals, address_type) or parent

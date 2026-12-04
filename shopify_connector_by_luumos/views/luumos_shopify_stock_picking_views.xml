@@ -11,7 +11,7 @@
                  order leaves behind. Cancelled, done and scrapped moves keep the
                  core muted styling instead of fighting it for the row colour. -->
             <xpath expr="//field[@name='move_ids']/list" position="attributes">
-                <attribute name="decoration-danger">not scrap_id and state not in ['cancel', 'done'] and product_uom_qty == 0</attribute>
+                <attribute name="decoration-danger">not is_scrap and state not in ['cancel', 'done'] and product_uom_qty == 0</attribute>
             </xpath>
             <!-- Outbound return. Both buttons are MANUAL and
                  ungated: the per-instance "Send Returns to Shopify" switch

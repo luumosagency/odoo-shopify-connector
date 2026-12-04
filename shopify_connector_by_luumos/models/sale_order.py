@@ -17,7 +17,7 @@ from markupsafe import Markup
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
-from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
+from odoo.sql_db import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 from odoo.tools import float_compare, float_is_zero
 
 from .mixins.luumos_shopify_queue_constants import PRIORITY_CRON
@@ -719,7 +719,7 @@ class SaleOrder(models.Model):
         former one-user setting) reads the same. Archived or deleted users drop
         out.
         """
-        raw = self.env['ir.config_parameter'].sudo().get_param(
+        raw = self.env['ir.config_parameter'].sudo().get_str(
             self._LUUMOS_SHOPIFY_CANCEL_ACTIVITY_PARAM) or ''
         ids = [int(part) for part in raw.split(',') if part.strip().isdigit()]
         return self.env['res.users'].browse(ids).exists().filtered('active')
@@ -1640,8 +1640,7 @@ class SaleOrder(models.Model):
             billed = sum(line.invoice_lines.filtered(
                 lambda il: il.move_id.state == 'posted'
                 and il.move_id.move_type == 'out_invoice').mapped('quantity'))
-            if float_compare(billed, line.product_uom_qty,
-                             precision_rounding=line.product_uom_id.rounding) < 0:
+            if line.product_uom_id.compare(billed, line.product_uom_qty) < 0:
                 return False
             if line.product_uom_qty:
                 to_bill += line.price_total * line.qty_to_invoice / line.product_uom_qty
@@ -2097,7 +2096,7 @@ class SaleOrder(models.Model):
             # outbound order line — re-exporting an order we just imported is
             # nonsense even once the export handler exists.
             return result
-        if not self.env['ir.config_parameter'].sudo().get_param('shopify_connector_by_luumos.sync_order'):
+        if not self.env['ir.config_parameter'].sudo().get_bool('shopify_connector_by_luumos.sync_order'):
             return result
         for order in self:
             instance = order._luumos_shopify_resolve_instance()

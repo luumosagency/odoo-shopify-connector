@@ -50,7 +50,7 @@ PROCESS_BATCH = 50
 
 
 def _param_on(env, key):
-    return env['ir.config_parameter'].sudo().get_param(key) in ('1', 'True', 'true')
+    return env['ir.config_parameter'].sudo().get_bool(key)
 
 
 class LuumosShopifyOrderEditRequest(models.Model):

@@ -194,6 +194,19 @@ class TestLuumosShopifyCustomerImport(TransactionCase):
         self.assertEqual(line.res_id, other.id,
                          'an already-linked line must not be re-pointed')
 
+    def test_the_company_line_of_an_address_is_kept(self):
+        """Odoo 20 has no res.partner.company_name: the company line of a
+        Shopify address lands in luumos_shopify_company_name."""
+        fixture = dict(CUSTOMER_FIXTURE)
+        fixture['addresses'] = [CUSTOMER_FIXTURE['addresses'][0],
+                                dict(CUSTOMER_FIXTURE['addresses'][1],
+                                     company='Tanzschule Muster AG')]
+        self._make_line('gid://shopify/Customer/7001234567890', fixture)._process_inbound()
+        partner = self.Mapper._luumos_shopify_resolve(
+            self.instance, 'customer', 'gid://shopify/Customer/7001234567890')
+        delivery = partner.child_ids.filtered(lambda c: c.type == 'delivery')
+        self.assertEqual(delivery.luumos_shopify_company_name, 'Tanzschule Muster AG')
+
     def test_addresses_attached_as_children(self):
         """The default address stays on the main contact; a second address is a delivery child."""
         line = self._make_line('gid://shopify/Customer/7001234567890')

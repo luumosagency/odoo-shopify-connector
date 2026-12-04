@@ -220,7 +220,7 @@ class ProductTemplate(models.Model):
         on sale.order (`LUUMOS_SHOPIFY_ORDER_EXPORT_ENABLED`)."""
         if not LUUMOS_SHOPIFY_PRODUCT_EXPORT_HOOK_ENABLED or not sync_product:
             return
-        if not self.env['ir.config_parameter'].sudo().get_param('shopify_connector_by_luumos.sync_product'):
+        if not self.env['ir.config_parameter'].sudo().get_bool('shopify_connector_by_luumos.sync_product'):
             return
         QueueLine = self.env['luumos.shopify.product.queue.line']
         for template in self:
@@ -322,7 +322,7 @@ class ProductProduct(models.Model):
         a single pending product line."""
         if self.env.context.get('luumos_shopify_skip_outbound'):
             return
-        if not self.env['ir.config_parameter'].sudo().get_param(
+        if not self.env['ir.config_parameter'].sudo().get_bool(
                 'shopify_connector_by_luumos.sync_product'):
             return
         QueueLine = self.env['luumos.shopify.product.queue.line']

@@ -73,7 +73,7 @@ class TestFulfilledMirrorRetry(TransactionCase):
 
     def test_retry_validates_stuck_delivery(self):
         # Fulfillment sync on, so a push to Shopify would show as a queue line.
-        self.env['ir.config_parameter'].sudo().set_param(
+        self.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.sync_fulfillment', 'True')
         self.instance.luumos_shopify_auto_sync_fulfillments = True
         FulfillmentLine = self.env['luumos.shopify.fulfillment.queue.line']

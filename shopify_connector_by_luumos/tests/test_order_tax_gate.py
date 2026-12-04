@@ -148,7 +148,7 @@ class TestLuumosShopifyOrderTaxGate(TransactionCase):
             'default_code': 'TAXGATE-DISCOUNT',
             'type': 'service',
         })
-        self.env['ir.config_parameter'].sudo().set_param(
+        self.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.discount_product_id', str(product.id))
         return product
 

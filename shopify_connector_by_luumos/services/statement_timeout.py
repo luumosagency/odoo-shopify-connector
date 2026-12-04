@@ -26,7 +26,7 @@ LUUMOS_SHOPIFY_STATEMENT_TIMEOUT_DEFAULT = 60000
 
 def _int_param(env, key, default):
     """Read an int ``ir.config_parameter``, falling back loudly, never raising."""
-    raw = env["ir.config_parameter"].sudo().get_param(key, default)
+    raw = env["ir.config_parameter"].sudo().get_str(key, default)
     try:
         return int(str(raw).strip())
     except (TypeError, ValueError):

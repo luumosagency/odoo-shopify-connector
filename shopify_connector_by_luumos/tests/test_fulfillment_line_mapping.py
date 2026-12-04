@@ -132,7 +132,7 @@ class TestLuumosShopifyFulfillmentLineMapping(TransactionCase):
             self.env['stock.move'].create({
                 'product_id': product.id,
                 'product_uom_qty': qty,
-                'product_uom': product.uom_id.id,
+                'uom_id': product.uom_id.id,
                 'picking_id': picking.id,
                 'location_id': picking.location_id.id,
                 'location_dest_id': picking.location_dest_id.id,

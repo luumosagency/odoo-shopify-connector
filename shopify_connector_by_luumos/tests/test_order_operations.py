@@ -504,12 +504,12 @@ class TestLuumosShopifyOrderOperations(TransactionCase):
         """A record of someone else's truth: nobody edits it in passing."""
         for model in ('luumos.shopify.order.fulfillment.order',
                       'luumos.shopify.order.fulfillment', 'luumos.shopify.order.return'):
-            access = self.env['ir.model.access'].search([
+            access = self.env['ir.access'].search([
                 ('model_id.model', '=', model),
                 ('group_id', '=', self.env.ref('base.group_user').id),
             ])
             self.assertTrue(access, 'internal users can read %s' % model)
-            self.assertTrue(access.perm_read)
-            self.assertFalse(access.perm_write, '%s is not theirs to edit' % model)
-            self.assertFalse(access.perm_create)
-            self.assertFalse(access.perm_unlink)
+            self.assertTrue(access.for_read)
+            self.assertFalse(access.for_write, '%s is not theirs to edit' % model)
+            self.assertFalse(access.for_create)
+            self.assertFalse(access.for_unlink)

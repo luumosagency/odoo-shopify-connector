@@ -45,8 +45,8 @@ class ShopifyOAuthController(http.Controller):
         Param = request.env['ir.config_parameter'].sudo()
         Flow = request.env['luumos.shopify.oauth.flow'].sudo()
 
-        client_id = Param.get_param('shopify_connector_by_luumos.oauth_client_id')
-        client_secret = Param.get_param('shopify_connector_by_luumos.oauth_client_secret')
+        client_id = Param.get_str('shopify_connector_by_luumos.oauth_client_id')
+        client_secret = Param.get_str('shopify_connector_by_luumos.oauth_client_secret')
         if not client_id or not client_secret:
             return request.make_response('OAuth app credentials not configured.', status=500)
 
@@ -158,5 +158,5 @@ class ShopifyOAuthController(http.Controller):
             )
 
         # Redirect merchant to the Odoo backend.
-        base_url = Param.get_param('web.base.url', default='').rstrip('/')
+        base_url = Param.get_str('web.base.url', default='').rstrip('/')
         return request.redirect(f'{base_url}/odoo')

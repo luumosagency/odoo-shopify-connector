@@ -25,9 +25,9 @@ class TestLuumosShopify3plCancelFirst(_CancelCase):
         super().setUpClass()
         cls.cc_user = cls.env['res.users'].create({
             'name': 'CC Warehouse', 'login': 'cc_warehouse@example.com'})
-        cls.env['ir.config_parameter'].sudo().set_param(
+        cls.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.cancel_activity_user_id', str(cls.cc_user.id))
-        cls.env['ir.config_parameter'].sudo().set_param(
+        cls.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.sync_order_cancel', '1')
 
     def setUp(self):
@@ -163,7 +163,7 @@ class TestLuumosShopify3plCancelFirst(_CancelCase):
     def test_removing_everything_cancels_at_the_warehouse(self):
         """Once the removal has cancelled every move the delivery is no longer
         open, so the warehouse has to be told before, not after."""
-        self.env['ir.config_parameter'].sudo().set_param(
+        self.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.sync_order_removal', '0')
         order, picking = self._synced_order()
         wizard = self._removal(order, 1.0)

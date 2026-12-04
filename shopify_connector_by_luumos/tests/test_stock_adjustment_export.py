@@ -69,7 +69,7 @@ class _AdjustmentCase(TransactionCase):
             'default_code': 'ADJ-WIDGET',
             'luumos_shopify_inventory_item_id': 'gid://shopify/InventoryItem/99000000009',
         })
-        cls.env['ir.config_parameter'].sudo().set_param(
+        cls.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.sync_stock', 'True')
 
     # -- helpers ----------------------------------------------------------- #
@@ -161,7 +161,7 @@ class TestLuumosShopifyStockAdjustmentSkipReasons(_AdjustmentCase):
         return logs
 
     def test_global_sync_stock_off_is_reported(self):
-        self.env['ir.config_parameter'].sudo().set_param(
+        self.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.sync_stock', False)
         self._adjust(6)
         log = self._assert_skipped('sync_off')

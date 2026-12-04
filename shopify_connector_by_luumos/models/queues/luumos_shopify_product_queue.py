@@ -4,6 +4,7 @@ import json
 import logging
 
 from odoo import fields, models
+from odoo.tools import BinaryValue
 
 from ...services.graphql_ops.product import (
     PRODUCT_HYDRATE,
@@ -793,9 +794,14 @@ class LuumosShopifyProductQueueLine(models.Model):
 
     @staticmethod
     def _luumos_shopify_decode_image(raw):
-        """Decode an Odoo base64 image field to raw bytes. False on any failure."""
+        """Raw bytes of an Odoo image field value. False on any failure.
+
+        Odoo 20 reads a binary field as a ``BinaryValue`` holding the raw
+        content; a base64 string or bytes value is still decoded."""
         if not raw:
             return False
+        if isinstance(raw, BinaryValue):
+            return raw.content or False
         try:
             return base64.b64decode(raw)
         except (ValueError, TypeError):
@@ -1184,7 +1190,7 @@ class LuumosShopifyProductQueueLine(models.Model):
                     product.sudo().write({'image_1920': image_data})
 
     def _luumos_shopify_fetch_image(self, url):
-        """Download an image URL → base64 bytes for image_1920. Returns False
+        """Download an image URL → a base64 string for image_1920. Returns False
         on any failure (never raises — images must not block product import)."""
         try:
             import httpx
@@ -1198,7 +1204,7 @@ class LuumosShopifyProductQueueLine(models.Model):
                 _logger.info('shopify_connector_by_luumos: image fetch %s returned %s',
                              url, response.status_code)
                 return False
-            return base64.b64encode(response.content)
+            return base64.b64encode(response.content).decode()
         except Exception as exc:
             _logger.info('shopify_connector_by_luumos: image fetch failed %s: %s', url, exc)
             return False

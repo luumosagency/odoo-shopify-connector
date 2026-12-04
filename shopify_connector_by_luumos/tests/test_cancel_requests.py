@@ -85,8 +85,8 @@ class TestLuumosShopifyCancelRequests(_RequestMixin, _CancelCase):
     def setUpClass(cls):
         super().setUpClass()
         ICP = cls.env['ir.config_parameter'].sudo()
-        ICP.set_param('shopify_connector_by_luumos.sync_order_cancel', '1')
-        ICP.set_param('shopify_connector_by_luumos.sync_order_removal', '1')
+        ICP.set_str('shopify_connector_by_luumos.sync_order_cancel', '1')
+        ICP.set_str('shopify_connector_by_luumos.sync_order_removal', '1')
         cls.instance.state = 'active'
 
     def test_fetch_stores_open_requests_once(self):
@@ -222,11 +222,11 @@ class TestLuumosShopifyCancelRequests(_RequestMixin, _CancelCase):
         Request._luumos_shopify_cron_process_requests()
         self.assertFalse(shop.calls)
         ICP = self.env['ir.config_parameter'].sudo()
-        ICP.set_param('shopify_connector_by_luumos.process_cancel_requests', '1')
-        ICP.set_param('shopify_connector_by_luumos.sync_order_removal', '0')
+        ICP.set_str('shopify_connector_by_luumos.process_cancel_requests', '1')
+        ICP.set_str('shopify_connector_by_luumos.sync_order_removal', '0')
         Request._luumos_shopify_cron_process_requests()
         self.assertFalse(shop.calls, 'needs Sync Order Removals on too')
-        ICP.set_param('shopify_connector_by_luumos.sync_order_removal', '1')
+        ICP.set_str('shopify_connector_by_luumos.sync_order_removal', '1')
         Request._luumos_shopify_cron_process_requests()
         request = Request.search([('shopify_gid', '=', REQUEST_GID)])
         self.assertEqual(request.state, 'done')
@@ -246,7 +246,7 @@ class TestLuumosShopifyCancelTodoUsers(_CancelCase):
         cls.cc_b = Users.create({'name': 'CC B T19352', 'login': 'cc_b_t19352@example.com'})
 
     def _set(self, value):
-        self.env['ir.config_parameter'].sudo().set_param(self.PARAM, value)
+        self.env['ir.config_parameter'].sudo().set_str(self.PARAM, value)
 
     def test_each_user_gets_the_todo_once(self):
         self._set('%d,%d' % (self.cc_a.id, self.cc_b.id))
@@ -277,7 +277,7 @@ class TestLuumosShopifyCancelTodoUsers(_CancelCase):
             'luumos_shopify_cancel_activity_user_ids': [(6, 0, (self.cc_a | self.cc_b).ids)]})
         settings.set_values()
         self.assertEqual(
-            self.env['ir.config_parameter'].sudo().get_param(self.PARAM),
+            self.env['ir.config_parameter'].sudo().get_str(self.PARAM),
             '%d,%d' % tuple(sorted((self.cc_a | self.cc_b).ids)))
         self.assertEqual(
             self.env['res.config.settings'].create({}).luumos_shopify_cancel_activity_user_ids,
@@ -292,7 +292,7 @@ class TestLuumosShopifyCancelRequests3pl(_RequestMixin, TestLuumosShopify3plCanc
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.env['ir.config_parameter'].sudo().set_param(
+        cls.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.sync_order_removal', '1')
         cls.instance.state = 'active'
 

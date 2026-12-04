@@ -134,10 +134,10 @@ class ShopifyChangelogEntry(models.Model):
         _logger = logging.getLogger(__name__)
 
         Param = self.env['ir.config_parameter'].sudo()
-        if not Param.get_param('shopify_connector_by_luumos.is_changelog_delete'):
+        if not Param.get_bool('shopify_connector_by_luumos.is_changelog_delete'):
             return
         try:
-            days = int(Param.get_param('shopify_connector_by_luumos.shopify_changelog_dlt', default='0') or 0)
+            days = int(Param.get_str('shopify_connector_by_luumos.shopify_changelog_dlt', default='0') or 0)
         except (TypeError, ValueError):
             days = 0
         if not days:

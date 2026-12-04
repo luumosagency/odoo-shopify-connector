@@ -13,6 +13,7 @@
                             <field name="luumos_shopify_instance_id"/>
                             <field name="luumos_shopify_external_id" readonly="1"/>
                             <field name="luumos_shopify_address_gid" readonly="1"/>
+                            <field name="luumos_shopify_company_name"/>
                             <field name="luumos_shopify_tags" widget="many2many_tags"/>
                             <field name="luumos_shopify_accepts_marketing"/>
                         </group>
@@ -33,6 +34,7 @@
         <field name="inherit_id" ref="base.view_partner_address_form"/>
         <field name="arch" type="xml">
             <xpath expr="//field[@name='country_id']" position="after">
+                <field name="luumos_shopify_company_name"/>
                 <field name="luumos_shopify_external_id" string="Shopify GID" readonly="1"/>
                 <field name="luumos_shopify_initial_sync_date"/>
                 <field name="luumos_shopify_last_sync_date"/>

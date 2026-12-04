@@ -1407,7 +1407,7 @@ class LuumosShopifyReturnQueueLineOutbound(models.Model):
         meant would be guessing with the shopper's money. Fall back to the
         default and say so.
         """
-        raw = (self.env['ir.config_parameter'].sudo().get_param(
+        raw = (self.env['ir.config_parameter'].sudo().get_str(
             EXCHANGE_DISCOUNT_PARAM, EXCHANGE_DISCOUNT_DEFAULT) or '').strip().lower()
         if raw not in EXCHANGE_DISCOUNT_MODES:
             _logger.warning(

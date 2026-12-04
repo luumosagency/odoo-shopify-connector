@@ -67,14 +67,14 @@ class TestLuumosShopifyReturnGateAndValidateRace(TransactionCase):
     # -- gate ----------------------------------------------------------- #
 
     def test_sync_returns_off_still_drains_the_outbound_lines(self):
-        self.Param.set_param(SYNC_PARAM, False)
+        self.Param.set_str(SYNC_PARAM, False)
         outbound, inbound = self._line('outbound'), self._line('inbound')
         drained = self._drained()
         self.assertIn(outbound, drained)
         self.assertNotIn(inbound, drained)
 
     def test_sync_returns_on_drains_both_directions(self):
-        self.Param.set_param(SYNC_PARAM, 'True')
+        self.Param.set_str(SYNC_PARAM, 'True')
         outbound, inbound = self._line('outbound'), self._line('inbound')
         drained = self._drained()
         self.assertIn(outbound, drained)
@@ -82,7 +82,15 @@ class TestLuumosShopifyReturnGateAndValidateRace(TransactionCase):
 
     def test_other_queues_stay_fully_gated(self):
         Order = self.env['luumos.shopify.order.queue.line']
-        self.Param.set_param(Order._luumos_shopify_sync_param, False)
+        self.Param.set_str(Order._luumos_shopify_sync_param, False)
+        self.assertIsNone(Order._luumos_shopify_drain_gate_domain())
+
+    def test_a_sync_switched_off_in_settings_gates_its_queue(self):
+        # Settings store a switched-off boolean as the text 'False', which is
+        # truthy; the gate must read it as a boolean.
+        Order = self.env['luumos.shopify.order.queue.line']
+        self.env['res.config.settings'].create({'luumos_shopify_sync_order': False}).execute()
+        self.assertEqual(self.Param.get_str(Order._luumos_shopify_sync_param), 'False')
         self.assertIsNone(Order._luumos_shopify_drain_gate_domain())
 
     def test_saving_settings_keeps_the_return_drain_cron_on(self):
@@ -90,7 +98,7 @@ class TestLuumosShopifyReturnGateAndValidateRace(TransactionCase):
         cron.active = False
         self.env['res.config.settings'].create({'luumos_shopify_sync_return': False}).execute()
         self.assertTrue(cron.active)
-        self.assertFalse(self.Param.get_param(SYNC_PARAM))
+        self.assertFalse(self.Param.get_bool(SYNC_PARAM))
 
     # -- validate race -------------------------------------------------- #
 
@@ -120,7 +128,7 @@ class TestLuumosShopifyReturnGateAndValidateRace(TransactionCase):
     # -- watchdog tick race --------------------------------------------- #
 
     def test_a_tick_that_loses_the_race_is_skipped_quietly(self):
-        self.Param.set_param(LUUMOS_SHOPIFY_WATCHDOG_LAST_TICK_PARAM, OLD_TICK)
+        self.Param.set_str(LUUMOS_SHOPIFY_WATCHDOG_LAST_TICK_PARAM, OLD_TICK)
         Instance = self.env['luumos.shopify.instance']
         with patch.object(type(Instance), '_luumos_shopify_check_queue_cron_health',
                           side_effect=errors.SerializationFailure()), \
@@ -129,5 +137,5 @@ class TestLuumosShopifyReturnGateAndValidateRace(TransactionCase):
             self.assertFalse(Instance._luumos_shopify_watchdog_tick())
         self.assertFalse([r for r in logs.records if r.levelname == 'ERROR'])
         # Rolled back with the savepoint, and the cursor is still usable.
-        self.assertEqual(self.Param.get_param(LUUMOS_SHOPIFY_WATCHDOG_LAST_TICK_PARAM), OLD_TICK)
+        self.assertEqual(self.Param.get_str(LUUMOS_SHOPIFY_WATCHDOG_LAST_TICK_PARAM), OLD_TICK)
         self.env.cr.execute('SELECT 1')

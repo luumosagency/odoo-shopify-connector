@@ -148,7 +148,7 @@ def fetch_and_store_changelog(env):
     number of newly created entries.
     """
     Param = env['ir.config_parameter'].sudo()
-    url = Param.get_param('shopify_connector_by_luumos.changelog_feed_url', default=DEFAULT_FEED_URL)
+    url = Param.get_str('shopify_connector_by_luumos.changelog_feed_url', default=DEFAULT_FEED_URL)
     Entry = env['luumos.shopify.changelog.entry'].sudo()
     Log = env['luumos.shopify.log'].sudo()
 

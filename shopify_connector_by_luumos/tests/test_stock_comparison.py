@@ -13,7 +13,6 @@ items only one side has. These tests pin:
   and the mapping,
 * a location whose read fails is reported without stopping the others.
 """
-import base64
 import csv
 import io
 
@@ -159,7 +158,7 @@ class TestLuumosShopifyStockComparison(TransactionCase):
         self.assertTrue(any('shop_a' in n for n in names))
         self.assertTrue(any('shop_b' in n for n in names))
         csv_b = next(a for a in message.attachment_ids if 'shop_b' in a.name)
-        rows = list(csv.DictReader(io.StringIO(base64.b64decode(csv_b.datas).decode())))
+        rows = list(csv.DictReader(io.StringIO(csv_b.raw.content.decode())))
         ours = [r for r in rows if r['sku'] == 'CMP-MATCH']
         self.assertEqual(ours[0]['status'], 'More in Shopify',
                          'Shop B has no Odoo stock for it')

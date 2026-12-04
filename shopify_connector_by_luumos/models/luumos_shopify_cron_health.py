@@ -26,7 +26,7 @@ import json
 import logging
 
 from odoo import _, api, fields, models
-from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
+from odoo.sql_db import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
 # Plain-Python helpers live in services/ so that importing them from the queue
 # mixin (loaded before luumos_shopify_instance) never drags the luumos.shopify.instance extension
@@ -135,7 +135,7 @@ class LuumosShopifyInstance(models.Model):
         """
         params = self.env["ir.config_parameter"].sudo()
         try:
-            alerted = json.loads(params.get_param(LUUMOS_SHOPIFY_WATCHDOG_STATE_PARAM) or "{}")
+            alerted = json.loads(params.get_str(LUUMOS_SHOPIFY_WATCHDOG_STATE_PARAM) or "{}")
         except ValueError:
             alerted = {}
         if not isinstance(alerted, dict):
@@ -208,7 +208,7 @@ class LuumosShopifyInstance(models.Model):
                 "error",
             )
 
-        params.set_param(LUUMOS_SHOPIFY_WATCHDOG_STATE_PARAM, json.dumps(still_alerted))
+        params.set_str(LUUMOS_SHOPIFY_WATCHDOG_STATE_PARAM, json.dumps(still_alerted))
         return True
 
     @api.model
@@ -225,7 +225,7 @@ class LuumosShopifyInstance(models.Model):
         """
         params = self.env["ir.config_parameter"].sudo()
         now = fields.Datetime.now()
-        last_tick = params.get_param(LUUMOS_SHOPIFY_WATCHDOG_LAST_TICK_PARAM)
+        last_tick = params.get_str(LUUMOS_SHOPIFY_WATCHDOG_LAST_TICK_PARAM)
         if last_tick:
             try:
                 elapsed = (now - fields.Datetime.to_datetime(last_tick)).total_seconds()
@@ -244,7 +244,7 @@ class LuumosShopifyInstance(models.Model):
             # that one parameter, and a concurrent update on it outside the
             # savepoint aborted the drain's whole transaction.
             with self.env.cr.savepoint():
-                params.set_param(
+                params.set_str(
                     LUUMOS_SHOPIFY_WATCHDOG_LAST_TICK_PARAM, fields.Datetime.to_string(now))
                 self._luumos_shopify_check_queue_cron_health()
         except PG_CONCURRENCY_EXCEPTIONS_TO_RETRY:

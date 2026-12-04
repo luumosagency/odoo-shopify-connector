@@ -164,7 +164,7 @@ class TestLuumosShopifyLocationMove(TransactionCase):
         # The write-hook path resolves the instance via _luumos_shopify_resolve_instance,
         # which only returns an ACTIVE instance.
         cls.instance.state = 'active'
-        cls.env['ir.config_parameter'].sudo().set_param(
+        cls.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.sync_fulfillment', '1')
         cls.Mapper = cls.env['luumos.shopify.external.id']
 
@@ -235,7 +235,7 @@ class TestLuumosShopifyLocationMove(TransactionCase):
             self.env['stock.move'].create({
                 'product_id': product.id,
                 'product_uom_qty': 1,
-                'product_uom': product.uom_id.id,
+                'uom_id': product.uom_id.id,
                 'picking_id': picking.id,
                 'location_id': picking.location_id.id,
                 'location_dest_id': picking.location_dest_id.id,

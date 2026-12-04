@@ -47,6 +47,6 @@ class TestLuumosShopifyRoutes(HttpCase):
             response.text[:200])
 
     def test_registered_webhook_url_uses_the_prefix(self):
-        self.env['ir.config_parameter'].sudo().set_param('web.base.url', 'https://odoo.example.com')
+        self.env['ir.config_parameter'].sudo().set_str('web.base.url', 'https://odoo.example.com')
         url = self.env['luumos.shopify.instance']._luumos_shopify_webhook_endpoint_url('orders/create')
         self.assertEqual(url, 'https://odoo.example.com/luumos_shopify/webhook/orders/create')

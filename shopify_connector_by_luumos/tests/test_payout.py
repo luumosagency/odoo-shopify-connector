@@ -91,7 +91,7 @@ class TestLuumosShopifyPayout(TransactionCase):
             'code': 'SHPPO',
             'company_id': cls.env.company.id,
         })
-        cls.env['ir.config_parameter'].sudo().set_param(
+        cls.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.settlement_journal_id', str(cls.journal.id))
 
         cls.order_gid = 'gid://shopify/Order/900000001'
@@ -214,7 +214,7 @@ class TestLuumosShopifyPayout(TransactionCase):
     def test_generate_requires_settlement_journal(self):
         """Missing settlement journal raises a clear UserError."""
         from odoo.exceptions import UserError
-        self.env['ir.config_parameter'].sudo().set_param(
+        self.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.settlement_journal_id', '')
         self._patch_pagination(_txn_nodes(self.order_gid))
         payout = self.Payout._luumos_shopify_import_payouts_for_instance(

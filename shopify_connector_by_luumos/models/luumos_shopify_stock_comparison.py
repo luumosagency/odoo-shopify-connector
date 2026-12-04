@@ -17,7 +17,6 @@ Matching items are counted, not written. Read-only on both sides: nothing is
 written to a product or sent to Shopify. Runs through its own one-shot
 scheduled action, since a big location takes many Shopify pages.
 """
-import base64
 import csv
 import io
 import logging
@@ -222,7 +221,7 @@ class LuumosShopifyInstanceStockComparison(models.Model):
                     attachments |= attachments.create({
                         'name': f'luumos_shopify_stock_{slug}_{stamp}.csv',
                         'type': 'binary',
-                        'datas': base64.b64encode(result.to_csv_bytes()),
+                        'raw': result.to_csv_bytes(),
                         'res_model': self._name,
                         'res_id': self.id,
                         'mimetype': 'text/csv',

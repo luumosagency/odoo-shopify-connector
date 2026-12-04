@@ -548,7 +548,7 @@ class ShopifyInstance(models.Model):
         secret instead. All shops of one custom app share this secret.
         """
         self.ensure_one()
-        return self.env['ir.config_parameter'].sudo().get_param(
+        return self.env['ir.config_parameter'].sudo().get_str(
             'shopify_connector_by_luumos.oauth_client_secret')
 
     def _luumos_shopify_resolve_endpoint(self, api_version=None):
@@ -577,7 +577,7 @@ class ShopifyInstance(models.Model):
     def action_luumos_shopify_open_install(self):
         self.ensure_one()
         Param = self.env['ir.config_parameter'].sudo()
-        client_id = Param.get_param('shopify_connector_by_luumos.oauth_client_id')
+        client_id = Param.get_str('shopify_connector_by_luumos.oauth_client_id')
         if not client_id:
             raise UserError(_(
                 'Configure the Partner-dashboard app credentials first '
@@ -586,7 +586,7 @@ class ShopifyInstance(models.Model):
         if not self.luumos_shopify_shop_domain:
             raise UserError(_('Set the shop domain before initiating install.'))
 
-        scopes = Param.get_param(
+        scopes = Param.get_str(
             'shopify_connector_by_luumos.oauth_scopes',
             default='read_products,write_products,write_files,read_inventory,write_inventory,'
                     'read_locations,read_markets,read_orders,write_orders,read_all_orders,'
@@ -609,7 +609,7 @@ class ShopifyInstance(models.Model):
             'expires_at': fields.Datetime.now() + timedelta(minutes=15),
         })
 
-        base_url = Param.get_param('web.base.url', default='').rstrip('/')
+        base_url = Param.get_str('web.base.url', default='').rstrip('/')
         if not base_url:
             raise UserError(_('System parameter web.base.url is not configured.'))
         redirect_uri = f'{base_url}/luumos_shopify/oauth/callback'
@@ -824,7 +824,7 @@ class ShopifyInstance(models.Model):
     def _luumos_shopify_webhook_endpoint_url(self, topic):
         """Build the public URL Shopify should POST to for a given topic."""
         Param = self.env['ir.config_parameter'].sudo()
-        base_url = Param.get_param('web.base.url', default='').rstrip('/')
+        base_url = Param.get_str('web.base.url', default='').rstrip('/')
         if not base_url:
             raise UserError(_('System parameter web.base.url is not configured.'))
         # Ensure the controller can route by family/event from the path.

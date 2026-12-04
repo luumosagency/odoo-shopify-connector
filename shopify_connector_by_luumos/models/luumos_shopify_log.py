@@ -51,10 +51,10 @@ class ShopifyLog(models.Model):
     def _luumos_shopify_cron_purge_logs(self):
         from datetime import timedelta
         Param = self.env['ir.config_parameter'].sudo()
-        if not Param.get_param('shopify_connector_by_luumos.is_logs_delete'):
+        if not Param.get_bool('shopify_connector_by_luumos.is_logs_delete'):
             return
         try:
-            days = int(Param.get_param('shopify_connector_by_luumos.shopify_logs_dlt', default='0') or 0)
+            days = int(Param.get_str('shopify_connector_by_luumos.shopify_logs_dlt', default='0') or 0)
         except (TypeError, ValueError):
             days = 0
         if not days:

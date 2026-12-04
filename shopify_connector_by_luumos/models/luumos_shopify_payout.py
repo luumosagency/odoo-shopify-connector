@@ -531,7 +531,7 @@ class LuumosShopifyPayout(models.Model):
     def _luumos_shopify_settlement_journal(self):
         """Return the configured settlement (bank) journal or raise."""
         Param = self.env['ir.config_parameter'].sudo()
-        journal_id = Param.get_param(_SETTLEMENT_JOURNAL_PARAM)
+        journal_id = Param.get_str(_SETTLEMENT_JOURNAL_PARAM)
         journal = self.env['account.journal'].browse(int(journal_id)) \
             if journal_id and str(journal_id).isdigit() else False
         if not journal or not journal.exists():

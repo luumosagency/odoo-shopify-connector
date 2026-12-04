@@ -120,8 +120,8 @@ class LuumosShopifyOrderCancelWizard(models.TransientModel):
         if order.picking_ids.filtered(lambda p: p.state == 'done'):
             raise UserError(_('A delivery of this order is already done. A shipped '
                               'order cannot be cancelled — create a return instead.'))
-        enabled = self.env['ir.config_parameter'].sudo().get_param(
-            CANCEL_SYNC_PARAM) in ('1', 'True', 'true')
+        enabled = self.env['ir.config_parameter'].sudo().get_bool(
+            CANCEL_SYNC_PARAM)
         if not enabled:
             raise UserError(_('"Sync Order Cancels" is off in the Shopify settings, so '
                               'nothing was cancelled. Enable it to cancel orders in '

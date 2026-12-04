@@ -239,7 +239,7 @@ class LuumosShopifyOrderRemovalWizard(models.TransientModel):
             to_remove -= cut
 
     def _discount_product(self):
-        raw = self.env['ir.config_parameter'].sudo().get_param(
+        raw = self.env['ir.config_parameter'].sudo().get_str(
             'shopify_connector_by_luumos.discount_product_id')
         if not raw:
             return self.env['product.product']
@@ -322,8 +322,8 @@ class LuumosShopifyOrderRemovalWizard(models.TransientModel):
                 'The Odoo credit note owns the refund; refund the customer in '
                 'Shopify by hand if needed.'))
             return False
-        enabled = self.env['ir.config_parameter'].sudo().get_param(
-            REMOVAL_SYNC_PARAM) in ('1', 'True', 'true')
+        enabled = self.env['ir.config_parameter'].sudo().get_bool(
+            REMOVAL_SYNC_PARAM)
         if not enabled:
             order.message_post(body=Markup('<p>%s</p>') % _(
                 'The Odoo credit note owns the refund; no Shopify refund was '

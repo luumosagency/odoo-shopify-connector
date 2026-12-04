@@ -65,7 +65,7 @@ class TestLuumosShopifyStockExportedFigure(TransactionCase):
             'move_ids': [(0, 0, {
                 'product_id': self.variant.id,
                 'product_uom_qty': quantity,
-                'product_uom': self.variant.uom_id.id,
+                'uom_id': self.variant.uom_id.id,
                 'location_id': self.warehouse.lot_stock_id.id,
                 'location_dest_id': self.env.ref(
                     'stock.stock_location_customers').id,
@@ -85,7 +85,7 @@ class TestLuumosShopifyStockExportedFigure(TransactionCase):
             'move_ids': [(0, 0, {
                 'product_id': self.variant.id,
                 'product_uom_qty': quantity,
-                'product_uom': self.variant.uom_id.id,
+                'uom_id': self.variant.uom_id.id,
                 'location_id': self.env.ref('stock.stock_location_suppliers').id,
                 'location_dest_id': self.warehouse.lot_stock_id.id,
             })],

@@ -30,9 +30,9 @@ from datetime import timedelta
 from markupsafe import Markup, escape
 from psycopg2.errors import InFailedSqlTransaction
 
-from odoo import _, api, fields, models, tools
+from odoo import _, api, fields, models
 from odoo.exceptions import UserError
-from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
+from odoo.sql_db import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
 from ...services.graphql_client import ShopifyAPIError
 from ...services.statement_timeout import luumos_shopify_apply_statement_timeout
@@ -253,7 +253,7 @@ class LuumosShopifyQueueLineMixin(models.AbstractModel):
         return list(self._luumos_shopify_record_ref_selection_cached(self.env.lang or 'en_US'))
 
     @api.model
-    @tools.ormcache('lang')
+    @api.ormcache('lang')
     def _luumos_shopify_record_ref_selection_cached(self, lang):
         models = set(LUUMOS_SHOPIFY_RECORD_REF_BASE_MODELS)
         self.env.cr.execute(
@@ -1188,7 +1188,7 @@ class LuumosShopifyQueueLineMixin(models.AbstractModel):
         if not self._luumos_shopify_sync_param:
             return []
         Param = self.env['ir.config_parameter'].sudo()
-        if Param.get_param(self._luumos_shopify_sync_param):
+        if Param.get_bool(self._luumos_shopify_sync_param):
             return []
         if self._luumos_shopify_toggle_gates_inbound_only:
             return [('direction', '=', 'outbound')]
@@ -1314,12 +1314,12 @@ class LuumosShopifyQueueLineMixin(models.AbstractModel):
     def _luumos_shopify_cron_purge_done(self):
         """Delete this entity's `done` lines older than its retention window."""
         Param = self.env['ir.config_parameter'].sudo()
-        if not Param.get_param('shopify_connector_by_luumos.is_queue_delete'):
+        if not Param.get_bool('shopify_connector_by_luumos.is_queue_delete'):
             return
         if not self._luumos_shopify_purge_param:
             return
         try:
-            days = int(Param.get_param(self._luumos_shopify_purge_param, default='0') or 0)
+            days = int(Param.get_str(self._luumos_shopify_purge_param, default='0') or 0)
         except (TypeError, ValueError):
             days = 0
         if not days:

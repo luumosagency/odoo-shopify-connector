@@ -93,7 +93,7 @@ class ShopifyWebhookController(http.Controller):
 
     def _luumos_shopify_wake_cancel_requests(self):
         ICP = request.env['ir.config_parameter'].sudo()
-        if ICP.get_param('shopify_connector_by_luumos.process_cancel_requests') in ('1', 'True', 'true'):
+        if ICP.get_bool('shopify_connector_by_luumos.process_cancel_requests'):
             cron = request.env.ref(
                 'shopify_connector_by_luumos.ir_cron_luumos_shopify_process_cancel_requests',
                 raise_if_not_found=False)
@@ -236,7 +236,7 @@ class ShopifyWebhookController(http.Controller):
 
         # Global sync toggle — if this sync is off, ack so Shopify stops
         # retrying, but don't enqueue.
-        if not request.env['ir.config_parameter'].sudo().get_param(sync_param):
+        if not request.env['ir.config_parameter'].sudo().get_bool(sync_param):
             return self._ack()
 
         try:

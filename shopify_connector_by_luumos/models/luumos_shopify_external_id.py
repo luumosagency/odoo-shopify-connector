@@ -65,7 +65,7 @@ class ShopifyExternalId(models.Model):
                 unseen.add(model)
         records = super().create(vals_list)
         if unseen:
-            self.env.registry.clear_cache()
+            self.env.transaction.invalidate_ormcache()
         return records
 
     @api.constrains('res_model')

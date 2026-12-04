@@ -191,7 +191,7 @@ class TestLuumosShopifyOrderImport(TransactionCase):
             'default_code': 'LUUMOS-SHOPIFY-DISCOUNT',
             'type': 'service',
         })
-        self.env['ir.config_parameter'].sudo().set_param(
+        self.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.discount_product_id', str(product.id))
         return product
 
@@ -283,7 +283,7 @@ class TestLuumosShopifyOrderImport(TransactionCase):
         """No discount product configured → the handler falls back to a native
         per-line % discount (total stays correct, never mis-booked); no separate
         discount line appears."""
-        self.env['ir.config_parameter'].sudo().set_param(
+        self.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.discount_product_id', '')
         # A ``shopifydiscountproduct`` product is the second fallback; a DB
         # that has one must not turn this into a discount-line test.
@@ -309,7 +309,7 @@ class TestLuumosShopifyOrderImport(TransactionCase):
     def test_line_discount_falls_back_to_ept_discount_product(self):
         """No configured product, but a ``shopifydiscountproduct`` exists →
         the discount is booked as a separate negative line on it, not a %."""
-        self.env['ir.config_parameter'].sudo().set_param(
+        self.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.discount_product_id', '')
         self.env['product.product'].search(
             [('default_code', '=ilike', 'shopifydiscountproduct')]).write(

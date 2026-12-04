@@ -11,7 +11,7 @@ from datetime import timedelta
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 from odoo.fields import Domain
-from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
+from odoo.sql_db import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
 from .mixins.luumos_shopify_queue_constants import PRIORITY_CRON
 from ..services.graphql_ops.fulfillment import (
@@ -208,7 +208,7 @@ class StockPicking(models.Model):
     def _luumos_shopify_order_edit_hold_minutes(self):
         """Minutes a new Shopify order is held back from the warehouse, so the
         customer can still edit it. 0 switches the hold off."""
-        raw = self.env['ir.config_parameter'].sudo().get_param(
+        raw = self.env['ir.config_parameter'].sudo().get_str(
             ORDER_EDIT_HOLD_PARAM, ORDER_EDIT_HOLD_DEFAULT)
         try:
             return max(int(raw), 0)
@@ -365,7 +365,7 @@ class StockPicking(models.Model):
             # duplicate it. This is the fulfillment-side analogue of the order
             # `luumos_shopify_skip_outbound` guard.
             return
-        if not self.env['ir.config_parameter'].sudo().get_param('shopify_connector_by_luumos.sync_fulfillment'):
+        if not self.env['ir.config_parameter'].sudo().get_bool('shopify_connector_by_luumos.sync_fulfillment'):
             return
         Queue = self.env['luumos.shopify.fulfillment.queue']
         Line = self.env['luumos.shopify.fulfillment.queue.line']
@@ -672,7 +672,7 @@ class StockPicking(models.Model):
         skips when the FO already sits at that location. An unresolved location
         mapping logs + skips here (the picking write is never broken).
         """
-        if not self.env['ir.config_parameter'].sudo().get_param(
+        if not self.env['ir.config_parameter'].sudo().get_bool(
                 'shopify_connector_by_luumos.sync_fulfillment'):
             return
         Queue = self.env['luumos.shopify.fulfillment.queue']

@@ -194,7 +194,7 @@ class TestLuumosShopifyRoundingQuantity(TestLuumosShopifyRoundingReconcile):
             'invoice_policy': 'order',
             'taxes_id': [(6, 0, [])],
         })
-        self.env['ir.config_parameter'].sudo().set_param(
+        self.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.rounding_product_id', str(rounding.id))
         return rounding
 
@@ -682,7 +682,7 @@ class TestLuumosShopifyShippingLineTax(TestLuumosShopifyRoundingReconcile):
             'invoice_policy': 'order',
             'taxes_id': [(6, 0, [])],
         })
-        cls.env['ir.config_parameter'].sudo().set_param(
+        cls.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.shipping_product_id', str(cls.shipping_product.id))
 
     @staticmethod

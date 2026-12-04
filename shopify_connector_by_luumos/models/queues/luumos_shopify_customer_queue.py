@@ -413,8 +413,8 @@ class LuumosShopifyCustomerQueueLine(models.Model):
             address['firstName'] = first_name
         if last_name:
             address['lastName'] = last_name
-        # company_name (free text) or a parent company's name.
-        company = getattr(partner, 'company_name', False) or (
+        # The Shopify address's own company line, or a parent company's name.
+        company = partner.luumos_shopify_company_name or (
             partner.parent_id.name if partner.parent_id and partner.parent_id.is_company else False)
         if company:
             address['company'] = company
@@ -718,7 +718,7 @@ class LuumosShopifyCustomerQueueLine(models.Model):
             'phone': addr.get('phone') or False,
         })
         if addr.get('company'):
-            vals['company_name'] = addr['company']
+            vals['luumos_shopify_company_name'] = addr['company']
         # Carry the parent's email down so the address contact is reachable.
         if parent.email:
             vals['email'] = parent.email

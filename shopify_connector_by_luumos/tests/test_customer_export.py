@@ -138,6 +138,13 @@ class TestLuumosShopifyCustomerExport(TransactionCase):
 
     # -- tests --------------------------------------------------------- #
 
+    def test_the_shopify_address_company_goes_back_out(self):
+        """Odoo 20 has no res.partner.company_name: the company line of an
+        imported Shopify address is kept on the contact and exported again."""
+        partner = self._make_partner(luumos_shopify_company_name='Tanzschule Muster AG')
+        address = self._make_line(partner)._luumos_shopify_mailing_address_input(partner)
+        self.assertEqual(address['company'], 'Tanzschule Muster AG')
+
     def test_export_create_new_email(self):
         """No GID, email search returns none → customerCreate; GID stored +
         stamped; addresses included on create; firstName/lastName split."""

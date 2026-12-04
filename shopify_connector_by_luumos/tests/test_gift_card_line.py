@@ -44,7 +44,7 @@ class TestLuumosShopifyGiftCardLine(TransactionCase):
         cls.Queue = cls.env['luumos.shopify.order.queue.line']
 
     def _set_giftcard_product(self, product):
-        self.env['ir.config_parameter'].sudo().set_param(
+        self.env['ir.config_parameter'].sudo().set_str(
             'shopify_connector_by_luumos.giftcard_product_id',
             str(product.id) if product else '')
 
