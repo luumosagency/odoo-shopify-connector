@@ -29,7 +29,7 @@ def _fresh_stats():
 
 
 @tagged('post_install', '-at_install')
-class TestLuumosShopifyProductMigration(TransactionCase):
+class TestLuumosShopifyLinkExistingProducts(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
@@ -37,7 +37,7 @@ class TestLuumosShopifyProductMigration(TransactionCase):
         cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Product Migration Test Shop',
             'company_id': cls.env.company.id,
-            'luumos_shopify_shop_domain': 'product-migration-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'product-link-test.myshopify.com',
             'state': 'active',
         })
         cls.Product = cls.env['product.product']

@@ -4,7 +4,7 @@ from . import test_product_import
 from . import test_customer_import
 from . import test_customer_name_guard
 from . import test_customer_tags
-from . import test_customer_migration
+from . import test_link_existing_customers
 from . import test_order_import
 from . import test_api_version_setup
 from . import test_order_rounding_reconcile
@@ -39,7 +39,7 @@ from . import test_result_summary
 from . import test_order_removal_replacement_outbound
 from . import test_order_export_outbound
 from . import test_carrier_choice
-from . import test_product_migration
+from . import test_link_existing_products
 from . import test_records_status
 from . import test_order_removal_replacement_wizard
 from . import test_order_cancel
@@ -81,7 +81,7 @@ from . import test_backfill_paged
 from . import test_company_partner_guard
 from . import test_staff_partner_guard
 from . import test_address_dedup
-from . import test_manual_migration
+from . import test_link_picked_records
 from . import test_order_mail_events
 from . import test_exchange_checkout_fee
 from . import test_graphql_client_bookkeeping

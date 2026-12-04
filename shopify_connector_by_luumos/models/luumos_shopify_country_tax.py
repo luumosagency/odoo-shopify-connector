@@ -22,7 +22,7 @@ class ShopifyV2CountryTax(models.Model):
     )
     country_id = fields.Many2one('res.country', string='Ship-to Country', required=True)
     country_code = fields.Char(related='country_id.code', store=True)
-    # Relation named explicitly: the 18.0.2.112.0 migration copies rows into it.
+    # Relation named explicitly, so the table name never depends on the model name.
     tax_ids = fields.Many2many(
         'account.tax', 'luumos_shopify_country_tax_account_tax_rel',
         'country_tax_id', 'tax_id', string='Taxes',

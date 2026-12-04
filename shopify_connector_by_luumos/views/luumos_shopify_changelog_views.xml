@@ -109,6 +109,12 @@
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="luumos_shopify_changelog_entry_view_search"/>
         <field name="context">{'search_default_unread': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">No changelog entries yet</p>
+            <p>
+                A daily scheduled action copies Shopify's Admin API changelog here and flags the entries that affect the API version your stores use.
+            </p>
+        </field>
     </record>
 
     <record id="action_luumos_shopify_changelog_fetch_now" model="ir.actions.server">

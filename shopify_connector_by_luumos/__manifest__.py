@@ -78,11 +78,6 @@ Core capabilities:
         'views/luumos_shopify_menus.xml',
         'views/luumos_shopify_records_menus.xml',
     ],
-    'assets': {
-        'web.assets_backend': [
-            'shopify_connector_by_luumos/static/src/scss/luumos_shopify_button.scss',
-        ],
-    },
     'installable': True,
     'application': True,
     'auto_install': False,

@@ -20,7 +20,7 @@
                      the refund is recorded, so a fresh credit note would
                      never show the button. -->
                 <button name="action_luumos_shopify_close_return" type="object"
-                        string="Close and Refund" class="luumos_shopify_button"
+                        string="Close and Refund" class="btn-secondary"
                         invisible="not luumos_shopify_can_close_return"/>
             </xpath>
             <xpath expr="//page[@id='other_tab']" position="after">

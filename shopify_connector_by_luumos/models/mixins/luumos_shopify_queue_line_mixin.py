@@ -1116,7 +1116,7 @@ class LuumosShopifyQueueLineMixin(models.AbstractModel):
     def _luumos_shopify_schedule_mail_events(self, order):
         """Have the Shopify emails of ``order`` read into its chatter.
 
-        Bulk lines (backfills, migrations) skip it: a historic import is not a
+        Bulk lines (backfills, bulk imports) skip it: a historic import is not a
         moment Shopify sent anybody an email.
         """
         self.ensure_one()

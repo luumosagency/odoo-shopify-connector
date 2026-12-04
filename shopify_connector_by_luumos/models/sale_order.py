@@ -4,7 +4,7 @@
 Note on field naming: fields on STANDARD Odoo models use the `luumos_shopify_*` prefix
 so they never collide with the bare `shopify_*` columns other Shopify
 integrations commonly add to sale.order. Where such columns exist they are
-read (never written) by the migration backfills on luumos.shopify.instance, always
+read (never written) by the link backfills on luumos.shopify.instance, always
 behind a ``'shopify_order_id' in SaleOrder._fields`` guard because this module
 does not depend on any other Shopify module.
 """
@@ -2404,12 +2404,12 @@ class SaleOrderLine(models.Model):
     # The outbound return operations (returnProcess / returnClose) address a
     # return LINE, and the payload is built by walking credit note line ->
     # sale_line_ids -> ReturnLineItem GID. Two id spaces answer that walk and
-    # a migrated database may contain both:
+    # a database that ran another integration before may contain both:
     #
     # * native — the inbound return queue stamps the GID on the return
     #   ``stock.move`` (``luumos_shopify_return_line_id``) and points the move back here
     #   via ``luumos_shopify_return_sale_line_id``;
-    # * migrated — another integration may have written a BARE NUMERIC
+    # * imported — another integration may have written a BARE NUMERIC
     #   ReturnLineItem id onto the negative return line as
     #   ``shopify_return_line_id``, and the Return header as
     #   ``shopify_return_id``.
@@ -2417,7 +2417,7 @@ class SaleOrderLine(models.Model):
     # Reading those columns through ``_fields`` (never importing the module,
     # which ``shopify_connector_by_luumos`` does not depend on) is the same
     # soft feature-detect the line backfill uses. It is
-    # deliberately a READER, not a data migration: re-stamping thousands of
+    # deliberately a READER, not a rewrite of old data: re-stamping thousands of
     # historical return lines would risk pairing the wrong ReturnLineItem with
     # the wrong move, and "a wrong id is worse than a blank one".
 
@@ -2475,7 +2475,7 @@ class SaleOrderLine(models.Model):
         """The positive line these goods were sold on — the FK, then a copied id.
 
         This module links a credit line to its origin with a real foreign key.
-        Data migrated from another integration may instead carry a COPY of the
+        Data imported by another integration may instead carry a COPY of the
         positive line's Shopify LineItem id on the negative line as
         ``shopify_line_id``. Such a return reaches the outbound payload with the
         link PRESENT but not in the foreign key, and the create would refuse it

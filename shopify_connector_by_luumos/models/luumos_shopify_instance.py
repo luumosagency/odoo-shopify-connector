@@ -1616,7 +1616,7 @@ class ShopifyInstance(models.Model):
         )
 
     # ------------------------------------------------------------------ #
-    #  Catalog migration import (Shopify → Odoo, match-only)              #
+    #  Link existing products (Shopify → Odoo, match-only)                #
     # ------------------------------------------------------------------ #
 
     _SHOPIFY_PRODUCTS_QUERY = """
@@ -1687,8 +1687,8 @@ class ShopifyInstance(models.Model):
             while True:
                 page += 1
                 try:
-                    # Match ACTIVE Shopify products only (migration links live
-                    # catalog to Odoo by SKU; draft/archived are excluded).
+                    # Match ACTIVE Shopify products only (linking connects the
+                    # live catalog to Odoo by SKU; draft/archived are excluded).
                     result = client.execute(
                         self._SHOPIFY_PRODUCTS_QUERY,
                         {'cursor': cursor, 'query': 'status:active'},
@@ -2023,7 +2023,7 @@ class ShopifyInstance(models.Model):
         self.write({'luumos_shopify_product_backfill_cursor': False})
 
     # ------------------------------------------------------------------ #
-    #  Customer migration import (match existing Odoo contacts)            #
+    #  Link existing customers (match existing Odoo contacts)             #
     # ------------------------------------------------------------------ #
 
     def _luumos_shopify_import_customers(self):
@@ -2239,14 +2239,14 @@ class ShopifyInstance(models.Model):
         return (response.get('data') or {}).get('order') or None
 
     # ------------------------------------------------------------------ #
-    #  Per-record migration (Manual Operations → Migration)               #
+    #  Link picked records (Import / Export → Link to Shopify)            #
     # ------------------------------------------------------------------ #
     #
-    # The Products / Customers / Migration tabs stamp the whole shop. These run
-    # the same matchers and stampers on records picked by hand, so one order
-    # (lines, deliveries and payments included), one product or one contact
-    # can be migrated, or re-checked, on its own. Same rules: never overwrite,
-    # never guess. The bulk cursors and "last run" fields are left alone.
+    # The Products and Customers tabs link the whole shop. These run the same
+    # matchers and stampers on records picked by hand, so one product or one
+    # contact can be linked, or re-checked, on its own. Same rules: never
+    # overwrite, never guess. The bulk cursors and "last run" fields are left
+    # alone.
 
     def _luumos_shopify_without_writes(self, run):
         """``run()``'s result with every write it made rolled back: the preview
@@ -2262,14 +2262,14 @@ class ShopifyInstance(models.Model):
         value = value.replace('\\', '\\\\').replace('"', '\\"')
         return '%s:"%s"' % (field, value)
 
-    def _luumos_shopify_migrate_customers(self, partners, dry_run=False):
+    def _luumos_shopify_link_existing_customers(self, partners, dry_run=False):
         """Link hand-picked contacts to their Shopify customer: one Shopify
         search per contact by the Customer Match Field, then the Customers
         tab's matcher (``_luumos_shopify_match_customer``). One line per contact."""
         self._luumos_shopify_backfill_start()
         if dry_run:
             return 'DRY RUN (nothing written) — ' + self._luumos_shopify_without_writes(
-                lambda: self._luumos_shopify_migrate_customers(partners))
+                lambda: self._luumos_shopify_link_existing_customers(partners))
         from ..services.graphql_ops.customer import CUSTOMERS_MIGRATION_QUERY
         Log = self.env['luumos.shopify.log']
         client = self._luumos_shopify_get_client()
@@ -2326,7 +2326,7 @@ class ShopifyInstance(models.Model):
                 f'Already linked: {stats["already_linked"]} / '
                 f'Conflicts: {stats["conflicts"]}\n' + '\n'.join(notes))
 
-    def _luumos_shopify_migrate_products(self, templates, dry_run=False):
+    def _luumos_shopify_link_existing_products(self, templates, dry_run=False):
         """Link hand-picked products to Shopify: one Shopify search per variant
         by the Product Match Field, then the Products tab's variant matcher and
         template pass. Unlike the tab's import, draft and archived Shopify
@@ -2334,7 +2334,7 @@ class ShopifyInstance(models.Model):
         self._luumos_shopify_backfill_start()
         if dry_run:
             return 'DRY RUN (nothing written) — ' + self._luumos_shopify_without_writes(
-                lambda: self._luumos_shopify_migrate_products(templates))
+                lambda: self._luumos_shopify_link_existing_products(templates))
         Variant = self.env['product.product'].sudo()
         Log = self.env['luumos.shopify.log']
         client = self._luumos_shopify_get_client()
