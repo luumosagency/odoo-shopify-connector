@@ -2,7 +2,7 @@
 """Network-free tests for the connector-native Remove Items / Replace Items
 wizards.
 
-Replacement — confirming the wizard adds a zero-price ``is_replacement`` line,
+Replacement — confirming the wizard adds a zero-price ``shpfy_is_replacement`` line,
 procures an outgoing delivery stamped with the instance, tags the order and
 enqueues ONE ``shpfy.order.replacement.queue.line`` carrying the payload
 contract (sale_line_id / variant GID / quantity) keyed by the order GID.
@@ -83,7 +83,7 @@ class TestShpfyOrderReplacementWizard(_WizardCase):
             })
         wizard.action_confirm_replacement()
 
-        new_sol = order.order_line.filtered('is_replacement')
+        new_sol = order.order_line.filtered('shpfy_is_replacement')
         self.assertEqual(len(new_sol), 1)
         self.assertEqual(new_sol.price_unit, 0.0)
         self.assertEqual(new_sol.product_uom_qty, 2.0)
@@ -113,7 +113,7 @@ class TestShpfyOrderReplacementWizard(_WizardCase):
                 'line_ids': [(0, 0, {'product_id': self.product.id, 'quantity': qty})],
             })
         wizard.action_confirm_replacement()
-        return order.order_line.filtered('is_replacement')
+        return order.order_line.filtered('shpfy_is_replacement')
 
     def test_confirm_posts_a_paid_zero_invoice_for_the_replacement_only(self):
         order, sol = self._make_order()

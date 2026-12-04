@@ -2160,7 +2160,7 @@ class SaleOrder(models.Model):
         services = []
         if order_line not in all_order_lines:
             return services
-        if 'is_replacement' in order_line._fields and order_line.is_replacement:
+        if order_line.shpfy_is_replacement:
             return services
         line_index = all_order_lines.index(order_line)
         svc_index = line_index
@@ -2169,7 +2169,7 @@ class SaleOrder(models.Model):
             if svc_index >= len(all_order_lines):
                 break
             svc_line = all_order_lines[svc_index]
-            if 'is_replacement' in svc_line._fields and svc_line.is_replacement:
+            if svc_line.shpfy_is_replacement:
                 continue
             code = (svc_line.product_id.default_code or '').strip().lower()
             blocked = code.startswith('shopify') and code != 'shopifydiscountproduct'
@@ -2329,7 +2329,7 @@ class SaleOrderLine(models.Model):
         help='This line was imported from a Shopify gift-card line item, not '
              'from a regular product variant.')
     # Zero-price line added by the Replace Items wizard.
-    is_replacement = fields.Boolean(
+    shpfy_is_replacement = fields.Boolean(
         string='Replacement Line', copy=False,
         help='Zero-price line added by the Shopify Replace Items wizard; maps to '
              'the Shopify order-edit line item.')

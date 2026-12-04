@@ -59,7 +59,7 @@ class StockPicking(models.Model):
         help='Most recent successful sync of this transfer with Shopify '
              '(fulfillment order, fulfillment, or tracking refresh).')
     # Replacement: delivery of lines added by the Replace Items wizard
-    # (``sale.order.line.is_replacement``). Exchange: delivery of the lines an
+    # (``sale.order.line.shpfy_is_replacement``). Exchange: delivery of the lines an
     # exchange ships out (``sale.order.line.shpfy_exchange_return_picking_id``).
     # A bridge that marks exchanges its own way extends
     # ``_shpfy_delivery_kind_domains``. Non-stored + ``search`` so the Records
@@ -80,7 +80,7 @@ class StockPicking(models.Model):
         its own marker with ``expression.OR`` on the kind it knows."""
         return {
             'exchange': [('move_ids.sale_line_id.shpfy_exchange_return_picking_id', '!=', False)],
-            'replacement': [('move_ids.sale_line_id.is_replacement', '=', True)],
+            'replacement': [('move_ids.sale_line_id.shpfy_is_replacement', '=', True)],
         }
 
     def _shpfy_compute_delivery_kind(self):

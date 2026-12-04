@@ -3,7 +3,7 @@
 
 On confirm it:
 
-1. adds one zero-price ``sale.order.line`` per product (flag ``is_replacement``),
+1. adds one zero-price ``sale.order.line`` per product (flag ``shpfy_is_replacement``),
    which procures a new outgoing delivery at customer value 0;
 2. stamps the delivery with the order's Shopify instance (belt and braces for
    the fulfillment export), hands it to ``_shpfy_tag_replacement_delivery``
@@ -59,7 +59,7 @@ class ShpfyOrderReplacementWizard(models.TransientModel):
             for sol in order.order_line:
                 product = sol.product_id
                 if (sol.display_type or not product or product.type != 'consu'
-                        or sol.is_replacement or product.id in seen):
+                        or sol.shpfy_is_replacement or product.id in seen):
                     continue
                 seen.add(product.id)
                 lines.append((0, 0, {'product_id': product.id, 'quantity': 0.0}))
@@ -96,7 +96,7 @@ class ShpfyOrderReplacementWizard(models.TransientModel):
                 'price_unit': 0.0,
                 'discount': 0.0,
                 'name': _('[Replacement] %s') % wline.product_id.display_name,
-                'is_replacement': True,
+                'shpfy_is_replacement': True,
             }
             taxes = self._replacement_taxes(order, wline.product_id)
             if taxes:
@@ -182,11 +182,11 @@ class ShpfyOrderReplacementWizard(models.TransientModel):
         first product line with taxes; empty (default compute) when none.
         """
         template = order.order_line.filtered(
-            lambda l: not l.display_type and not l.is_replacement
+            lambda l: not l.display_type and not l.shpfy_is_replacement
             and l.product_id == product and l.tax_id)[:1]
         if not template:
             template = order.order_line.filtered(
-                lambda l: not l.display_type and not l.is_replacement
+                lambda l: not l.display_type and not l.shpfy_is_replacement
                 and l.product_id.type == 'consu' and l.tax_id)[:1]
         return template.tax_id
 

@@ -204,13 +204,13 @@ class TestShpfyReturnCreditLines(TestShpfyRefundReturn):
             'type': 'service'})
         order = self._order([
             self._beanie(),
-            dict(self._beanie(), price_unit=0.0, is_replacement=True),
+            dict(self._beanie(), price_unit=0.0, shpfy_is_replacement=True),
             {'product_id': discount.id, 'name': 'Discount',
              'product_uom_qty': 1, 'price_unit': -20.0},
         ])
         lines = list(order.order_line)
         paid, repl, disc = lines
-        self.assertTrue(repl.is_replacement)
+        self.assertTrue(repl.shpfy_is_replacement)
         self.assertEqual(order._shpfy_adjacent_service_lines(lines, paid), [disc])
         self.assertEqual(order._shpfy_adjacent_service_lines(lines, repl), [])
 
