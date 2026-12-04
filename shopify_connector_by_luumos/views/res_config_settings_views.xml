@@ -6,175 +6,141 @@
         <field name="inherit_id" ref="base.res_config_settings_view_form"/>
         <field name="arch" type="xml">
             <xpath expr="//form" position="inside">
-                <app data-string="Shopify Connector" string="Shopify Connector" name="shopify_connector_by_luumos"
+                <app data-string="Shopify" string="Shopify" name="shopify_connector_by_luumos"
                      groups="shopify_connector_by_luumos.group_luumos_shopify_manager">
-                    <block title="OAuth App Credentials"
-                           help="Configure your Partner-dashboard custom-distribution app credentials.">
-                        <setting>
+                    <block title="Shopify App"
+                           help="The Shopify app Odoo connects through. One app can be installed in several stores. Add stores under Shopify &gt; Stores.">
+                        <setting help="From your app's client credentials in Shopify.">
                             <field name="luumos_shopify_oauth_client_id"/>
                         </setting>
-                        <setting>
+                        <setting help="Also used to verify that webhooks really come from Shopify.">
                             <field name="luumos_shopify_oauth_client_secret" password="True"/>
                         </setting>
-                        <setting>
-                            <field name="luumos_shopify_oauth_scopes"/>
+                        <setting help="Requested when a store is connected. Reconnect each store after changing them.">
+                            <field name="luumos_shopify_oauth_scopes" class="w-100"/>
                         </setting>
                     </block>
-                    <block title="Sync Activation"
-                           help="One switch per sync. Flipping a toggle ON activates that entity's drain cron (and OFF stops it) — this is the single control, no separate Scheduled Action step. Off by default. A sync whose handler isn't built yet stays locked. Per-instance flags on each Shopify instance act as a second layer (a sync runs only if both allow).">
-                        <setting string="Sync Orders"
-                                 help="Import orders from Shopify → confirm, invoice and register payment. Also gates the order webhooks (orders/create, orders/paid, …).">
-                            <field name="luumos_shopify_order_ready" invisible="1"/>
-                            <field name="luumos_shopify_sync_order" widget="boolean_toggle" readonly="not luumos_shopify_order_ready"/>
-                            <div class="text-warning" invisible="luumos_shopify_order_ready">Handler not built yet — unlocks once it is available.</div>
+                    <block title="What to Sync"
+                           help="Each switch starts or stops one data flow for all stores. A store can opt out of a flow on its own Syncs tab.">
+                        <setting help="Import Shopify orders as sales orders, then confirm, invoice and register the payment.">
+                            <field name="luumos_shopify_sync_order"/>
                         </setting>
-                        <setting string="Sync Fulfillments"
-                                 help="Push Odoo delivery tracking to Shopify and ingest fulfillment webhooks.">
-                            <field name="luumos_shopify_fulfillment_ready" invisible="1"/>
-                            <field name="luumos_shopify_sync_fulfillment" widget="boolean_toggle" readonly="not luumos_shopify_fulfillment_ready"/>
-                            <div class="text-warning" invisible="luumos_shopify_fulfillment_ready">Handler not built yet — unlocks once it is available.</div>
+                        <setting help="Send validated deliveries to Shopify with their tracking numbers.">
+                            <field name="luumos_shopify_sync_fulfillment"/>
                         </setting>
-                        <setting string="Sync Returns"
-                                 help="Run the return queue, both directions. Inbound: import Shopify returns as Odoo return pickings. Outbound: once the return is received and its credit note posted, run returnProcess with the refund and then close the return (two separate calls — the close only fires when the money is confirmed), and cancel a Shopify return whose Odoo transfer was called off. A credit note spanning several Shopify returns is split into one queued close per return. The outbound push is additionally gated per instance by &quot;Finish returns in Shopify from Odoo&quot;; OFF there, refund and close the return in the Shopify admin by hand.">
-                            <field name="luumos_shopify_return_ready" invisible="1"/>
-                            <field name="luumos_shopify_sync_return" widget="boolean_toggle" readonly="not luumos_shopify_return_ready"/>
-                            <div class="text-warning" invisible="luumos_shopify_return_ready">Handler not built yet — unlocks once it is available.</div>
+                        <setting help="Send stock changes to Shopify for every mapped location.">
+                            <field name="luumos_shopify_sync_stock"/>
                         </setting>
-                        <setting string="Sync Refunds"
-                                 help="Import Shopify refunds as Odoo credit notes.">
-                            <field name="luumos_shopify_refund_ready" invisible="1"/>
-                            <field name="luumos_shopify_sync_refund" widget="boolean_toggle" readonly="not luumos_shopify_refund_ready"/>
-                            <div class="text-warning" invisible="luumos_shopify_refund_ready">Handler not built yet — unlocks once it is available.</div>
+                        <setting help="Import products from Shopify and send changes to linked products back.">
+                            <field name="luumos_shopify_sync_product"/>
                         </setting>
-                        <setting string="Sync Payments"
-                                 help="Shopify Payments payout/payment queue. Payouts run via their own finance crons — this queue toggle stays locked for now.">
-                            <field name="luumos_shopify_payment_ready" invisible="1"/>
-                            <field name="luumos_shopify_sync_payment" widget="boolean_toggle" readonly="not luumos_shopify_payment_ready"/>
-                            <div class="text-warning" invisible="luumos_shopify_payment_ready">Handler not built yet — unlocks once it is available.</div>
+                        <setting help="Import customers and addresses, matched by email so nobody is created twice.">
+                            <field name="luumos_shopify_sync_customer"/>
                         </setting>
-                        <setting string="Sync Stock"
-                                 help="Push Odoo on-hand changes to Shopify inventory and ingest inventory_levels webhooks.">
-                            <field name="luumos_shopify_stock_ready" invisible="1"/>
-                            <field name="luumos_shopify_sync_stock" widget="boolean_toggle" readonly="not luumos_shopify_stock_ready"/>
-                            <div class="text-warning" invisible="luumos_shopify_stock_ready">Handler not built yet — unlocks once it is available.</div>
+                        <setting help="Import returns opened in Shopify as return transfers.">
+                            <field name="luumos_shopify_sync_return"/>
                         </setting>
-                        <setting string="Sync Products"
-                                 help="Import products from Shopify and export product / price / image updates.">
-                            <field name="luumos_shopify_product_ready" invisible="1"/>
-                            <field name="luumos_shopify_sync_product" widget="boolean_toggle" readonly="not luumos_shopify_product_ready"/>
-                            <div class="text-warning" invisible="luumos_shopify_product_ready">Handler not built yet — unlocks once it is available.</div>
+                        <setting help="Import Shopify refunds as credit notes with the refund payment.">
+                            <field name="luumos_shopify_sync_refund"/>
                         </setting>
-                        <setting string="Sync Customers"
-                                 help="Import / export customers (email dedup) and address sync.">
-                            <field name="luumos_shopify_customer_ready" invisible="1"/>
-                            <field name="luumos_shopify_sync_customer" widget="boolean_toggle" readonly="not luumos_shopify_customer_ready"/>
-                            <div class="text-warning" invisible="luumos_shopify_customer_ready">Handler not built yet — unlocks once it is available.</div>
+                        <setting help="Copy metafields as set up in each store's metafield mappings.">
+                            <field name="luumos_shopify_sync_metafield"/>
                         </setting>
-                        <setting string="Sync Metafields"
-                                 help="Push / pull metafields for products, orders and customers.">
-                            <field name="luumos_shopify_metafield_ready" invisible="1"/>
-                            <field name="luumos_shopify_sync_metafield" widget="boolean_toggle" readonly="not luumos_shopify_metafield_ready"/>
-                            <div class="text-warning" invisible="luumos_shopify_metafield_ready">Handler not built yet — unlocks once it is available.</div>
+                    </block>
+                    <block title="Order Changes Made in Odoo"
+                           help="Changes to Shopify orders that start in Odoo, and customer requests that Odoo answers.">
+                        <setting help="Cancel in Shopify from Odoo: refunds and restocks the order there.">
+                            <field name="luumos_shopify_sync_order_cancel"/>
                         </setting>
-                        <setting string="Sync Order Removals"
-                                 help="Push Sale Order Removal refunds to Shopify: ON lets the removal wizard enqueue the refund AND activates the drain cron that posts it (refundCreate). OFF = the Odoo credit note owns the refund, nothing is pushed to Shopify.">
-                            <field name="luumos_shopify_order_removal_ready" invisible="1"/>
-                            <field name="luumos_shopify_sync_order_removal" widget="boolean_toggle" readonly="not luumos_shopify_order_removal_ready"/>
-                            <div class="text-warning" invisible="luumos_shopify_order_removal_ready">Handler not built yet — unlocks once it is available.</div>
+                        <setting help="Refund removed items in Shopify too. Off: only the Odoo credit note.">
+                            <field name="luumos_shopify_sync_order_removal"/>
                         </setting>
-                        <setting string="Sync Order Replacements"
-                                 help="Process the order-replacement queue: run the Shopify order edit (free replacement) queued by the Sale Order Replacement wizard. Enabling activates its drain cron.">
-                            <field name="luumos_shopify_order_replacement_ready" invisible="1"/>
-                            <field name="luumos_shopify_sync_order_replacement" widget="boolean_toggle" readonly="not luumos_shopify_order_replacement_ready"/>
-                            <div class="text-warning" invisible="luumos_shopify_order_replacement_ready">Handler not built yet — unlocks once it is available.</div>
+                        <setting help="Add free replacement items to the Shopify order too.">
+                            <field name="luumos_shopify_sync_order_replacement"/>
                         </setting>
-                        <setting string="Sync Order Cancels"
-                                 help="Enable the &quot;Cancel in Shopify&quot; button on Shopify sale orders: the wizard cancels the order in Odoo (credit note for the posted invoice) and queues the Shopify cancellation (orderCancel with refund + restock); the drain cron then pushes it, stamps the credit note with the Shopify refund and registers + reconciles the refund payment. OFF = the button refuses; use the standard Cancel for an Odoo-only cancel.">
-                            <field name="luumos_shopify_order_cancel_ready" invisible="1"/>
-                            <field name="luumos_shopify_sync_order_cancel" widget="boolean_toggle" readonly="not luumos_shopify_order_cancel_ready"/>
-                            <div class="text-warning" invisible="luumos_shopify_order_cancel_ready">Handler not built yet — unlocks once it is available.</div>
+                        <setting help="Answer cancel requests customers send from their Shopify account, after checking the warehouse first. Needs Cancellations and Item Removals.">
+                            <field name="luumos_shopify_process_cancel_requests"/>
                         </setting>
-                        <setting string="Process Cancel Requests"
-                                 help="Customers ask to cancel an order, or to remove items, in their Shopify account. ON: every 10 minutes Odoo reads the open requests, checks the warehouse first, then cancels the order (all remaining items requested) or removes the items, and marks the request resolved in Shopify. Too late (the warehouse is picking or it has shipped): nothing changes, the request stays open in Shopify and CC gets a To-Do. Needs Sync Order Cancels and Sync Order Removals on. List: Shopify &gt; Queues &gt; Cancel Requests.">
-                            <div>
-                                <field name="luumos_shopify_process_cancel_requests" widget="boolean_toggle"/>
-                            </div>
-                        </setting>
-                        <setting string="Cancel To-Dos For"
-                                 help="Each user gets the To-Do when a cancellation or a lower quantity could not be applied because the warehouse is already picking the delivery, or the warehouse could not be reached. Empty: the salesperson of the order.">
+                        <setting help="Get a To-Do when a cancellation came too late for the warehouse. Empty: the order's salesperson.">
                             <field name="luumos_shopify_cancel_activity_user_ids" widget="many2many_tags"/>
                         </setting>
                     </block>
-                    <block title="Order Import Products"
-                           help="Service products the order-import handler uses to turn Shopify shipping / gift-card / duty / tip / rounding amounts into REAL sale-order lines so imported totals match Shopify exactly. Each is optional — leave one blank and that amount is recorded as a visible note line instead (nothing crashes). Use dedicated 'service'-type products.">
-                        <setting>
-                            <field name="luumos_shopify_shipping_product_id"/>
+                    <block title="Order Lines for Extra Amounts"
+                           help="Service products for the amounts on a Shopify order that are not products, so the Odoo total matches Shopify to the cent. Leave one empty and that amount becomes a note line instead.">
+                        <setting help="Shipping charged to the customer.">
+                            <field name="luumos_shopify_shipping_product_id" string="Shipping"/>
                         </setting>
-                        <setting>
-                            <field name="luumos_shopify_giftcard_product_id"/>
+                        <setting help="Order discounts, as a separate negative line with the same taxes. Empty: a percentage discount on the product lines.">
+                            <field name="luumos_shopify_discount_product_id" string="Discounts"/>
                         </setting>
-                        <setting>
-                            <field name="luumos_shopify_duty_product_id"/>
+                        <setting help="Gift cards sold on the order.">
+                            <field name="luumos_shopify_giftcard_product_id" string="Gift Cards"/>
                         </setting>
-                        <setting>
-                            <field name="luumos_shopify_tip_product_id"/>
+                        <setting help="Import duties charged at checkout.">
+                            <field name="luumos_shopify_duty_product_id" string="Duties"/>
                         </setting>
-                        <setting>
-                            <field name="luumos_shopify_rounding_product_id"/>
+                        <setting help="Tips added by the customer.">
+                            <field name="luumos_shopify_tip_product_id" string="Tips"/>
                         </setting>
-                        <setting help="Shopify discounts (per-line and order-level) are booked as a SEPARATE negative line on this product carrying the discounted line's taxes, so downstream discount manipulation works. Leave blank to fall back to a native per-line percentage discount instead (a warning is logged).">
-                            <field name="luumos_shopify_discount_product_id"/>
-                        </setting>
-                    </block>
-                    <block title="Payouts (Finance)"
-                           help="Shopify Payments payout import + bank reconciliation. The import/reconcile crons are inactive by default — enable them under Technical → Scheduled Actions once the settlement journal is set and the payout scope is granted.">
-                        <setting>
-                            <field name="luumos_shopify_settlement_journal_id"/>
+                        <setting help="Rounding differences above 0.05, without tax.">
+                            <field name="luumos_shopify_rounding_product_id" string="Rounding"/>
                         </setting>
                     </block>
-                    <block title="Auto-Purge Configuration"
-                           help="Per-queue-type retention. Done lines older than the configured days are deleted by the purge cron. Dead-letter and retrying lines are kept forever.">
-                        <setting>
+                    <block title="Shopify Payments Payouts"
+                           help="Shopify Payments pays out in batches. Import each payout as a bank statement and match it to the orders it covers.">
+                        <setting help="Every day, import new payouts into the journal below and match their lines.">
+                            <field name="luumos_shopify_import_payouts"/>
+                            <div class="content-group mt-2">
+                                <div class="row">
+                                    <label for="luumos_shopify_settlement_journal_id" class="col-lg-4 o_light_label"/>
+                                    <field name="luumos_shopify_settlement_journal_id" class="col-lg-8"
+                                           required="luumos_shopify_import_payouts"/>
+                                </div>
+                            </div>
+                        </setting>
+                    </block>
+                    <block title="Safety Nets"
+                           help="Daily checks that catch what Shopify failed to deliver.">
+                        <setting help="Re-create webhooks that went missing in Shopify.">
+                            <field name="luumos_shopify_reconcile_webhooks"/>
+                        </setting>
+                        <setting help="Fetch orders whose number is missing from the last three days.">
+                            <field name="luumos_shopify_watch_order_gaps"/>
+                        </setting>
+                    </block>
+                    <block title="Cleanup"
+                           help="Keep the database small. Failed and waiting queue lines are never deleted.">
+                        <setting help="Delete queue lines that finished successfully.">
                             <field name="is_luumos_shopify_queue_delete"/>
+                            <div class="content-group mt-2" invisible="not is_luumos_shopify_queue_delete">
+                                <span>Keep for </span>
+                                <field name="luumos_shopify_queue_retention_days" class="oe_inline"/>
+                                <span> days</span>
+                            </div>
                         </setting>
-                        <setting invisible="not is_luumos_shopify_queue_delete">
-                            <field name="luumos_shopify_product_queue_dlt"/>
-                        </setting>
-                        <setting invisible="not is_luumos_shopify_queue_delete">
-                            <field name="luumos_shopify_order_queue_dlt"/>
-                        </setting>
-                        <setting invisible="not is_luumos_shopify_queue_delete">
-                            <field name="luumos_shopify_inventory_queue_dlt"/>
-                        </setting>
-                        <setting invisible="not is_luumos_shopify_queue_delete">
-                            <field name="luumos_shopify_fulfillment_queue_dlt"/>
-                        </setting>
-                        <setting invisible="not is_luumos_shopify_queue_delete">
-                            <field name="luumos_shopify_return_queue_dlt"/>
-                        </setting>
-                        <setting invisible="not is_luumos_shopify_queue_delete">
-                            <field name="luumos_shopify_metafield_queue_dlt"/>
-                        </setting>
-                        <setting invisible="not is_luumos_shopify_queue_delete">
-                            <field name="luumos_shopify_customer_queue_dlt"/>
-                        </setting>
-                        <setting>
+                        <setting help="Delete old connector log entries.">
                             <field name="is_luumos_shopify_logs_delete"/>
+                            <div class="content-group mt-2" invisible="not is_luumos_shopify_logs_delete">
+                                <span>Keep for </span>
+                                <field name="luumos_shopify_logs_dlt" class="oe_inline"/>
+                                <span> days</span>
+                            </div>
                         </setting>
-                        <setting invisible="not is_luumos_shopify_logs_delete">
-                            <field name="luumos_shopify_logs_dlt"/>
-                        </setting>
-                        <setting help="Starred, unread, breaking-change, and entries affecting a pinned API version are NEVER auto-deleted regardless of age.">
-                            <field name="is_luumos_shopify_changelog_delete"/>
-                        </setting>
-                        <setting invisible="not is_luumos_shopify_changelog_delete">
-                            <field name="luumos_shopify_changelog_dlt"/>
-                        </setting>
-                        <setting help="Per-API-call records accumulate fast — one row per Shopify call. Short retention (1-2 weeks) is usually enough; switch off if you need long-term audit.">
+                        <setting help="Delete old records of single Shopify API calls. They grow fast.">
                             <field name="is_luumos_shopify_execution_log_delete"/>
+                            <div class="content-group mt-2" invisible="not is_luumos_shopify_execution_log_delete">
+                                <span>Keep for </span>
+                                <field name="luumos_shopify_execution_log_dlt" class="oe_inline"/>
+                                <span> days</span>
+                            </div>
                         </setting>
-                        <setting invisible="not is_luumos_shopify_execution_log_delete">
-                            <field name="luumos_shopify_execution_log_dlt"/>
+                        <setting help="Delete old Shopify developer changelog entries. Starred, unread and breaking ones stay.">
+                            <field name="is_luumos_shopify_changelog_delete"/>
+                            <div class="content-group mt-2" invisible="not is_luumos_shopify_changelog_delete">
+                                <span>Keep for </span>
+                                <field name="luumos_shopify_changelog_dlt" class="oe_inline"/>
+                                <span> days</span>
+                            </div>
                         </setting>
                     </block>
                 </app>

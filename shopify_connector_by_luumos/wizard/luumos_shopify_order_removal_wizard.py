@@ -326,9 +326,9 @@ class LuumosShopifyOrderRemovalWizard(models.TransientModel):
             REMOVAL_SYNC_PARAM) in ('1', 'True', 'true')
         if not enabled:
             order.message_post(body=Markup('<p>%s</p>') % _(
-                'The Odoo credit note owns the refund; no Shopify refund was '
-                'queued. Enable "Sync Order Removals" in the Shopify settings to '
-                'push refunds from Odoo.'))
+                'The Odoo credit note is the only refund: nothing was sent to '
+                'Shopify. Switch on "Item Removals" in Settings > Shopify to '
+                'refund removed items in Shopify too.'))
             return False
 
         Line = self.env['luumos.shopify.order.removal.queue.line']

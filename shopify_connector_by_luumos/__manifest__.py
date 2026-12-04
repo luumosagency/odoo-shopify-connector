@@ -29,7 +29,7 @@ Core capabilities:
         'stock',
         'sale_stock',
         'account',
-        'delivery',
+        'stock_delivery',
     ],
     'external_dependencies': {
         'python': ['httpx'],

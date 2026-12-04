@@ -15,36 +15,8 @@
             <field name="value">read_products,write_products,write_files,read_inventory,write_inventory,read_locations,read_markets,read_orders,write_orders,read_all_orders,read_assigned_fulfillment_orders,write_assigned_fulfillment_orders,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders,read_third_party_fulfillment_orders,write_third_party_fulfillment_orders,read_fulfillments,write_fulfillments,read_returns,write_returns,read_customers,write_customers,read_shopify_payments_payouts,read_price_rules,read_discounts,read_translations,write_translations,read_publications,write_publications,read_shopify_payments_accounts</field>
         </record>
 
-        <record id="param_product_queue_dlt" model="ir.config_parameter">
-            <field name="key">shopify_connector_by_luumos.shopify_product_queue_dlt</field>
-            <field name="value">30</field>
-        </record>
-        <record id="param_order_queue_dlt" model="ir.config_parameter">
-            <field name="key">shopify_connector_by_luumos.shopify_order_queue_dlt</field>
-            <field name="value">30</field>
-        </record>
-        <record id="param_inventory_queue_dlt" model="ir.config_parameter">
-            <field name="key">shopify_connector_by_luumos.shopify_inventory_queue_dlt</field>
-            <field name="value">30</field>
-        </record>
-        <record id="param_fulfillment_queue_dlt" model="ir.config_parameter">
-            <field name="key">shopify_connector_by_luumos.shopify_fulfillment_queue_dlt</field>
-            <field name="value">30</field>
-        </record>
-        <record id="param_return_queue_dlt" model="ir.config_parameter">
-            <field name="key">shopify_connector_by_luumos.shopify_return_queue_dlt</field>
-            <field name="value">30</field>
-        </record>
-        <record id="param_refund_queue_dlt" model="ir.config_parameter">
-            <field name="key">shopify_connector_by_luumos.shopify_refund_queue_dlt</field>
-            <field name="value">30</field>
-        </record>
-        <record id="param_metafield_queue_dlt" model="ir.config_parameter">
-            <field name="key">shopify_connector_by_luumos.shopify_metafield_queue_dlt</field>
-            <field name="value">30</field>
-        </record>
-        <record id="param_customer_queue_dlt" model="ir.config_parameter">
-            <field name="key">shopify_connector_by_luumos.shopify_customer_queue_dlt</field>
+        <record id="param_queue_retention_days" model="ir.config_parameter">
+            <field name="key">shopify_connector_by_luumos.queue_retention_days</field>
             <field name="value">30</field>
         </record>
         <record id="param_logs_dlt" model="ir.config_parameter">
