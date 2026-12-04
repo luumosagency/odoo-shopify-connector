@@ -54,7 +54,7 @@ def _products(*products):
 
 
 @tagged('post_install', '-at_install')
-class TestLuumosShopifyManualMigration(TransactionCase):
+class TestLuumosShopifyLinkPickedRecords(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
@@ -63,7 +63,7 @@ class TestLuumosShopifyManualMigration(TransactionCase):
         cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Manual Migration Test Shop',
             'company_id': cls.env.company.id,
-            'luumos_shopify_shop_domain': 'manual-migration-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'manual-link-test.myshopify.com',
             'state': 'active',
         })
         cls.Mapper = cls.env['luumos.shopify.external.id']
@@ -77,15 +77,15 @@ class TestLuumosShopifyManualMigration(TransactionCase):
 
     def _wizard(self, model, records, dry_run=False):
         field = {
-            'product.template': 'migration_product_tmpl_ids',
-            'res.partner': 'migration_partner_ids',
+            'product.template': 'link_product_tmpl_ids',
+            'res.partner': 'link_partner_ids',
         }[model]
         return self.env['luumos.shopify.manual.operation.wizard'].create({
             'luumos_shopify_instance_id': self.instance.id,
-            'operation': 'migration',
+            'operation': 'link',
             'direction': 'inbound',
-            'migration_model': model,
-            'migration_dry_run': dry_run,
+            'link_model': model,
+            'link_dry_run': dry_run,
             field: [(6, 0, records.ids)],
         })
 
@@ -100,7 +100,7 @@ class TestLuumosShopifyManualMigration(TransactionCase):
 
     # ---- customers ------------------------------------------------------ #
 
-    def test_customer_migration_links_the_picked_contact(self):
+    def test_link_picked_contact(self):
         contact = self.env['res.partner'].create(
             {'name': 'Anna Muster', 'email': 'anna.muster@example.ch'})
         gid = 'gid://shopify/Customer/801'
@@ -157,7 +157,7 @@ class TestLuumosShopifyManualMigration(TransactionCase):
 
     # ---- products ------------------------------------------------------- #
 
-    def test_product_migration_links_variant_and_template(self):
+    def test_link_picked_variant_and_template(self):
         template = self.env['product.template'].create(
             {'name': 'Migration Boot', 'default_code': 'MM-BOOT', 'type': 'consu'})
         product_gid = 'gid://shopify/Product/901'

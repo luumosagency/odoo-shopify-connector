@@ -16,5 +16,11 @@
         <field name="name">Country Taxes</field>
         <field name="res_model">luumos.shopify.country.tax</field>
         <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Add a country tax</p>
+            <p>
+                For order lines Shopify charged no tax on: the row for the order's ship-to country decides the Odoo tax. Without a row, the store's fallback tax applies.
+            </p>
+        </field>
     </record>
 </odoo>

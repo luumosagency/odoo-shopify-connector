@@ -251,7 +251,7 @@ class LuumosShopifyOrderQueueLine(models.Model):
         self._luumos_shopify_maybe_cancel(order_record, body)
         self._luumos_shopify_schedule_mail_events(order_record)
         # An order imported for the FIRST time can already carry refunds — a
-        # migrated order, or one refunded before the shop was connected.
+        # backfilled order, or one refunded before the shop was connected.
         self._luumos_shopify_backfill_refunds(instance, order_record, body)
         order_record._luumos_shopify_stamp_sync()
         summary = self._luumos_shopify_safe_summary(lambda: 'Created order %s' % order_record.name)
@@ -557,7 +557,7 @@ class LuumosShopifyOrderQueueLine(models.Model):
                 # Shopify knows no variant for this product anywhere — shipping
                 # / discount / genuinely unsynced. Nothing to add to the Shopify
                 # order for this line. (Reading the mapper alone would silently
-                # drop a migrated product — GID on the field, no mapper row —
+                # drop a product linked by another integration — GID on the field, no mapper row —
                 # from the export.)
                 skipped.append(sol.product_id)
                 continue
@@ -931,7 +931,7 @@ class LuumosShopifyOrderQueueLine(models.Model):
     # ------------------------------------------------------------------ #
     #
     # The matcher itself lives in ``luumos.shopify.payment.match.mixin`` (shared with the
-    # migration payment backfill); this is the live-import wrapper that
+    # payment backfill); this is the live-import wrapper that
     # adds the "never break the import" contract.
 
     def _luumos_shopify_apply_payment_details(self, instance, order, body):

@@ -321,7 +321,7 @@ class LuumosShopifyFulfillmentQueueLine(models.Model):
 
         1. ``luumos_shopify_line_id`` — the Shopify LineItem GID we stamp on every
            imported sale order line. This is exact and is why we stamp it.
-        2. variant GID / SKU, for lines that predate the stamp (migrated orders).
+        2. variant GID / SKU, for lines that predate the stamp (orders imported before it existed).
         3. Nothing matched → **no-op**. A webhook that does nothing is always
            better than one that ships the wrong box.
 

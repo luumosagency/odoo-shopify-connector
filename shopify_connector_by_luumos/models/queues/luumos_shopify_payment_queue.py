@@ -5,15 +5,15 @@ Payout import is fundamentally a periodic PULL that spans many orders (fetch the
 last N days of payouts, then each payout's balance transactions), not a
 per-webhook work unit bound to a single external id. It therefore does NOT fit
 the one-entity-per-line queue model cleanly, so the real work lives on
-``luumos.shopify.payout._luumos_shopify_import_payouts`` and is driven by a dedicated cron
-(see the migration report for the cron def).
+``luumos.shopify.payout._luumos_shopify_import_payouts`` and is driven by its own
+scheduled action (Settings > Import Payouts).
 
 This queue is kept as a thin trigger seam: an inbound payment line delegates to
 that import method so a payout import CAN be kicked from the queue/webhook path
 too (e.g. a ``shopify_payments/payouts`` topic, if ever subscribed). The
 ``payload`` may carry ``{'days': N}`` to bound the import window; otherwise the
-model default applies. This is why `payment` is a cron-backed sync, noted in the
-migration report.
+model default applies. This is why `payment` is a cron-backed sync and its queue
+cannot be switched on in Settings.
 """
 import json
 

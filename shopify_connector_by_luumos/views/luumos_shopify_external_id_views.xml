@@ -43,5 +43,14 @@
         <field name="name">Linked Shopify IDs</field>
         <field name="res_model">luumos.shopify.external.id</field>
         <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">Nothing is linked to Shopify yet</p>
+            <p>
+                Every Odoo record with a Shopify counterpart (orders, products, variants, customers, locations and more) is listed here with its Shopify ID.
+            </p>
+            <p>
+                Links are made by imports and by <b>Link Existing Products</b> and <b>Link Existing Customers</b> on the store.
+            </p>
+        </field>
     </record>
 </odoo>

@@ -28,7 +28,7 @@
 
                 <!-- By Shopify ID / GID (all inbound single-record operations) -->
                 <group string="Shopify ID(s)"
-                       invisible="direction != 'inbound' or input_mode != 'ids' or operation in ('metafield', 'payment', 'migration')">
+                       invisible="direction != 'inbound' or input_mode != 'ids' or operation in ('metafield', 'payment', 'link')">
                     <field name="external_ids" nolabel="1" colspan="2"
                            placeholder="gid://shopify/Order/6009000000123&#10;6009000000124&#10;#1043"/>
                 </group>
@@ -110,18 +110,18 @@
                 </group>
 
                 <!-- Link existing products / customers to Shopify -->
-                <group string="Link to Shopify" invisible="operation != 'migration'">
-                    <field name="migration_model" widget="radio"
-                           required="operation == 'migration'"/>
-                    <field name="migration_dry_run"/>
-                    <field name="migration_product_tmpl_ids" nolabel="1" colspan="2"
+                <group string="Link to Shopify" invisible="operation != 'link'">
+                    <field name="link_model" widget="radio"
+                           required="operation == 'link'"/>
+                    <field name="link_dry_run"/>
+                    <field name="link_product_tmpl_ids" nolabel="1" colspan="2"
                            widget="many2many_tags"
-                           invisible="migration_model != 'product.template'"/>
-                    <field name="migration_partner_ids" nolabel="1" colspan="2"
+                           invisible="link_model != 'product.template'"/>
+                    <field name="link_partner_ids" nolabel="1" colspan="2"
                            widget="many2many_tags"
-                           invisible="migration_model != 'res.partner'"/>
+                           invisible="link_model != 'res.partner'"/>
                 </group>
-                <div class="text-muted" invisible="operation != 'migration'">
+                <div class="text-muted" invisible="operation != 'link'">
                     Products and customers are looked up in Shopify by the match field set on the store's Products and Customers tabs. Existing
                     links are never overwritten.
                 </div>
@@ -130,7 +130,7 @@
 
                 <footer>
                     <button name="action_execute" type="object"
-                            string="Run" class="luumos_shopify_button"
+                            string="Run" class="btn-primary"
                             invisible="instance_state != 'active'"/>
                     <button string="Close" class="btn-secondary" special="cancel"/>
                 </footer>

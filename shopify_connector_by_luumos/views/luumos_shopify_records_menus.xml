@@ -229,6 +229,12 @@
         <field name="view_mode">list,form</field>
         <field name="domain">[('luumos_shopify_external_id', '!=', False)]</field>
         <field name="view_id" ref="luumos_shopify_records_product_template_list"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">No products linked to Shopify yet</p>
+            <p>
+                Products show up here once they are imported from Shopify or linked with <b>Link Existing Products</b> on the store.
+            </p>
+        </field>
     </record>
 
     <record id="luumos_shopify_action_records_product_variant" model="ir.actions.act_window">
@@ -237,6 +243,12 @@
         <field name="view_mode">list,form</field>
         <field name="domain">[('luumos_shopify_external_id', '!=', False)]</field>
         <field name="view_id" ref="luumos_shopify_records_product_variant_list"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">No variants linked to Shopify yet</p>
+            <p>
+                Variants show up here once they are imported from Shopify or linked with <b>Link Existing Products</b> on the store.
+            </p>
+        </field>
     </record>
 
     <!-- Replacement / exchange deliveries of Shopify orders. Same columns as
@@ -274,6 +286,12 @@
         <field name="view_mode">list,form</field>
         <field name="domain">[('luumos_shopify_return_id', '!=', False)]</field>
         <field name="view_id" ref="luumos_shopify_records_return_list"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">No Shopify returns yet</p>
+            <p>
+                Return receipts made from returns opened in Shopify show up here.
+            </p>
+        </field>
     </record>
 
     <record id="luumos_shopify_action_records_delivery" model="ir.actions.act_window">
