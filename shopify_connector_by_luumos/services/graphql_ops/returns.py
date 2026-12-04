@@ -3,15 +3,15 @@
 
 NOTE: this module is ``returns.py``, NOT ``return.py`` — ``return`` is a Python
 keyword and an un-importable module name. The Shopify entity is ``Return``; the
-external_type on ``shpfy.external.id`` is still ``'return'``.
+external_type on ``luumos.shopify.external.id`` is still ``'return'``.
 
-Fetch-by-GID used by ``shpfy.return.queue.line._shpfy_hydrate_query()``.
+Fetch-by-GID used by ``luumos.shopify.return.queue.line._luumos_shopify_hydrate_query()``.
 
 A Shopify ``Return`` is the customer's request to send delivered items back. The
 inbound handler maps it to an Odoo return picking (an incoming transfer into
-the mapped return location, ``shpfy.location.mapping.return_location_id``), one
+the mapped return location, ``luumos.shopify.location.mapping.return_location_id``), one
 move per returned fulfillment line item, dedup'd on the return GID via
-``shpfy.external.id`` ('return').
+``luumos.shopify.external.id`` ('return').
 
 Validated against the Shopify Admin GraphQL schema (2026-04) via shopify-dev-mcp
 (``validate_graphql_codeblocks`` → VALID). Required scopes:

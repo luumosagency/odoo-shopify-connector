@@ -35,23 +35,23 @@ def _customer(email=EMAIL):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyStaffPartnerGuard(TransactionCase):
+class TestLuumosShopifyStaffPartnerGuard(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, no_reset_password=True))
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Staff Guard Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'staff-guard-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'staff-guard-test.myshopify.com',
         })
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
         cls.Partner = cls.env['res.partner']
-        cls.customer_queue = cls.env['shpfy.customer.queue'].create(
-            {'shpfy_instance_id': cls.instance.id})
-        cls.order_queue = cls.env['shpfy.order.queue'].create(
-            {'shpfy_instance_id': cls.instance.id})
+        cls.customer_queue = cls.env['luumos.shopify.customer.queue'].create(
+            {'luumos_shopify_instance_id': cls.instance.id})
+        cls.order_queue = cls.env['luumos.shopify.order.queue'].create(
+            {'luumos_shopify_instance_id': cls.instance.id})
 
     # -- helpers --------------------------------------------------------- #
 
@@ -76,22 +76,22 @@ class TestShpfyStaffPartnerGuard(TransactionCase):
         return contact
 
     def _customer_line(self, data=None):
-        line = self.env['shpfy.customer.queue.line'].create({
-            'shpfy_queue_id': self.customer_queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.customer.queue.line'].create({
+            'luumos_shopify_queue_id': self.customer_queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'customer',
             'direction': 'inbound',
             'external_id': GID,
             'payload': json.dumps({'body': {}}),
         })
         data = dict(data or _customer())
-        self.patch(type(line), '_shpfy_hydrate', lambda self, _d=data: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda self, _d=data: _d)
         return line
 
     def _order_line(self):
-        return self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.order_queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.order_queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': 'gid://shopify/Order/2',
@@ -99,7 +99,7 @@ class TestShpfyStaffPartnerGuard(TransactionCase):
         })
 
     def _mapped(self):
-        return self.Mapper._shpfy_resolve(self.instance, 'customer', GID)
+        return self.Mapper._luumos_shopify_resolve(self.instance, 'customer', GID)
 
     @staticmethod
     def _snapshot(p):
@@ -117,7 +117,7 @@ class TestShpfyStaffPartnerGuard(TransactionCase):
 
     def test_internal_user_partner_is_protected(self):
         partner = self._user().partner_id
-        self.assertTrue(partner._shpfy_is_protected_partner())
+        self.assertTrue(partner._luumos_shopify_is_protected_partner())
 
     def test_customer_import_never_writes_onto_an_internal_user(self):
         partner = self._user().partner_id
@@ -135,14 +135,14 @@ class TestShpfyStaffPartnerGuard(TransactionCase):
         partner = self._user().partner_id
         before = self._snapshot(partner)
         body = {'customer': {'id': GID, 'email': EMAIL}, 'email': EMAIL}
-        resolved = self._order_line()._shpfy_resolve_order_partner(self.instance, body)
+        resolved = self._order_line()._luumos_shopify_resolve_order_partner(self.instance, body)
         self.assertNotEqual(resolved, partner)
         self.assertEqual(self._snapshot(partner), before)
 
     def test_existing_mapping_onto_an_internal_user_is_dropped(self):
         partner = self._user().partner_id
         self.Mapper.create({
-            'shpfy_instance_id': self.instance.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'res_model': 'res.partner',
             'res_id': partner.id,
             'external_type': 'customer',
@@ -151,20 +151,20 @@ class TestShpfyStaffPartnerGuard(TransactionCase):
         before = self._snapshot(partner)
         self._customer_line()._process_inbound()
         self._assert_fresh_customer(partner, before)
-        log = self.env['shpfy.log'].search(
-            [('shpfy_instance_id', '=', self.instance.id)], order='id desc', limit=1)
+        log = self.env['luumos.shopify.log'].search(
+            [('luumos_shopify_instance_id', '=', self.instance.id)], order='id desc', limit=1)
         self.assertIn('mapping removed', log.summary)
         self.assertIn('employee', log.summary)
 
     def test_mapper_refuses_an_internal_user(self):
         partner = self._user().partner_id
-        self.Mapper._shpfy_set(self.instance, partner, 'customer', GID)
+        self.Mapper._luumos_shopify_set(self.instance, partner, 'customer', GID)
         self.assertFalse(self._mapped())
 
     def test_portal_user_is_still_a_normal_customer(self):
         """Regression: portal users are customers; only internal users are staff."""
         partner = self._user(groups='base.group_portal').partner_id
-        self.assertFalse(partner._shpfy_is_protected_partner())
+        self.assertFalse(partner._luumos_shopify_is_protected_partner())
         self._customer_line()._process_inbound()
         self.assertEqual(self._mapped(), partner)
 
@@ -172,7 +172,7 @@ class TestShpfyStaffPartnerGuard(TransactionCase):
 
     def test_customer_import_never_writes_onto_an_employee_contact(self):
         contact = self._employee_contact()
-        self.assertTrue(contact._shpfy_is_protected_partner())
+        self.assertTrue(contact._luumos_shopify_is_protected_partner())
         before = self._snapshot(contact)
         self._customer_line()._process_inbound()
         self._assert_fresh_customer(contact, before)
@@ -191,7 +191,7 @@ class TestShpfyStaffPartnerGuard(TransactionCase):
         staff = self._user().partner_id
         customer = self.Partner.create({'name': 'Real Customer', 'email': EMAIL})
         controller = webhook_mod.ShopifyWebhookController()
-        partners = controller._shpfy_gdpr_resolve_partners(
+        partners = controller._luumos_shopify_gdpr_resolve_partners(
             self.instance, {'customer': {'id': 7000000000351, 'email': EMAIL}})
         self.assertIn(customer, partners)
         self.assertNotIn(staff, partners)

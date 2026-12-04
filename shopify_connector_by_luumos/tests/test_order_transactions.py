@@ -68,31 +68,31 @@ def _transactions(refund_status='PENDING'):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOrderTransactions(TransactionCase):
+class TestLuumosShopifyOrderTransactions(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Order Transaction Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'order-txn-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'order-txn-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        cls.queue = cls.env['shpfy.order.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.order.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
-        cls.Mapper = cls.env['shpfy.external.id']
-        cls.Txn = cls.env['shpfy.order.transaction']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
+        cls.Txn = cls.env['luumos.shopify.order.transaction']
 
         cls.partner = cls.env['res.partner'].create({
             'name': 'Transaction Customer',
             'email': 'txn.customer@example.ch',
             'customer_rank': 1,
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
 
         cls.tax = cls.env['account.tax'].create({
             'name': 'CH VAT 8.1% (txn test)',
@@ -118,8 +118,8 @@ class TestShpfyOrderTransactions(TransactionCase):
             'list_price': 27.66,
             'taxes_id': [(6, 0, cls.tax.ids)],
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product1, 'variant', VARIANT_GID_1)
-        cls.Mapper._shpfy_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product1, 'variant', VARIANT_GID_1)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
 
     # ---- helpers -------------------------------------------------------- #
 
@@ -129,27 +129,27 @@ class TestShpfyOrderTransactions(TransactionCase):
             data.pop('transactions', None)
         elif txns is not None:
             data['transactions'] = txns
-        line = self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': ORDER_GID,
             'payload': json.dumps({'body': {}}),
         })
-        self.patch(type(line), '_shpfy_hydrate', lambda self, _d=data: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda self, _d=data: _d)
         return line
 
     def _import(self, **kwargs):
         self._make_line(**kwargs)._process_inbound()
-        return self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        return self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
 
     def _rows(self, order):
         return self.Txn.search([('order_id', '=', order.id)])
 
     def _row(self, order, gid):
         return self.Txn.search([('order_id', '=', order.id),
-                                ('shpfy_external_id', '=', gid)])
+                                ('luumos_shopify_external_id', '=', gid)])
 
     # ------------------------------------------------------------------ #
     #  CREATE                                                            #
@@ -163,11 +163,11 @@ class TestShpfyOrderTransactions(TransactionCase):
         sale = self._row(order, SALE_TXN_GID)
         self.assertEqual(sale.kind, 'sale')
         self.assertEqual(sale.status, 'success')
-        self.assertEqual(sale.shpfy_gateway, 'shopify_payments')
-        self.assertEqual(sale.shpfy_payment_name, 'rC7Ud5iQBABeAuuazrwTgA2cE')
-        self.assertEqual(sale.shpfy_gateway_payment_id, 'ch_3QabcdEFGH')
-        self.assertEqual(sale.shpfy_created_at, datetime(2026, 10, 11, 8, 25, 48))
-        self.assertEqual(sale.shpfy_processed_at, datetime(2026, 10, 11, 8, 25, 49))
+        self.assertEqual(sale.luumos_shopify_gateway, 'shopify_payments')
+        self.assertEqual(sale.luumos_shopify_payment_name, 'rC7Ud5iQBABeAuuazrwTgA2cE')
+        self.assertEqual(sale.luumos_shopify_gateway_payment_id, 'ch_3QabcdEFGH')
+        self.assertEqual(sale.luumos_shopify_created_at, datetime(2026, 10, 11, 8, 25, 48))
+        self.assertEqual(sale.luumos_shopify_processed_at, datetime(2026, 10, 11, 8, 25, 49))
 
         refund = self._row(order, REFUND_TXN_GID)
         self.assertEqual(refund.kind, 'refund')
@@ -188,8 +188,8 @@ class TestShpfyOrderTransactions(TransactionCase):
         how the form renders the list.
         """
         order = self._import(txns=_transactions())
-        order.invalidate_recordset(['shpfy_transaction_ids'])
-        self.assertEqual(order.shpfy_transaction_ids[0].shpfy_external_id,
+        order.invalidate_recordset(['luumos_shopify_transaction_ids'])
+        self.assertEqual(order.luumos_shopify_transaction_ids[0].luumos_shopify_external_id,
                          REFUND_TXN_GID)
 
     def test_an_order_with_no_transactions_gets_no_rows(self):

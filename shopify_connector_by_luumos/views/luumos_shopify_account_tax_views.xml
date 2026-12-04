@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Shopify tax code: which Shopify tax line this Odoo tax stands for.
+         Sits next to price_include_override because the two together are the
+         identity the order importer resolves against. -->
+    <record id="luumos_shopify_account_tax_view_form" model="ir.ui.view">
+        <field name="name">account.tax.form.luumos.shopify.tax.code</field>
+        <field name="model">account.tax</field>
+        <field name="inherit_id" ref="account.view_tax_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='price_include_override']" position="after">
+                <field name="luumos_shopify_tax_code"
+                       placeholder="e.g. mwst|8.1|incl"
+                       invisible="type_tax_use != 'sale'"/>
+                <!-- When an imported Shopify order last resolved to this
+                     tax. Blank means no Shopify order has ever landed on it,
+                     which is what tells duplicate taxes apart from the taxes
+                     actually in use. -->
+                <field name="luumos_shopify_initial_sync_date"
+                       invisible="type_tax_use != 'sale'"/>
+                <field name="luumos_shopify_last_sync_date"
+                       invisible="type_tax_use != 'sale'"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="luumos_shopify_account_tax_view_list" model="ir.ui.view">
+        <field name="name">account.tax.list.luumos.shopify.tax.code</field>
+        <field name="model">account.tax</field>
+        <field name="inherit_id" ref="account.view_tax_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='type_tax_use']" position="after">
+                <field name="luumos_shopify_tax_code" optional="hide"/>
+                <field name="luumos_shopify_last_sync_date" string="Shopify Last Sync"
+                       optional="hide"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

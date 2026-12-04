@@ -36,28 +36,28 @@ def _refund(gid, total=66.0):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyRefundBackfill(TransactionCase):
+class TestLuumosShopifyRefundBackfill(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Refund Backfill Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'refund-backfill-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'refund-backfill-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
         cls.order = cls.env['sale.order'].create({
             'partner_id': cls.env['res.partner'].create(
                 {'name': 'Camilo Espiritu'}).id,
-            'shpfy_instance_id': cls.instance.id,
-            'shpfy_external_id': ORDER_GID,
+            'luumos_shopify_instance_id': cls.instance.id,
+            'luumos_shopify_external_id': ORDER_GID,
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.order, 'order', ORDER_GID)
-        cls.queue = cls.env['shpfy.order.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.order, 'order', ORDER_GID)
+        cls.queue = cls.env['luumos.shopify.order.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
 
     # ------------------------------------------------------------------ #
@@ -66,16 +66,16 @@ class TestShpfyRefundBackfill(TransactionCase):
 
     def _backfill(self, body):
         """Run the real backfill and return the refund lines it left behind."""
-        line = self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': ORDER_GID,
         })
-        queued = line._shpfy_backfill_refunds(self.instance, self.order, body)
-        return queued, self.env['shpfy.refund.queue.line'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
+        queued = line._luumos_shopify_backfill_refunds(self.instance, self.order, body)
+        return queued, self.env['luumos.shopify.refund.queue.line'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
         ])
 
     # ------------------------------------------------------------------ #
@@ -98,7 +98,7 @@ class TestShpfyRefundBackfill(TransactionCase):
             'move_type': 'out_refund',
             'partner_id': self.order.partner_id.id,
         })
-        self.Mapper._shpfy_set(self.instance, credit_note, 'refund', REFUND_GID)
+        self.Mapper._luumos_shopify_set(self.instance, credit_note, 'refund', REFUND_GID)
         queued, lines = self._backfill({'refunds': [_refund(REFUND_GID)]})
         self.assertEqual(queued, 0)
         self.assertFalse(lines, 'a refund already credited is never credited twice')
@@ -108,7 +108,7 @@ class TestShpfyRefundBackfill(TransactionCase):
             'move_type': 'out_refund',
             'partner_id': self.order.partner_id.id,
         })
-        self.Mapper._shpfy_set(self.instance, credit_note, 'refund', REFUND_GID)
+        self.Mapper._luumos_shopify_set(self.instance, credit_note, 'refund', REFUND_GID)
         queued, lines = self._backfill({'refunds': [
             _refund(REFUND_GID), _refund(OTHER_REFUND_GID, total=22.0)]})
         self.assertEqual(queued, 1)
@@ -140,11 +140,11 @@ class TestShpfyRefundBackfill(TransactionCase):
     # ------------------------------------------------------------------ #
 
     def test_an_order_without_refunds_leaves_no_queue_behind(self):
-        before = self.env['shpfy.refund.queue'].search_count([])
+        before = self.env['luumos.shopify.refund.queue'].search_count([])
         queued, lines = self._backfill({'refunds': []})
         self.assertEqual(queued, 0)
         self.assertFalse(lines)
-        self.assertEqual(self.env['shpfy.refund.queue'].search_count([]), before,
+        self.assertEqual(self.env['luumos.shopify.refund.queue'].search_count([]), before,
                          'the overwhelmingly common case must not litter the '
                          'queue list with empty headers')
 
@@ -154,7 +154,7 @@ class TestShpfyRefundBackfill(TransactionCase):
         self.assertFalse(lines)
 
     def test_the_setting_off_queues_nothing(self):
-        self.instance.shpfy_backfill_refunds_on_sync = False
+        self.instance.luumos_shopify_backfill_refunds_on_sync = False
         queued, lines = self._backfill({'refunds': [_refund(REFUND_GID)]})
         self.assertEqual(queued, 0)
         self.assertFalse(lines, 'off means refunds arrive only by webhook')

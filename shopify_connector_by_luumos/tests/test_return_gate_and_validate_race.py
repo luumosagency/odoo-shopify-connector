@@ -13,35 +13,35 @@ from psycopg2 import errors
 
 from odoo.tests import TransactionCase, tagged
 
-from ..models.shpfy_cron_health import SHPFY_WATCHDOG_LAST_TICK_PARAM
+from ..models.luumos_shopify_cron_health import LUUMOS_SHOPIFY_WATCHDOG_LAST_TICK_PARAM
 
 SYNC_PARAM = 'shopify_connector_by_luumos.sync_return'
 OLD_TICK = '2020-01-01 00:00:00'
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyReturnGateAndValidateRace(TransactionCase):
+class TestLuumosShopifyReturnGateAndValidateRace(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.Param = cls.env['ir.config_parameter'].sudo()
-        cls.Line = cls.env['shpfy.return.queue.line']
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.Line = cls.env['luumos.shopify.return.queue.line']
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Gate Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'gate-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'gate-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        cls.queue = cls.env['shpfy.return.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.return.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
 
     def _line(self, direction):
         return self.Line.create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'return',
             'direction': direction,
             'res_model': 'stock.picking',
@@ -58,10 +58,10 @@ class TestShpfyReturnGateAndValidateRace(TransactionCase):
             seen = lines
             return lines.browse()
 
-        with patch.object(type(self.Line), '_shpfy_claim', fake_claim), \
-                patch.object(type(self.env['shpfy.instance']), '_shpfy_watchdog_tick',
+        with patch.object(type(self.Line), '_luumos_shopify_claim', fake_claim), \
+                patch.object(type(self.env['luumos.shopify.instance']), '_luumos_shopify_watchdog_tick',
                              lambda self: False):
-            self.Line._shpfy_cron_drain()
+            self.Line._luumos_shopify_cron_drain()
         return seen
 
     # -- gate ----------------------------------------------------------- #
@@ -81,14 +81,14 @@ class TestShpfyReturnGateAndValidateRace(TransactionCase):
         self.assertIn(inbound, drained)
 
     def test_other_queues_stay_fully_gated(self):
-        Order = self.env['shpfy.order.queue.line']
-        self.Param.set_param(Order._shpfy_sync_param, False)
-        self.assertIsNone(Order._shpfy_drain_gate_domain())
+        Order = self.env['luumos.shopify.order.queue.line']
+        self.Param.set_param(Order._luumos_shopify_sync_param, False)
+        self.assertIsNone(Order._luumos_shopify_drain_gate_domain())
 
     def test_saving_settings_keeps_the_return_drain_cron_on(self):
-        cron = self.env.ref('shopify_connector_by_luumos.ir_cron_shpfy_drain_return')
+        cron = self.env.ref('shopify_connector_by_luumos.ir_cron_luumos_shopify_drain_return')
         cron.active = False
-        self.env['res.config.settings'].create({'shpfy_sync_return': False}).execute()
+        self.env['res.config.settings'].create({'luumos_shopify_sync_return': False}).execute()
         self.assertTrue(cron.active)
         self.assertFalse(self.Param.get_param(SYNC_PARAM))
 
@@ -104,30 +104,30 @@ class TestShpfyReturnGateAndValidateRace(TransactionCase):
 
     def test_a_concurrent_update_in_the_return_hook_is_raised(self):
         picking = self._picking()
-        with patch.object(type(picking), '_shpfy_resolve_instance',
+        with patch.object(type(picking), '_luumos_shopify_resolve_instance',
                           side_effect=errors.SerializationFailure()):
             with self.assertRaises(errors.SerializationFailure):
-                picking._shpfy_maybe_enqueue_return()
+                picking._luumos_shopify_maybe_enqueue_return()
 
     def test_any_other_hook_failure_is_still_swallowed(self):
         picking = self._picking()
-        with patch.object(type(picking), '_shpfy_resolve_instance',
+        with patch.object(type(picking), '_luumos_shopify_resolve_instance',
                           side_effect=ValueError('Shopify down')), \
                 self.assertLogs('odoo.addons.shopify_connector_by_luumos.models.stock_picking',
                                 level='ERROR'):
-            picking._shpfy_maybe_enqueue_return()
+            picking._luumos_shopify_maybe_enqueue_return()
 
     # -- watchdog tick race --------------------------------------------- #
 
     def test_a_tick_that_loses_the_race_is_skipped_quietly(self):
-        self.Param.set_param(SHPFY_WATCHDOG_LAST_TICK_PARAM, OLD_TICK)
-        Instance = self.env['shpfy.instance']
-        with patch.object(type(Instance), '_shpfy_check_queue_cron_health',
+        self.Param.set_param(LUUMOS_SHOPIFY_WATCHDOG_LAST_TICK_PARAM, OLD_TICK)
+        Instance = self.env['luumos.shopify.instance']
+        with patch.object(type(Instance), '_luumos_shopify_check_queue_cron_health',
                           side_effect=errors.SerializationFailure()), \
-                self.assertLogs('odoo.addons.shopify_connector_by_luumos.models.shpfy_cron_health',
+                self.assertLogs('odoo.addons.shopify_connector_by_luumos.models.luumos_shopify_cron_health',
                                 level='INFO') as logs:
-            self.assertFalse(Instance._shpfy_watchdog_tick())
+            self.assertFalse(Instance._luumos_shopify_watchdog_tick())
         self.assertFalse([r for r in logs.records if r.levelname == 'ERROR'])
         # Rolled back with the savepoint, and the cursor is still usable.
-        self.assertEqual(self.Param.get_param(SHPFY_WATCHDOG_LAST_TICK_PARAM), OLD_TICK)
+        self.assertEqual(self.Param.get_param(LUUMOS_SHOPIFY_WATCHDOG_LAST_TICK_PARAM), OLD_TICK)
         self.env.cr.execute('SELECT 1')

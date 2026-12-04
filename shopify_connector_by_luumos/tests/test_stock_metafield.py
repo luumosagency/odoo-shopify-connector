@@ -8,11 +8,11 @@ inbound/outbound is a separate model and is unaffected.
 
 No network. Stock inbound is exercised entirely through the webhook-body path
 (available carried in the payload) so no client is needed; metafield push/pull
-patch the queue line's `_shpfy_get_client` to a fake whose `execute` records
+patch the queue line's `_luumos_shopify_get_client` to a fake whose `execute` records
 mutations / returns canned reads.
 
-Every queue line is created against a real header (shpfy_queue_id is
-required=True) and passes shpfy_instance_id.
+Every queue line is created against a real header (luumos_shopify_queue_id is
+required=True) and passes luumos_shopify_instance_id.
 """
 import json
 
@@ -31,7 +31,7 @@ class _FakeClient:
         # Route by a distinctive substring in the operation.
         if 'metafieldsSet' in query:
             return {'data': {'metafieldsSet': {'metafields': [], 'userErrors': []}}}
-        if 'shpfyMetafieldRead' in query or 'node(id:' in query:
+        if 'luumosShopifyMetafieldRead' in query or 'node(id:' in query:
             key = (variables or {}).get('key')
             value = self._responses.get(key)
             return {'data': {'node': {'metafield': {'value': value} if value is not None else None}}}
@@ -39,17 +39,17 @@ class _FakeClient:
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyStockInbound(TransactionCase):
+class TestLuumosShopifyStockInbound(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Stock Metafield Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'stock-metafield-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'stock-metafield-test.myshopify.com',
         })
-        cls.ExternalId = cls.env['shpfy.external.id']
+        cls.ExternalId = cls.env['luumos.shopify.external.id']
         cls.warehouse = cls.env['stock.warehouse'].search(
             [('company_id', '=', cls.env.company.id)], limit=1)
 
@@ -58,29 +58,29 @@ class TestShpfyStockInbound(TransactionCase):
             'type': 'consu',
             'is_storable': True,
             'default_code': 'W6-WIDGET',
-            'shpfy_inventory_item_id': 'gid://shopify/InventoryItem/46000000000001',
+            'luumos_shopify_inventory_item_id': 'gid://shopify/InventoryItem/46000000000001',
         })
         # The product import records this mapping so inbound can reverse-resolve the variant.
-        cls.ExternalId._shpfy_set(
+        cls.ExternalId._luumos_shopify_set(
             cls.instance, cls.product, 'inventory_level',
             'gid://shopify/InventoryItem/46000000000001')
 
-        cls.location_mapping = cls.env['shpfy.location.mapping'].create({
-            'shpfy_instance_id': cls.instance.id,
-            'shpfy_location_id': 'gid://shopify/Location/62000000001',
-            'shpfy_location_name': 'Main',
+        cls.location_mapping = cls.env['luumos.shopify.location.mapping'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
+            'luumos_shopify_location_id': 'gid://shopify/Location/62000000001',
+            'luumos_shopify_location_name': 'Main',
             'warehouse_id': cls.warehouse.id,
             'import_inventory_levels': True,
         })
 
-        cls.stock_queue = cls.env['shpfy.stock.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.stock_queue = cls.env['luumos.shopify.stock.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
 
     def _make_stock_line(self, body):
-        return self.env['shpfy.stock.queue.line'].create({
-            'shpfy_queue_id': self.stock_queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.stock.queue.line'].create({
+            'luumos_shopify_queue_id': self.stock_queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'stock',
             'direction': 'inbound',
             'external_id': 'gid://shopify/InventoryItem/46000000000001',
@@ -122,9 +122,9 @@ class TestShpfyStockInbound(TransactionCase):
 
     def test_inbound_unmapped_item_is_noop(self):
         """An inventory item we never imported is ignored, not an error."""
-        line = self.env['shpfy.stock.queue.line'].create({
-            'shpfy_queue_id': self.stock_queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.stock.queue.line'].create({
+            'luumos_shopify_queue_id': self.stock_queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'stock',
             'direction': 'inbound',
             'external_id': 'gid://shopify/InventoryItem/99999999999999',
@@ -162,12 +162,12 @@ class TestShpfyStockInbound(TransactionCase):
         only in the queued payload.
         """
         fake = _FakeClient()
-        self.patch(type(self.instance), '_shpfy_get_client', lambda self: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda self: fake)
         self.env['stock.quant']._update_available_quantity(
             self.product, self.warehouse.lot_stock_id, 42)
-        line = self.env['shpfy.stock.queue.line'].create({
-            'shpfy_queue_id': self.stock_queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.stock.queue.line'].create({
+            'luumos_shopify_queue_id': self.stock_queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'stock',
             'direction': 'outbound',
             'res_id': self.product.id,
@@ -188,7 +188,7 @@ class TestShpfyStockInbound(TransactionCase):
         self.assertEqual(inp['name'], 'available')
         self.assertEqual(len(inp['quantities']), 1)
         qty = inp['quantities'][0]
-        self.assertEqual(qty['inventoryItemId'], self.product.shpfy_inventory_item_id)
+        self.assertEqual(qty['inventoryItemId'], self.product.luumos_shopify_inventory_item_id)
         self.assertEqual(qty['locationId'], 'gid://shopify/Location/62000000001')
         self.assertEqual(qty['quantity'], 42)
         self.assertNotIn('compareQuantity', qty)
@@ -198,24 +198,24 @@ class TestShpfyStockInbound(TransactionCase):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyMetafieldPushPull(TransactionCase):
+class TestLuumosShopifyMetafieldPushPull(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Metafield Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'metafield-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'metafield-test.myshopify.com',
         })
-        cls.ExternalId = cls.env['shpfy.external.id']
+        cls.ExternalId = cls.env['luumos.shopify.external.id']
 
         cls.template = cls.env['product.template'].create({
             'name': 'Metafield Widget',
-            'shpfy_instance_id': cls.instance.id,
-            'shpfy_external_id': 'gid://shopify/Product/8100000000001',
+            'luumos_shopify_instance_id': cls.instance.id,
+            'luumos_shopify_external_id': 'gid://shopify/Product/8100000000001',
         })
-        cls.ExternalId._shpfy_set(
+        cls.ExternalId._luumos_shopify_set(
             cls.instance, cls.template, 'product',
             'gid://shopify/Product/8100000000001')
 
@@ -230,8 +230,8 @@ class TestShpfyMetafieldPushPull(TransactionCase):
             ('name', '=', 'sale_ok'),
         ], limit=1)
 
-        cls.mapping_push = cls.env['shpfy.metafield.mapping'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.mapping_push = cls.env['luumos.shopify.metafield.mapping'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
             'name': 'Sale description',
             'odoo_model': 'product.template',
             'odoo_field_id': cls.field_text.id,
@@ -241,17 +241,17 @@ class TestShpfyMetafieldPushPull(TransactionCase):
             'direction': 'push',
             'active': True,
         })
-        cls.queue = cls.env['shpfy.metafield.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.metafield.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
 
     def _patch_client(self, line, fake):
-        self.patch(type(self.instance), '_shpfy_get_client', lambda self: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda self: fake)
 
     def _make_line(self, *, direction, res_model='product.template', res_id=None, payload=None):
-        return self.env['shpfy.metafield.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.metafield.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'metafield',
             'direction': direction,
             'res_model': res_model,
@@ -295,8 +295,8 @@ class TestShpfyMetafieldPushPull(TransactionCase):
 
     def test_push_boolean_serialises_true_false(self):
         """A boolean mapping pushes the JSON literals true/false."""
-        self.env['shpfy.metafield.mapping'].create({
-            'shpfy_instance_id': self.instance.id,
+        self.env['luumos.shopify.metafield.mapping'].create({
+            'luumos_shopify_instance_id': self.instance.id,
             'name': 'Sellable',
             'odoo_model': 'product.template',
             'odoo_field_id': self.field_bool.id,
@@ -368,8 +368,8 @@ class TestShpfyMetafieldPushPull(TransactionCase):
         ], limit=1)
 
     def _make_weight_mapping(self, direction):
-        return self.env['shpfy.metafield.mapping'].create({
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.metafield.mapping'].create({
+            'luumos_shopify_instance_id': self.instance.id,
             'name': 'Shipping weight',
             'odoo_model': 'product.template',
             'odoo_field_id': self._weight_field().id,
@@ -429,16 +429,16 @@ class TestShpfyMetafieldPushPull(TransactionCase):
         line = self._make_line(direction='inbound')
         # Inbound: Shopify ISO instant → Odoo 'YYYY-MM-DD HH:MM:SS' (UTC).
         self.assertEqual(
-            line._shpfy_deserialise('2026-07-31T10:00:00Z', 'datetime', 'date_time'),
+            line._luumos_shopify_deserialise('2026-07-31T10:00:00Z', 'datetime', 'date_time'),
             '2026-07-31 10:00:00',
         )
         # A non-UTC offset is converted to UTC.
         self.assertEqual(
-            line._shpfy_deserialise('2026-07-31T12:00:00+02:00', 'datetime', 'date_time'),
+            line._luumos_shopify_deserialise('2026-07-31T12:00:00+02:00', 'datetime', 'date_time'),
             '2026-07-31 10:00:00',
         )
         # Outbound: Odoo naive datetime string → Shopify ISO-8601 'Z' instant.
         self.assertEqual(
-            line._shpfy_serialise('2026-07-31 10:00:00', 'date_time'),
+            line._luumos_shopify_serialise('2026-07-31 10:00:00', 'date_time'),
             '2026-07-31T10:00:00Z',
         )

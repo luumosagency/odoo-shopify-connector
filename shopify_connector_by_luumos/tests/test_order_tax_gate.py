@@ -2,7 +2,7 @@
 """The tax verification gate, the market column, and the tax stamps.
 
 Network-free: the recorded order fixture is driven through the order queue with
-``_shpfy_hydrate`` patched, exactly as ``test_order_risk`` does.
+``_luumos_shopify_hydrate`` patched, exactly as ``test_order_risk`` does.
 
 What is asserted:
 
@@ -44,30 +44,30 @@ def _money(amount):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOrderTaxGate(TransactionCase):
+class TestLuumosShopifyOrderTaxGate(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Tax Gate Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'tax-gate-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'tax-gate-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        cls.queue = cls.env['shpfy.order.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.order.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
 
         cls.partner = cls.env['res.partner'].create({
             'name': 'Lena Meier',
             'email': 'lena.meier@example.ch',
             'customer_rank': 1,
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
 
         cls.product1 = cls.env['product.product'].create({
             'name': 'Merino Wool Beanie - Charcoal',
@@ -85,8 +85,8 @@ class TestShpfyOrderTaxGate(TransactionCase):
             'list_price': 27.66,
             'taxes_id': [(6, 0, [])],
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product1, 'variant', VARIANT_GID_1)
-        cls.Mapper._shpfy_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product1, 'variant', VARIANT_GID_1)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
 
         cls.journal = cls.env['account.journal'].search([
             ('type', '=', 'bank'), ('company_id', '=', cls.company.id),
@@ -104,38 +104,38 @@ class TestShpfyOrderTaxGate(TransactionCase):
 
     def _make_gateway(self, **overrides):
         vals = {
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_gateway_code': GATEWAY_CODE,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_gateway_code': GATEWAY_CODE,
             'auto_create_invoice': True,
             'auto_validate_picking': False,
             'journal_id': self.journal.id,
             'payment_method_line_id': self.method_line.id if self.method_line else False,
         }
         vals.update(overrides)
-        existing = self.env['shpfy.payment.gateway'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
-            ('shpfy_gateway_code', '=', vals['shpfy_gateway_code']),
+        existing = self.env['luumos.shopify.payment.gateway'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
+            ('luumos_shopify_gateway_code', '=', vals['luumos_shopify_gateway_code']),
         ])
         existing.unlink()
-        return self.env['shpfy.payment.gateway'].create(vals)
+        return self.env['luumos.shopify.payment.gateway'].create(vals)
 
     def _make_line(self, fixture, external_id=ORDER_GID):
-        line = self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': external_id,
             'payload': json.dumps({'body': {}}),
         })
         data = json.loads(json.dumps(fixture))
-        self.patch(type(line), '_shpfy_hydrate', lambda self, _d=data: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda self, _d=data: _d)
         return line
 
     def _imported_order(self, external_id=ORDER_GID):
         return self.env['sale.order'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
-            ('shpfy_external_id', '=', external_id),
+            ('luumos_shopify_instance_id', '=', self.instance.id),
+            ('luumos_shopify_external_id', '=', external_id),
         ], limit=1)
 
     @staticmethod
@@ -162,8 +162,8 @@ class TestShpfyOrderTaxGate(TransactionCase):
         self._make_line(_load_order())._process_inbound()
 
         order = self._imported_order()
-        self.assertEqual(order.shpfy_tax_status, 'match')
-        self.assertFalse(order.shpfy_tax_mismatch_note)
+        self.assertEqual(order.luumos_shopify_tax_status, 'match')
+        self.assertFalse(order.luumos_shopify_tax_mismatch_note)
         invoices = self._customer_invoices(order)
         self.assertEqual(len(invoices), 1, 'a matching order must still be invoiced')
         self.assertEqual(invoices.state, 'posted')
@@ -180,9 +180,9 @@ class TestShpfyOrderTaxGate(TransactionCase):
         self._make_line(body)._process_inbound()
 
         order = self._imported_order()
-        self.assertEqual(order.shpfy_tax_status, 'mismatch')
-        self.assertIn('total tax', order.shpfy_tax_mismatch_note)
-        self.assertIn('12.23', order.shpfy_tax_mismatch_note)
+        self.assertEqual(order.luumos_shopify_tax_status, 'mismatch')
+        self.assertIn('total tax', order.luumos_shopify_tax_mismatch_note)
+        self.assertIn('12.23', order.luumos_shopify_tax_mismatch_note)
 
     def test_a_rate_whose_amount_does_not_add_up_is_caught(self):
         """Right rate, wrong money: Shopify charged more at 8.1% than Odoo did."""
@@ -194,21 +194,21 @@ class TestShpfyOrderTaxGate(TransactionCase):
         self._make_line(body)._process_inbound()
 
         order = self._imported_order()
-        self.assertEqual(order.shpfy_tax_status, 'mismatch')
-        self.assertIn('8.1%', order.shpfy_tax_mismatch_note)
+        self.assertEqual(order.luumos_shopify_tax_status, 'mismatch')
+        self.assertIn('8.1%', order.luumos_shopify_tax_mismatch_note)
 
     def test_a_rate_odoo_never_used_is_named(self):
         """A rate present on Shopify and absent from Odoo is reported as such."""
-        line = self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': 'gid://shopify/Order/5001234500000',
         })
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'order_line': [(0, 0, {
                 'product_id': self.product1.id,
                 'product_uom_qty': 1,
@@ -223,7 +223,7 @@ class TestShpfyOrderTaxGate(TransactionCase):
             }]},
             'currentTotalTaxSet': _money('8.10'),
         }
-        note = line._shpfy_verify_order_tax(order, body)
+        note = line._luumos_shopify_verify_order_tax(order, body)
         self.assertIn('8.1%', note)
         self.assertIn('no line at that rate', note)
 
@@ -249,7 +249,7 @@ class TestShpfyOrderTaxGate(TransactionCase):
         body['currentTotalTaxSet'] = _money('12.23')
         self._make_line(body)._process_inbound()
         order = self._imported_order()
-        self.assertEqual(order.shpfy_tax_status, 'mismatch')
+        self.assertEqual(order.luumos_shopify_tax_status, 'mismatch')
 
         self._make_line(body)._process_inbound()
 
@@ -266,7 +266,7 @@ class TestShpfyOrderTaxGate(TransactionCase):
         order = self._imported_order()
         self.assertFalse(self._customer_invoices(order))
 
-        self.instance.shpfy_hold_on_tax_mismatch = False
+        self.instance.luumos_shopify_hold_on_tax_mismatch = False
         self._make_line(body)._process_inbound()
 
         self.assertEqual(len(self._customer_invoices(order)), 1)
@@ -281,7 +281,7 @@ class TestShpfyOrderTaxGate(TransactionCase):
         order.action_lock()
         self.assertTrue(order.locked)
 
-        self.instance.shpfy_hold_on_tax_mismatch = False
+        self.instance.luumos_shopify_hold_on_tax_mismatch = False
         body['tags'] = ['changed-after-lock']
         result = self._make_line(body)._process_inbound()
 
@@ -308,8 +308,8 @@ class TestShpfyOrderTaxGate(TransactionCase):
             lambda m: 'does not match' in (m.body or '')).mapped('body'))
         self.assertIn('still a draft', note)
         self.assertNotIn('has been confirmed', note)
-        logs = self.env['shpfy.log'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
+        logs = self.env['luumos.shopify.log'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
             ('summary', 'ilike', 'does not match what Shopify charged'),
         ])
         self.assertTrue(logs)
@@ -317,13 +317,13 @@ class TestShpfyOrderTaxGate(TransactionCase):
 
     def test_the_hold_can_be_turned_off_without_losing_the_flag(self):
         self._make_gateway()
-        self.instance.shpfy_hold_on_tax_mismatch = False
+        self.instance.luumos_shopify_hold_on_tax_mismatch = False
         body = _load_order()
         body['currentTotalTaxSet'] = _money('12.23')
         self._make_line(body)._process_inbound()
 
         order = self._imported_order()
-        self.assertEqual(order.shpfy_tax_status, 'mismatch',
+        self.assertEqual(order.luumos_shopify_tax_status, 'mismatch',
                          'the flag stays even when the hold is off')
         self.assertEqual(len(self._customer_invoices(order)), 1,
                          'with the hold off the workflow runs as before')
@@ -355,9 +355,9 @@ class TestShpfyOrderTaxGate(TransactionCase):
         order = self._imported_order()
         self.assertTrue(order.order_line.filtered(lambda l: l.price_unit < 0),
                         'the discount really is a separate negative line')
-        self.assertEqual(order.shpfy_tax_status, 'match',
+        self.assertEqual(order.luumos_shopify_tax_status, 'match',
                          'a discounted order must not be flagged: %s'
-                         % order.shpfy_tax_mismatch_note)
+                         % order.luumos_shopify_tax_mismatch_note)
 
     # ------------------------------------------------------------------ #
     #  The gate must never be the reason an import fails                  #
@@ -370,12 +370,12 @@ class TestShpfyOrderTaxGate(TransactionCase):
         def _boom(self, order, body):
             raise ValueError('verification exploded')
 
-        self.patch(type(line), '_shpfy_verify_order_tax', _boom)
+        self.patch(type(line), '_luumos_shopify_verify_order_tax', _boom)
         line._process_inbound()
 
         order = self._imported_order()
         self.assertTrue(order, 'the order must still import')
-        self.assertEqual(order.shpfy_tax_status, 'not_checked')
+        self.assertEqual(order.luumos_shopify_tax_status, 'not_checked')
         self.assertEqual(len(self._customer_invoices(order)), 1,
                          'a broken gate falls back to the previous behaviour')
 
@@ -385,9 +385,9 @@ class TestShpfyOrderTaxGate(TransactionCase):
 
     def test_the_item_tax_lines_are_read_not_the_order_summary(self):
         """An order edit restates the items; the order-level block can be stale."""
-        line = self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': 'gid://shopify/Order/5001234500001',
@@ -399,12 +399,12 @@ class TestShpfyOrderTaxGate(TransactionCase):
                 {'taxLines': [{'title': 'VAT', 'rate': 0.081, 'priceSet': _money('2.24')}]},
             ]},
         }
-        self.assertEqual(line._shpfy_shopify_tax_by_rate(body), {8.1: 6.72})
+        self.assertEqual(line._luumos_shopify_shopify_tax_by_rate(body), {8.1: 6.72})
 
     def test_the_order_summary_is_the_fallback_when_items_carry_no_tax(self):
-        line = self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': 'gid://shopify/Order/5001234500002',
@@ -413,16 +413,16 @@ class TestShpfyOrderTaxGate(TransactionCase):
             'tax_lines': [{'title': 'VAT', 'rate': 0.081, 'price': '4.82'}],
             'line_items': [{'id': 1}],
         }
-        self.assertEqual(line._shpfy_shopify_tax_by_rate(body), {8.1: 4.82})
+        self.assertEqual(line._luumos_shopify_shopify_tax_by_rate(body), {8.1: 4.82})
 
     # ------------------------------------------------------------------ #
     #  Market resolution (the dead Market column)                         #
     # ------------------------------------------------------------------ #
 
     def _make_market(self, country):
-        return self.env['shpfy.market'].create({
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_market_id': 'gid://shopify/Market/900001',
+        return self.env['luumos.shopify.market'].create({
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_market_id': 'gid://shopify/Market/900001',
             'name': 'Switzerland',
             'region_country_ids': [(6, 0, [country.id])],
         })
@@ -430,16 +430,16 @@ class TestShpfyOrderTaxGate(TransactionCase):
     def test_the_market_is_resolved_from_the_ship_to_country(self):
         country = self.env.ref('base.ch')
         market = self._make_market(country)
-        line = self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': 'gid://shopify/Order/5001234500003',
         })
-        self.assertEqual(line._shpfy_resolve_market(self.instance, country), market)
+        self.assertEqual(line._luumos_shopify_resolve_market(self.instance, country), market)
         self.assertFalse(
-            line._shpfy_resolve_market(self.instance, self.env.ref('base.de')),
+            line._luumos_shopify_resolve_market(self.instance, self.env.ref('base.de')),
             'a country outside every market region resolves to nothing')
 
     def test_a_mapping_row_with_a_market_can_finally_match(self):
@@ -450,25 +450,25 @@ class TestShpfyOrderTaxGate(TransactionCase):
             'name': 'Tax Gate CH country', 'company_id': self.company.id})
         fp_market = self.env['account.fiscal.position'].create({
             'name': 'Tax Gate CH market', 'company_id': self.company.id})
-        Mapping = self.env['shpfy.tax.mapping']
+        Mapping = self.env['luumos.shopify.tax.mapping']
         Mapping.create({
-            'shpfy_instance_id': self.instance.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'name': 'CH by country',
             'country_id': country.id,
             'fiscal_position_id': fp_country.id,
         })
         Mapping.create({
-            'shpfy_instance_id': self.instance.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'name': 'CH by market',
-            'shpfy_market_id': market.id,
+            'luumos_shopify_market_id': market.id,
             'fiscal_position_id': fp_market.id,
         })
 
         self.assertEqual(
-            Mapping._shpfy_resolve(self.instance, market=None, country=country),
+            Mapping._luumos_shopify_resolve(self.instance, market=None, country=country),
             fp_country, 'without a market the country row still wins')
         self.assertEqual(
-            Mapping._shpfy_resolve(self.instance, market=market, country=country),
+            Mapping._luumos_shopify_resolve(self.instance, market=market, country=country),
             fp_market, 'the market row is more specific and must win')
 
     # ------------------------------------------------------------------ #
@@ -480,7 +480,7 @@ class TestShpfyOrderTaxGate(TransactionCase):
             ('type_tax_use', '=', 'sale'),
             ('amount', '=', 8.1),
             ('company_id', '=', self.company.id),
-            ('shpfy_last_sync_date', '!=', False),
+            ('luumos_shopify_last_sync_date', '!=', False),
         ], limit=1)
 
     def test_an_imported_order_stamps_the_tax_it_resolved_to(self):
@@ -489,16 +489,16 @@ class TestShpfyOrderTaxGate(TransactionCase):
 
         tax = self._resolved_tax()
         self.assertTrue(tax, 'the 8.1% tax the order landed on must be stamped')
-        self.assertTrue(tax.shpfy_initial_sync_date)
-        self.assertEqual(tax.shpfy_initial_sync_date, tax.shpfy_last_sync_date,
+        self.assertTrue(tax.luumos_shopify_initial_sync_date)
+        self.assertEqual(tax.luumos_shopify_initial_sync_date, tax.luumos_shopify_last_sync_date,
                          'the first sync sets both stamps to the same moment')
 
     def test_a_second_order_moves_only_the_last_sync_stamp(self):
         self._make_gateway()
         self._make_line(_load_order())._process_inbound()
         tax = self._resolved_tax()
-        first = tax.shpfy_initial_sync_date
-        tax.write({'shpfy_last_sync_date': False})
+        first = tax.luumos_shopify_initial_sync_date
+        tax.write({'luumos_shopify_last_sync_date': False})
 
         second = _load_order()
         second['id'] = 'gid://shopify/Order/5001234567899'
@@ -506,6 +506,6 @@ class TestShpfyOrderTaxGate(TransactionCase):
         self._make_line(second, external_id=second['id'])._process_inbound()
 
         tax.invalidate_recordset()
-        self.assertEqual(tax.shpfy_initial_sync_date, first,
+        self.assertEqual(tax.luumos_shopify_initial_sync_date, first,
                          'the initial stamp is written once and never again')
-        self.assertTrue(tax.shpfy_last_sync_date, 'the last stamp moves')
+        self.assertTrue(tax.luumos_shopify_last_sync_date, 'the last stamp moves')

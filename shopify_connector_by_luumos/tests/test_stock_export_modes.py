@@ -25,7 +25,7 @@ from odoo import fields
 from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, tagged
 
-from odoo.addons.shopify_connector_by_luumos.models import shpfy_stock_comparison
+from odoo.addons.shopify_connector_by_luumos.models import luumos_shopify_stock_comparison
 
 
 class _FakeClient:
@@ -64,25 +64,25 @@ class _FakeClient:
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyStockExportModes(TransactionCase):
+class TestLuumosShopifyStockExportModes(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Stock Modes Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'stock-modes-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'stock-modes-test.myshopify.com',
         })
         cls.warehouse = cls.env['stock.warehouse'].create({
             'name': 'Stock Modes WH',
             'code': 'SMWH',
             'company_id': cls.env.company.id,
         })
-        cls.mapping = cls.env['shpfy.location.mapping'].create({
-            'shpfy_instance_id': cls.instance.id,
-            'shpfy_location_id': 'gid://shopify/Location/62000000777',
-            'shpfy_location_name': 'Stock Modes Location',
+        cls.mapping = cls.env['luumos.shopify.location.mapping'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
+            'luumos_shopify_location_id': 'gid://shopify/Location/62000000777',
+            'luumos_shopify_location_name': 'Stock Modes Location',
             'warehouse_id': cls.warehouse.id,
             'export_stock': True,
         })
@@ -98,7 +98,7 @@ class TestShpfyStockExportModes(TransactionCase):
             'type': 'consu',
             'is_storable': True,
             'default_code': code,
-            'shpfy_inventory_item_id': item_gid,
+            'luumos_shopify_inventory_item_id': item_gid,
         })
 
     @classmethod
@@ -113,16 +113,16 @@ class TestShpfyStockExportModes(TransactionCase):
 
     def _wizard(self, **values):
         base = {
-            'shpfy_instance_id': self.instance.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'operation': 'stock',
             'direction': 'outbound',
         }
         base.update(values)
-        return self.env['shpfy.manual.operation.wizard'].create(base)
+        return self.env['luumos.shopify.manual.operation.wizard'].create(base)
 
     def _patch_levels(self, levels, **options):
         fake = _FakeClient(levels, **options)
-        self.patch(type(self.instance), '_shpfy_get_client', lambda inst: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda inst: fake)
         return fake
 
     def _queued(self, lines):
@@ -159,7 +159,7 @@ class TestShpfyStockExportModes(TransactionCase):
             stock_mode='update',
             export_stock_from=fields.Datetime.now() - timedelta(hours=1),
         )
-        moved = wizard._shpfy_stock_moved_variants(self.mapping, wizard.export_stock_from)
+        moved = wizard._luumos_shopify_stock_moved_variants(self.mapping, wizard.export_stock_from)
         self.assertIn(shipped, moved)
 
     def test_an_untouched_variant_is_not_pushed(self):
@@ -167,7 +167,7 @@ class TestShpfyStockExportModes(TransactionCase):
             stock_mode='update',
             export_stock_from=fields.Datetime.now() + timedelta(hours=1),
         )
-        moved = wizard._shpfy_stock_moved_variants(self.mapping, wizard.export_stock_from)
+        moved = wizard._luumos_shopify_stock_moved_variants(self.mapping, wizard.export_stock_from)
         self.assertNotIn(self.quiet, moved)
 
     def test_a_variant_shopify_cannot_receive_is_skipped(self):
@@ -178,40 +178,40 @@ class TestShpfyStockExportModes(TransactionCase):
             stock_mode='update',
             export_stock_from=fields.Datetime.now() - timedelta(hours=1),
         )
-        moved = wizard._shpfy_stock_moved_variants(self.mapping, wizard.export_stock_from)
+        moved = wizard._luumos_shopify_stock_moved_variants(self.mapping, wizard.export_stock_from)
         self.assertNotIn(orphan, moved)
 
     def test_a_changed_run_moves_the_watermark(self):
-        self.mapping.shpfy_last_stock_export = False
+        self.mapping.luumos_shopify_last_stock_export = False
         wizard = self._wizard(
             stock_mode='update',
             export_stock_from=fields.Datetime.now() - timedelta(days=1),
         )
-        wizard._shpfy_wizard_stock_outbound(self.instance)
-        self.assertTrue(self.mapping.shpfy_last_stock_export)
+        wizard._luumos_shopify_wizard_stock_outbound(self.instance)
+        self.assertTrue(self.mapping.luumos_shopify_last_stock_export)
 
     def test_a_cleared_date_continues_from_the_last_run(self):
         watermark = fields.Datetime.now() - timedelta(hours=6)
-        self.mapping.shpfy_last_stock_export = watermark
+        self.mapping.luumos_shopify_last_stock_export = watermark
         wizard = self._wizard(stock_mode='update', export_stock_from=False)
-        self.assertEqual(wizard._shpfy_stock_since(self.mapping), watermark)
+        self.assertEqual(wizard._luumos_shopify_stock_since(self.mapping), watermark)
 
     def test_a_first_run_without_a_date_refuses(self):
         """No silent fallback to thirty days; say so instead."""
-        self.mapping.shpfy_last_stock_export = False
+        self.mapping.luumos_shopify_last_stock_export = False
         wizard = self._wizard(stock_mode='update', export_stock_from=False)
         with self.assertRaises(UserError):
-            wizard._shpfy_stock_since(self.mapping)
+            wizard._luumos_shopify_stock_since(self.mapping)
 
     # -- Full Reset ----------------------------------------------------- #
 
     def test_reset_pushes_only_what_shopify_has_wrong(self):
         self._patch_levels({
-            self.stocked.shpfy_inventory_item_id: 5,    # agrees — leave alone
-            self.empty.shpfy_inventory_item_id: 4,      # Shopify thinks 4, Odoo 0
+            self.stocked.luumos_shopify_inventory_item_id: 5,    # agrees — leave alone
+            self.empty.luumos_shopify_inventory_item_id: 4,      # Shopify thinks 4, Odoo 0
         })
         wizard = self._wizard(stock_mode='reset', location_mapping_id=self.mapping.id)
-        lines, summary = wizard._shpfy_wizard_stock_outbound(self.instance)
+        lines, summary = wizard._luumos_shopify_wizard_stock_outbound(self.instance)
         pushed = self._queued(lines)
         self.assertEqual(pushed, {self.empty: 0})
 
@@ -222,35 +222,35 @@ class TestShpfyStockExportModes(TransactionCase):
         while the variant Odoo does stock is pushed in the same pass rather
         than being emptied first and restored afterwards.
         """
-        self._patch_levels({self.empty.shpfy_inventory_item_id: 9})
+        self._patch_levels({self.empty.luumos_shopify_inventory_item_id: 9})
         wizard = self._wizard(stock_mode='reset', location_mapping_id=self.mapping.id)
-        lines, _summary = wizard._shpfy_wizard_stock_outbound(self.instance)
+        lines, _summary = wizard._luumos_shopify_wizard_stock_outbound(self.instance)
         self.assertEqual(self._queued(lines), {self.empty: 0, self.stocked: 5})
 
     def test_reset_queues_nothing_when_the_location_agrees(self):
         self._patch_levels({
-            self.stocked.shpfy_inventory_item_id: 5,
-            self.empty.shpfy_inventory_item_id: 0,
-            self.quiet.shpfy_inventory_item_id: 0,
+            self.stocked.luumos_shopify_inventory_item_id: 5,
+            self.empty.luumos_shopify_inventory_item_id: 0,
+            self.quiet.luumos_shopify_inventory_item_id: 0,
         })
         wizard = self._wizard(stock_mode='reset', location_mapping_id=self.mapping.id)
-        lines, _summary = wizard._shpfy_wizard_stock_outbound(self.instance)
+        lines, _summary = wizard._luumos_shopify_wizard_stock_outbound(self.instance)
         self.assertFalse(lines)
 
     def test_reset_activates_a_variant_not_yet_stocked_there(self):
         """Absent from Shopify but in stock in Odoo: push, do not skip."""
         self._patch_levels({})
         wizard = self._wizard(stock_mode='reset', location_mapping_id=self.mapping.id)
-        lines, _summary = wizard._shpfy_wizard_stock_outbound(self.instance)
+        lines, _summary = wizard._luumos_shopify_wizard_stock_outbound(self.instance)
         self.assertEqual(self._queued(lines), {self.stocked: 5})
 
     def test_reset_leaves_an_item_odoo_does_not_know_alone(self):
         self._patch_levels({
             'gid://shopify/InventoryItem/999999': 12,
-            self.stocked.shpfy_inventory_item_id: 5,
+            self.stocked.luumos_shopify_inventory_item_id: 5,
         })
         wizard = self._wizard(stock_mode='reset', location_mapping_id=self.mapping.id)
-        lines, summary = wizard._shpfy_wizard_stock_outbound(self.instance)
+        lines, summary = wizard._luumos_shopify_wizard_stock_outbound(self.instance)
         self.assertFalse(lines)
         self.assertIn('not known to Odoo', summary)
 
@@ -258,20 +258,20 @@ class TestShpfyStockExportModes(TransactionCase):
         """The old reader stopped at 5,000 levels — half a large
         location — and took every level it had not read for a missing one."""
         filler = {'gid://shopify/InventoryItem/8%05d' % i: 0 for i in range(5)}
-        filler[self.stocked.shpfy_inventory_item_id] = 5    # on the last page
+        filler[self.stocked.luumos_shopify_inventory_item_id] = 5    # on the last page
         fake = self._patch_levels(filler, page_size=2)
         wizard = self._wizard(stock_mode='reset', location_mapping_id=self.mapping.id)
-        lines, summary = wizard._shpfy_wizard_stock_outbound(self.instance)
+        lines, summary = wizard._luumos_shopify_wizard_stock_outbound(self.instance)
         self.assertEqual(len(fake.calls), 3)
         self.assertFalse(lines)
         self.assertIn('0 of 6 level(s) off', summary)
 
     def test_reset_stops_a_location_it_could_not_read_whole(self):
-        self.patch(shpfy_stock_comparison, 'MAX_PAGES', 2)
-        self._patch_levels({self.empty.shpfy_inventory_item_id: 4},
+        self.patch(luumos_shopify_stock_comparison, 'MAX_PAGES', 2)
+        self._patch_levels({self.empty.luumos_shopify_inventory_item_id: 4},
                            page_size=1, endless=True)
         wizard = self._wizard(stock_mode='reset', location_mapping_id=self.mapping.id)
-        lines, summary = wizard._shpfy_wizard_stock_outbound(self.instance)
+        lines, summary = wizard._luumos_shopify_wizard_stock_outbound(self.instance)
         self.assertFalse(lines)
         self.assertIn('cut short', summary)
 
@@ -279,43 +279,43 @@ class TestShpfyStockExportModes(TransactionCase):
         """Archived in Odoo but still on Shopify: ours, not "unknown"."""
         self.empty.active = False
         self._patch_levels({
-            self.stocked.shpfy_inventory_item_id: 5,
-            self.empty.shpfy_inventory_item_id: 3,
+            self.stocked.luumos_shopify_inventory_item_id: 5,
+            self.empty.luumos_shopify_inventory_item_id: 3,
         })
         wizard = self._wizard(stock_mode='reset', location_mapping_id=self.mapping.id)
-        lines, summary = wizard._shpfy_wizard_stock_outbound(self.instance)
+        lines, summary = wizard._luumos_shopify_wizard_stock_outbound(self.instance)
         self.assertEqual(self._queued(lines), {self.empty: 0})
         self.assertNotIn('not known to Odoo', summary)
 
     def test_reset_leaves_an_untracked_item_alone(self):
         self._patch_levels(
-            {self.stocked.shpfy_inventory_item_id: 5,
-             self.empty.shpfy_inventory_item_id: 7},
-            untracked=[self.empty.shpfy_inventory_item_id])
+            {self.stocked.luumos_shopify_inventory_item_id: 5,
+             self.empty.luumos_shopify_inventory_item_id: 7},
+            untracked=[self.empty.luumos_shopify_inventory_item_id])
         wizard = self._wizard(stock_mode='reset', location_mapping_id=self.mapping.id)
-        lines, _summary = wizard._shpfy_wizard_stock_outbound(self.instance)
+        lines, _summary = wizard._luumos_shopify_wizard_stock_outbound(self.instance)
         self.assertFalse(lines)
 
     # -- Dry run and location scoping ----------------------------------- #
 
     def test_a_dry_run_reports_without_queueing(self):
-        self._patch_levels({self.empty.shpfy_inventory_item_id: 4})
-        self.mapping.shpfy_last_stock_export = False
+        self._patch_levels({self.empty.luumos_shopify_inventory_item_id: 4})
+        self.mapping.luumos_shopify_last_stock_export = False
         wizard = self._wizard(
             stock_mode='reset', location_mapping_id=self.mapping.id,
             stock_dry_run=True)
-        lines, summary = wizard._shpfy_wizard_stock_outbound(self.instance)
+        lines, summary = wizard._luumos_shopify_wizard_stock_outbound(self.instance)
         self.assertFalse(lines)
         self.assertIn('Dry run', summary)
-        self.assertFalse(self.mapping.shpfy_last_stock_export)
+        self.assertFalse(self.mapping.luumos_shopify_last_stock_export)
 
     def test_an_empty_location_means_every_exporting_location(self):
         """No location picked means every exporting location is looped."""
         wizard = self._wizard(stock_mode='update')
-        self.assertIn(self.mapping, wizard._shpfy_stock_mappings(self.instance))
+        self.assertIn(self.mapping, wizard._luumos_shopify_stock_mappings(self.instance))
 
     def test_a_location_with_export_stock_off_is_left_out(self):
         self.mapping.export_stock = False
         wizard = self._wizard(stock_mode='update')
         with self.assertRaises(UserError):
-            wizard._shpfy_stock_mappings(self.instance)
+            wizard._luumos_shopify_stock_mappings(self.instance)

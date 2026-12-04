@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Unit tests for the hydrate seam (`_shpfy_hydrate`).
+"""Unit tests for the hydrate seam (`_luumos_shopify_hydrate`).
 
 Covers the payload-present path only: when the webhook body carries the full
 entity, hydrate must parse and return it WITHOUT any network call. The
@@ -21,26 +21,26 @@ def _load_fixture(name):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyHydrate(TransactionCase):
+class TestLuumosShopifyHydrate(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Hydrate Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'hydrate-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'hydrate-test.myshopify.com',
         })
-        # Queue lines require a header (shpfy_queue_id is required=True).
-        cls.queue = cls.env['shpfy.order.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        # Queue lines require a header (luumos_shopify_queue_id is required=True).
+        cls.queue = cls.env['luumos.shopify.order.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
 
     def _make_order_line(self, payload):
         """Create a bare order queue line carrying `payload` (a dict or None)."""
-        return self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': 'gid://shopify/Order/5001234567890',
@@ -53,7 +53,7 @@ class TestShpfyHydrate(TransactionCase):
         body = _load_fixture('order_with_line_items.json')['data']['order']
         line = self._make_order_line({'body': body})
 
-        data = line._shpfy_hydrate()
+        data = line._luumos_shopify_hydrate()
 
         self.assertEqual(data['id'], 'gid://shopify/Order/5001234567890')
         self.assertEqual(data['name'], '#1042')
@@ -66,44 +66,44 @@ class TestShpfyHydrate(TransactionCase):
         body = _load_fixture('order_with_line_items.json')['data']['order']
         line = self._make_order_line({'body': body})
 
-        # If hydrate tried to fetch, it would call _shpfy_get_client(); make
+        # If hydrate tried to fetch, it would call _luumos_shopify_get_client(); make
         # that explode so any accidental network path fails loudly.
         def _boom(*args, **kwargs):
             raise AssertionError('hydrate must not fetch when payload is present')
 
-        self.patch(type(self.instance), '_shpfy_get_client', _boom)
-        data = line._shpfy_hydrate()
+        self.patch(type(self.instance), '_luumos_shopify_get_client', _boom)
+        data = line._luumos_shopify_hydrate()
         self.assertEqual(data['name'], '#1042')
 
     def test_hydrate_ignores_empty_body_and_needs_external_id(self):
         """Empty/absent body falls through; with no external_id it raises."""
-        line = self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'payload': json.dumps({'body': {}}),
             # no external_id
         })
         with self.assertRaises(ValueError):
-            line._shpfy_hydrate()
+            line._luumos_shopify_hydrate()
 
     def test_hydrate_query_hook_not_implemented_on_base(self):
-        """A concrete model without a _shpfy_hydrate_query override raises.
+        """A concrete model without a _luumos_shopify_hydrate_query override raises.
 
         Order/product/customer now override the hook; the
         fulfillment queue line is still a stub, so the base NotImplementedError
         surfaces there — the canary for "handler not built yet".
         """
-        queue = self.env['shpfy.fulfillment.queue'].create({
-            'shpfy_instance_id': self.instance.id,
+        queue = self.env['luumos.shopify.fulfillment.queue'].create({
+            'luumos_shopify_instance_id': self.instance.id,
         })
-        line = self.env['shpfy.fulfillment.queue.line'].create({
-            'shpfy_queue_id': queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.fulfillment.queue.line'].create({
+            'luumos_shopify_queue_id': queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'fulfillment',
             'direction': 'inbound',
             'external_id': 'gid://shopify/Fulfillment/9001',
         })
         with self.assertRaises(NotImplementedError):
-            line._shpfy_hydrate_query()
+            line._luumos_shopify_hydrate_query()

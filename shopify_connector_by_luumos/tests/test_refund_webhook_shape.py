@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """A refunds/create webhook body must not be read as GraphQL.
 
-The refund queue does NOT set ``_shpfy_force_full_fetch``, so ``_shpfy_hydrate``
+The refund queue does NOT set ``_luumos_shopify_force_full_fetch``, so ``_luumos_shopify_hydrate``
 hands ``_process_inbound`` the webhook body verbatim — REST, snake_case. The
 handler was written against the GraphQL shape, and three reads silently missed:
 
@@ -94,25 +94,25 @@ def _rest_refund(transactions, refund_lines):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyRefundWebhookShape(TransactionCase):
+class TestLuumosShopifyRefundWebhookShape(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Refund Webhook Shape Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'refund-webhook-shape.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'refund-webhook-shape.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
 
         cls.partner = cls.env['res.partner'].create({
             'name': 'Ashik Vogel', 'email': 'ashik.vogel@example.ch', 'customer_rank': 1,
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
 
         cls.product1 = cls.env['product.product'].create({
             'name': 'Latin Heel 7cm - Tan', 'default_code': 'LATIN-TAN-7',
@@ -132,27 +132,27 @@ class TestShpfyRefundWebhookShape(TransactionCase):
             'type': 'service', 'invoice_policy': 'order', 'list_price': SHIP_PRICE,
             'taxes_id': [(6, 0, [])],
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product1, 'variant', VARIANT_GID_1)
-        cls.Mapper._shpfy_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product1, 'variant', VARIANT_GID_1)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
 
         cls.journal = cls.env['account.journal'].search(
             [('type', '=', 'bank'), ('company_id', '=', cls.company.id)], limit=1)
 
-        cls.refund_queue = cls.env['shpfy.refund.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.refund_queue = cls.env['luumos.shopify.refund.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
 
     def setUp(self):
         super().setUp()
         if not self.journal:
             self.skipTest('No bank journal on this company — accounting not configured.')
-        self.env['shpfy.payment.gateway'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
-            ('shpfy_gateway_code', '=', 'shopify_payments'),
+        self.env['luumos.shopify.payment.gateway'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
+            ('luumos_shopify_gateway_code', '=', 'shopify_payments'),
         ]).unlink()
-        self.env['shpfy.payment.gateway'].create({
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_gateway_code': 'shopify_payments',
+        self.env['luumos.shopify.payment.gateway'].create({
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_gateway_code': 'shopify_payments',
             'journal_id': self.journal.id,
         })
 
@@ -163,26 +163,26 @@ class TestShpfyRefundWebhookShape(TransactionCase):
     def _order_with_posted_invoice(self):
         """A 2-product + shipping order, confirmed, delivered, invoice posted.
 
-        Only the product lines carry ``shpfy_line_id`` — exactly as an imported
+        Only the product lines carry ``luumos_shopify_line_id`` — exactly as an imported
         Shopify order looks, where shipping is an Odoo-side delivery line.
         """
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
             'company_id': self.company.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': ORDER_GID,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': ORDER_GID,
             'order_line': [
                 (0, 0, {'product_id': self.product1.id, 'name': 'Latin Heel',
                         'product_uom_qty': 1, 'price_unit': PRICE_1,
-                        'shpfy_line_id': LINE_ITEM_GID_1}),
+                        'luumos_shopify_line_id': LINE_ITEM_GID_1}),
                 (0, 0, {'product_id': self.product2.id, 'name': 'Practice Shoe',
                         'product_uom_qty': 1, 'price_unit': PRICE_2,
-                        'shpfy_line_id': LINE_ITEM_GID_2}),
+                        'luumos_shopify_line_id': LINE_ITEM_GID_2}),
                 (0, 0, {'product_id': self.shipping.id, 'name': 'Shipping',
                         'product_uom_qty': 1, 'price_unit': SHIP_PRICE}),
             ],
         })
-        self.Mapper._shpfy_set(self.instance, order, 'order', ORDER_GID)
+        self.Mapper._luumos_shopify_set(self.instance, order, 'order', ORDER_GID)
         order.action_confirm()
         for line in order.order_line:
             line.qty_delivered = line.product_uom_qty
@@ -210,9 +210,9 @@ class TestShpfyRefundWebhookShape(TransactionCase):
         return invoice
 
     def _make_refund_line(self, body):
-        line = self.env['shpfy.refund.queue.line'].create({
-            'shpfy_queue_id': self.refund_queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.refund.queue.line'].create({
+            'luumos_shopify_queue_id': self.refund_queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'refund',
             'direction': 'inbound',
             'external_id': REFUND_GID,
@@ -220,11 +220,11 @@ class TestShpfyRefundWebhookShape(TransactionCase):
         })
         # What the mixin really does for this queue: hand back the webhook body.
         data = json.loads(json.dumps(body))
-        self.patch(type(line), '_shpfy_hydrate', lambda self, _d=data: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda self, _d=data: _d)
         return line
 
     def _credit_note(self):
-        return self.Mapper._shpfy_resolve(self.instance, 'refund', REFUND_GID)
+        return self.Mapper._luumos_shopify_resolve(self.instance, 'refund', REFUND_GID)
 
     # ------------------------------------------------------------------ #
     #  Bug 1 — the credit note was left in draft                          #
@@ -282,7 +282,7 @@ class TestShpfyRefundWebhookShape(TransactionCase):
     def test_webhook_refund_adopts_the_existing_credit_note(self):
         """Odoo issues the CN first, Shopify refunds afterwards.
 
-        The zero-valued transaction amount made ``_shpfy_refund_total`` return 0,
+        The zero-valued transaction amount made ``_luumos_shopify_refund_total`` return 0,
         so the adopt path bailed out and a SECOND (draft) credit note was minted
         while the real, posted one stayed unpaid.
         """
@@ -314,7 +314,7 @@ class TestShpfyRefundWebhookShape(TransactionCase):
         credit_notes = order.invoice_ids.filtered(lambda m: m.move_type == 'out_refund')
         self.assertEqual(len(credit_notes), 1,
                          'no second credit note for money already credited')
-        self.assertEqual(staff_cn.shpfy_refund_id, REFUND_GID)
+        self.assertEqual(staff_cn.luumos_shopify_refund_id, REFUND_GID)
         self.assertFalse(staff_cn.amount_residual,
                          'the adopted credit note is settled by the Shopify refund')
 

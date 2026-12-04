@@ -9,7 +9,7 @@ toggle looked exactly like a broken hook. These tests pin down:
 * the happy path — Apply on a Physical Inventory queues ONE outbound line per
   (variant, Shopify location);
 * each gate that suppresses the export, and that each one now leaves a
-  ``shpfy.log`` warning naming the reason and the variant;
+  ``luumos.shopify.log`` warning naming the reason and the variant;
 * that the pushed quantity is the LOCATION's on-hand, not the adjusted quant's
   own figure (lots / child locations used to disappear from the storefront);
 * that the outbound handler re-reads the quantity at process time instead of
@@ -40,25 +40,25 @@ class _AdjustmentCase(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Stock Adjustment Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'stock-adjust-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'stock-adjust-test.myshopify.com',
             'state': 'active',
-            'shpfy_auto_sync_inventory': True,
+            'luumos_shopify_auto_sync_inventory': True,
         })
         cls.warehouse = cls.env['stock.warehouse'].search(
             [('company_id', '=', cls.env.company.id)], limit=1)
         cls.stock_location = cls.warehouse.lot_stock_id
         cls.shelf = cls.env['stock.location'].create({
-            'name': 'SHPFY-SHELF',
+            'name': 'LUUMOS-SHOPIFY-SHELF',
             'usage': 'internal',
             'location_id': cls.stock_location.id,
         })
-        cls.mapping = cls.env['shpfy.location.mapping'].create({
-            'shpfy_instance_id': cls.instance.id,
-            'shpfy_location_id': 'gid://shopify/Location/99000000001',
-            'shpfy_location_name': 'Adjustment Test Location',
+        cls.mapping = cls.env['luumos.shopify.location.mapping'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
+            'luumos_shopify_location_id': 'gid://shopify/Location/99000000001',
+            'luumos_shopify_location_name': 'Adjustment Test Location',
             'warehouse_id': cls.warehouse.id,
             'export_stock': True,
         })
@@ -67,7 +67,7 @@ class _AdjustmentCase(TransactionCase):
             'type': 'consu',
             'is_storable': True,
             'default_code': 'ADJ-WIDGET',
-            'shpfy_inventory_item_id': 'gid://shopify/InventoryItem/99000000009',
+            'luumos_shopify_inventory_item_id': 'gid://shopify/InventoryItem/99000000009',
         })
         cls.env['ir.config_parameter'].sudo().set_param(
             'shopify_connector_by_luumos.sync_stock', 'True')
@@ -85,14 +85,14 @@ class _AdjustmentCase(TransactionCase):
         return quant
 
     def _lines(self):
-        return self.env['shpfy.stock.queue.line'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
+        return self.env['luumos.shopify.stock.queue.line'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
             ('direction', '=', 'outbound'),
         ])
 
     def _logs(self):
-        return self.env['shpfy.log'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
+        return self.env['luumos.shopify.log'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
             ('level', '=', 'warning'),
         ])
 
@@ -101,7 +101,7 @@ class _AdjustmentCase(TransactionCase):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyStockAdjustmentEnqueue(_AdjustmentCase):
+class TestLuumosShopifyStockAdjustmentEnqueue(_AdjustmentCase):
 
     def test_apply_inventory_queues_one_outbound_line(self):
         """The reported symptom: Apply must leave a stock export queue line."""
@@ -110,8 +110,8 @@ class TestShpfyStockAdjustmentEnqueue(_AdjustmentCase):
         self.assertEqual(len(lines), 1)
         self.assertEqual(lines.res_model, 'product.product')
         self.assertEqual(lines.res_id, self.product.id)
-        self.assertEqual(lines.external_id, self.mapping.shpfy_location_id)
-        self.assertEqual(lines.shpfy_queue_id.trigger_source, 'hook')
+        self.assertEqual(lines.external_id, self.mapping.luumos_shopify_location_id)
+        self.assertEqual(lines.luumos_shopify_queue_id.trigger_source, 'hook')
         self.assertEqual(self._payload_qty(lines), 7)
         self.assertFalse(self._logs())
 
@@ -148,7 +148,7 @@ class TestShpfyStockAdjustmentEnqueue(_AdjustmentCase):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyStockAdjustmentSkipReasons(_AdjustmentCase):
+class TestLuumosShopifyStockAdjustmentSkipReasons(_AdjustmentCase):
     """Every gate must SAY it stopped the export."""
 
     def _assert_skipped(self, reason):
@@ -168,7 +168,7 @@ class TestShpfyStockAdjustmentSkipReasons(_AdjustmentCase):
         self.assertIn('Settings', log.message)
 
     def test_instance_auto_sync_inventory_off_is_reported(self):
-        self.instance.shpfy_auto_sync_inventory = False
+        self.instance.luumos_shopify_auto_sync_inventory = False
         self._adjust(6)
         log = self._assert_skipped('auto_sync_off')
         self.assertIn('Auto Sync Inventory', log.message)
@@ -185,10 +185,10 @@ class TestShpfyStockAdjustmentSkipReasons(_AdjustmentCase):
 
     def test_each_reason_is_logged_once_however_many_quants(self):
         """One log line per (instance, reason), naming every variant."""
-        self.instance.shpfy_auto_sync_inventory = False
+        self.instance.luumos_shopify_auto_sync_inventory = False
         second = self.env['product.product'].create({
             'name': 'Second Widget', 'type': 'consu', 'is_storable': True,
-            'shpfy_inventory_item_id': 'gid://shopify/InventoryItem/99000000010',
+            'luumos_shopify_inventory_item_id': 'gid://shopify/InventoryItem/99000000010',
         })
         quants = self.env['stock.quant'].with_context(inventory_mode=True).create([{
             'product_id': self.product.id,
@@ -207,12 +207,12 @@ class TestShpfyStockAdjustmentSkipReasons(_AdjustmentCase):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyStockOutboundRereads(_AdjustmentCase):
+class TestLuumosShopifyStockOutboundRereads(_AdjustmentCase):
     """The absolute `inventorySetQuantities` must send TODAY's number."""
 
     def _process(self, line):
         fake = _CountingClient()
-        self.patch(type(self.instance), '_shpfy_get_client', lambda inst: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda inst: fake)
         result = line._process_outbound()
         self.assertEqual(len(fake.calls), 1)
         variables = fake.calls[0][1]

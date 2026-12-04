@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Unit tests for the customer-import handler.
 
-`_shpfy_hydrate` is monkeypatched to return a fixture dict, so these run with
+`_luumos_shopify_hydrate` is monkeypatched to return a fixture dict, so these run with
 NO network / no live client. They assert the business rules:
 
 * a new customer creates exactly one top-level partner + its external mapping,
@@ -66,39 +66,39 @@ CUSTOMER_FIXTURE = {
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyCustomerImport(TransactionCase):
+class TestLuumosShopifyCustomerImport(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Customer Import Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'customer-import-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'customer-import-test.myshopify.com',
         })
-        # Queue lines require a header (shpfy_queue_id is required=True).
-        cls.queue = cls.env['shpfy.customer.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        # Queue lines require a header (luumos_shopify_queue_id is required=True).
+        cls.queue = cls.env['luumos.shopify.customer.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
         cls.Partner = cls.env['res.partner']
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
 
     def _make_line(self, external_id, fixture=None):
         """Create an inbound customer line whose hydrate is patched to `fixture`."""
-        line = self.env['shpfy.customer.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.customer.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'customer',
             'direction': 'inbound',
             'external_id': external_id,
             # Non-empty payload so the real hydrate would parse a body; but we
-            # patch _shpfy_hydrate anyway, so its content is irrelevant.
+            # patch _luumos_shopify_hydrate anyway, so its content is irrelevant.
             'payload': json.dumps({'body': {}}),
         })
         data = dict(fixture if fixture is not None else CUSTOMER_FIXTURE)
         # Patch the seam on the instance class so any line resolves to `data`,
         # with no client construction / network.
-        self.patch(type(line), '_shpfy_hydrate', lambda self, _d=data: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda self, _d=data: _d)
         return line
 
     def _partner_count_for_email(self, email):
@@ -117,7 +117,7 @@ class TestShpfyCustomerImport(TransactionCase):
         self.assertIn('actual_cost', result)
 
         self.assertEqual(self._partner_count_for_email('lena.meier@example.ch'), 1)
-        partner = self.Mapper._shpfy_resolve(
+        partner = self.Mapper._luumos_shopify_resolve(
             self.instance, 'customer', 'gid://shopify/Customer/7001234567890')
         self.assertTrue(partner, 'external.id mapping must be written')
         self.assertEqual(partner.name, 'Lena Meier')
@@ -128,7 +128,7 @@ class TestShpfyCustomerImport(TransactionCase):
         """A second line with the same email reuses the partner (no dup)."""
         line1 = self._make_line('gid://shopify/Customer/7001234567890')
         line1._process_inbound()
-        first = self.Mapper._shpfy_resolve(
+        first = self.Mapper._luumos_shopify_resolve(
             self.instance, 'customer', 'gid://shopify/Customer/7001234567890')
 
         # Second Shopify customer id, SAME email — must dedup to the same partner.
@@ -142,7 +142,7 @@ class TestShpfyCustomerImport(TransactionCase):
             self._partner_count_for_email('lena.meier@example.ch'), 1,
             'email is the primary dedup key — no second top-level partner',
         )
-        second = self.Mapper._shpfy_resolve(
+        second = self.Mapper._luumos_shopify_resolve(
             self.instance, 'customer', 'gid://shopify/Customer/7009999999999')
         self.assertEqual(
             second, first,
@@ -153,7 +153,7 @@ class TestShpfyCustomerImport(TransactionCase):
         """Re-running the same line does not duplicate partner or addresses."""
         line = self._make_line('gid://shopify/Customer/7001234567890')
         line._process_inbound()
-        partner = self.Mapper._shpfy_resolve(
+        partner = self.Mapper._luumos_shopify_resolve(
             self.instance, 'customer', 'gid://shopify/Customer/7001234567890')
         child_count = len(partner.child_ids)
 
@@ -167,20 +167,20 @@ class TestShpfyCustomerImport(TransactionCase):
         """After processing, the line links directly to the resolved partner.
 
         Inbound customer lines used to leave res_model/res_id empty, so the queue
-        gave no way to open the linked record. Routing through _shpfy_process
+        gave no way to open the linked record. Routing through _luumos_shopify_process
         (not the bare handler) now stamps the partner onto the line and the
         Linked Record reference resolves to it.
         """
         line = self._make_line('gid://shopify/Customer/7001234567890')
 
-        line._shpfy_process()
+        line._luumos_shopify_process()
 
-        partner = self.Mapper._shpfy_resolve(
+        partner = self.Mapper._luumos_shopify_resolve(
             self.instance, 'customer', 'gid://shopify/Customer/7001234567890')
         self.assertEqual(line.res_model, 'res.partner')
         self.assertEqual(line.res_id, partner.id)
         # The computed Linked Record reference resolves via the direct link.
-        self.assertEqual(line.shpfy_record_ref, partner)
+        self.assertEqual(line.luumos_shopify_record_ref, partner)
 
     def test_process_never_overwrites_an_existing_link(self):
         """A line that already carries a link keeps it (outbound stays authoritative)."""
@@ -189,7 +189,7 @@ class TestShpfyCustomerImport(TransactionCase):
         other = self.Partner.create({'name': 'Pre-existing link'})
         line.write({'res_model': 'res.partner', 'res_id': other.id})
 
-        line._shpfy_process()
+        line._luumos_shopify_process()
 
         self.assertEqual(line.res_id, other.id,
                          'an already-linked line must not be re-pointed')
@@ -198,7 +198,7 @@ class TestShpfyCustomerImport(TransactionCase):
         """The default address stays on the main contact; a second address is a delivery child."""
         line = self._make_line('gid://shopify/Customer/7001234567890')
         line._process_inbound()
-        partner = self.Mapper._shpfy_resolve(
+        partner = self.Mapper._luumos_shopify_resolve(
             self.instance, 'customer', 'gid://shopify/Customer/7001234567890')
 
         self.assertEqual(partner.street, 'Bahnhofstrasse 12')
@@ -207,7 +207,7 @@ class TestShpfyCustomerImport(TransactionCase):
         delivery = partner.child_ids.filtered(lambda c: c.type == 'delivery')
         self.assertEqual(len(delivery), 1, 'one shipping/delivery contact')
         self.assertEqual(delivery.street, 'Seefeldstrasse 5')
-        self.assertEqual(delivery.shpfy_external_id,
+        self.assertEqual(delivery.luumos_shopify_external_id,
                          'gid://shopify/MailingAddress/9009999999999')
         # Country resolved from countryCodeV2.
         ch = self.env['res.country'].search([('code', '=', 'CH')], limit=1)

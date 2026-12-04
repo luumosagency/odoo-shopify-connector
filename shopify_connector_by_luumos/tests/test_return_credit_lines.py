@@ -24,22 +24,22 @@ line-id backfill then has to skip.
 """
 from odoo.tests import tagged
 
-from .test_refund_return import RETURN_GID, TestShpfyRefundReturn, _return_fixture
+from .test_refund_return import RETURN_GID, TestLuumosShopifyRefundReturn, _return_fixture
 
 RETURN_LINE_GID = 'gid://shopify/ReturnLineItem/1'
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyReturnCreditLines(TestShpfyRefundReturn):
+class TestLuumosShopifyReturnCreditLines(TestLuumosShopifyRefundReturn):
 
     def _order(self, lines):
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': 'gid://shopify/Order/5001234567890',
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': 'gid://shopify/Order/5001234567890',
             'order_line': [(0, 0, vals) for vals in lines],
         })
-        self.Mapper._shpfy_set(self.instance, order, 'order',
+        self.Mapper._luumos_shopify_set(self.instance, order, 'order',
                                'gid://shopify/Order/5001234567890')
         order.action_confirm()
         return order
@@ -70,20 +70,20 @@ class TestShpfyReturnCreditLines(TestShpfyRefundReturn):
         self._make_return_line()._process_inbound()
 
         neg = self._negatives(order)
-        self.assertEqual(neg.shpfy_return_line_id, RETURN_LINE_GID)
-        self.assertEqual(neg.shpfy_return_id, RETURN_GID)
-        self.assertEqual(neg.shpfy_return_reason, 'SIZE_TOO_SMALL')
+        self.assertEqual(neg.luumos_shopify_return_line_id, RETURN_LINE_GID)
+        self.assertEqual(neg.luumos_shopify_return_id, RETURN_GID)
+        self.assertEqual(neg.luumos_shopify_return_reason, 'SIZE_TOO_SMALL')
 
     def test_the_origin_is_a_foreign_key_not_a_copied_gid(self):
         """Copying the positive line's LineItem GID onto the negative line
         would make two rows claim the same id."""
         order = self._order([self._beanie()])
-        order.order_line[0].shpfy_line_id = 'gid://shopify/LineItem/11112222333'
+        order.order_line[0].luumos_shopify_line_id = 'gid://shopify/LineItem/11112222333'
         self._make_return_line()._process_inbound()
 
         neg = self._negatives(order)
-        self.assertEqual(neg.shpfy_return_origin_line_id, order.order_line[0])
-        self.assertFalse(neg.shpfy_line_id,
+        self.assertEqual(neg.luumos_shopify_return_origin_line_id, order.order_line[0])
+        self.assertFalse(neg.luumos_shopify_line_id,
                          'the negative line must not claim the positive line\'s GID')
 
     def test_the_credit_line_is_what_the_close_payload_reads(self):
@@ -91,8 +91,8 @@ class TestShpfyReturnCreditLines(TestShpfyRefundReturn):
         self._make_return_line()._process_inbound()
 
         neg = self._negatives(order)
-        self.assertEqual(neg._shpfy_return_line_gid(), RETURN_LINE_GID)
-        self.assertEqual(neg._shpfy_return_gid(), RETURN_GID)
+        self.assertEqual(neg._luumos_shopify_return_line_gid(), RETURN_LINE_GID)
+        self.assertEqual(neg._luumos_shopify_return_gid(), RETURN_GID)
 
     def test_the_credit_line_spawns_no_second_picking(self):
         """A negative line on a confirmed order must not launch a stock rule.
@@ -108,7 +108,7 @@ class TestShpfyReturnCreditLines(TestShpfyRefundReturn):
         self.assertEqual(
             len(after), before + 1,
             'exactly one new transfer — the return receipt, nothing procured')
-        self.assertEqual(after.filtered(lambda p: p.shpfy_return_id == RETURN_GID)
+        self.assertEqual(after.filtered(lambda p: p.luumos_shopify_return_id == RETURN_GID)
                          .picking_type_id.code, 'incoming')
 
     # ------------------------------------------------------------------ #
@@ -159,7 +159,7 @@ class TestShpfyReturnCreditLines(TestShpfyRefundReturn):
         self.assertEqual(len(negs), 1, 'exactly the returned product is credited')
         self.assertEqual(negs.product_id, self.product)
         self.assertTrue(
-            self.env['stock.picking'].search([('shpfy_return_id', '=', RETURN_GID)]),
+            self.env['stock.picking'].search([('luumos_shopify_return_id', '=', RETURN_GID)]),
             'the goods are received either way')
 
     def test_a_product_that_was_never_bought_is_not_credited(self):
@@ -171,7 +171,7 @@ class TestShpfyReturnCreditLines(TestShpfyRefundReturn):
 
         self.assertFalse(self._negatives(order))
         self.assertTrue(
-            self.env['stock.picking'].search([('shpfy_return_id', '=', RETURN_GID)]),
+            self.env['stock.picking'].search([('luumos_shopify_return_id', '=', RETURN_GID)]),
             'the goods are still received — only the credit line is skipped')
 
     # ------------------------------------------------------------------ #
@@ -204,15 +204,15 @@ class TestShpfyReturnCreditLines(TestShpfyRefundReturn):
             'type': 'service'})
         order = self._order([
             self._beanie(),
-            dict(self._beanie(), price_unit=0.0, shpfy_is_replacement=True),
+            dict(self._beanie(), price_unit=0.0, luumos_shopify_is_replacement=True),
             {'product_id': discount.id, 'name': 'Discount',
              'product_uom_qty': 1, 'price_unit': -20.0},
         ])
         lines = list(order.order_line)
         paid, repl, disc = lines
-        self.assertTrue(repl.shpfy_is_replacement)
-        self.assertEqual(order._shpfy_adjacent_service_lines(lines, paid), [disc])
-        self.assertEqual(order._shpfy_adjacent_service_lines(lines, repl), [])
+        self.assertTrue(repl.luumos_shopify_is_replacement)
+        self.assertEqual(order._luumos_shopify_adjacent_service_lines(lines, paid), [disc])
+        self.assertEqual(order._luumos_shopify_adjacent_service_lines(lines, repl), [])
 
     def test_an_order_level_shopify_charge_is_not_credited(self):
         """Shipping is charged once for the order, not per item."""
@@ -253,27 +253,27 @@ class TestShpfyReturnCreditLines(TestShpfyRefundReturn):
             'name': 'Merino Wool Beanie',
             'product_uom_qty': -1,
             'price_unit': 27.66,
-            'shpfy_return_line_id': RETURN_LINE_GID,
+            'luumos_shopify_return_line_id': RETURN_LINE_GID,
         })
         self._make_return_line()._process_inbound()
 
         self.assertEqual(len(self._negatives(order)), 1)
 
     def test_the_gate_switches_the_credit_lines_off(self):
-        self.instance.shpfy_return_creates_credit_lines = False
+        self.instance.luumos_shopify_return_creates_credit_lines = False
         order = self._order([self._beanie()])
         self._make_return_line()._process_inbound()
 
         self.assertFalse(self._negatives(order))
         self.assertTrue(
-            self.env['stock.picking'].search([('shpfy_return_id', '=', RETURN_GID)]),
+            self.env['stock.picking'].search([('luumos_shopify_return_id', '=', RETURN_GID)]),
             'the return picking is created either way')
 
     def test_the_gate_ships_on(self):
-        fresh = self.env['shpfy.instance'].create({
+        fresh = self.env['luumos.shopify.instance'].create({
             'name': 'Gate Default Shop',
             'company_id': self.company.id,
-            'shpfy_shop_domain': 'gate-default.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'gate-default.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        self.assertTrue(fresh.shpfy_return_creates_credit_lines)
+        self.assertTrue(fresh.luumos_shopify_return_creates_credit_lines)

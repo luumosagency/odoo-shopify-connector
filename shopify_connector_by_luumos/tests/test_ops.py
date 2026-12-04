@@ -3,7 +3,7 @@
 
 Two features:
 
-* Order-sequence gap watcher (``shpfy.instance._shpfy_order_gap_watch``) — seed
+* Order-sequence gap watcher (``luumos.shopify.instance._luumos_shopify_order_gap_watch``) — seed
   a run of sale.orders with a hole in the ``#NNNN`` sequence and assert one
   inbound order queue line is enqueued per missing number, keyed on the
   reconstructed order name, and idempotent on a second run.
@@ -26,17 +26,17 @@ CUSTOMER_GID = 'gid://shopify/Customer/8009999000001'
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyGapWatcher(TransactionCase):
+class TestLuumosShopifyGapWatcher(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Gap Watch Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'gap-watch-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'gap-watch-test.myshopify.com',
             'state': 'active',
         })
         cls.partner = cls.env['res.partner'].create({'name': 'Gap Buyer'})
@@ -45,14 +45,14 @@ class TestShpfyGapWatcher(TransactionCase):
         # date_order well inside the 3-day window.
         return self.env['sale.order'].create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_order_number': number,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_order_number': number,
             'date_order': datetime.now(),
         })
 
     def _pending_gap_lines(self):
-        return self.env['shpfy.order.queue.line'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
+        return self.env['luumos.shopify.order.queue.line'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
             ('direction', '=', 'inbound'),
             ('trigger_source', '=', 'gap_watch'),
         ])
@@ -62,7 +62,7 @@ class TestShpfyGapWatcher(TransactionCase):
         for name in ('#1042', '#1045', '#1046'):
             self._make_order(name)
 
-        enqueued = self.instance._shpfy_order_gap_watch(window_days=3)
+        enqueued = self.instance._luumos_shopify_order_gap_watch(window_days=3)
         self.assertEqual(enqueued, 2, 'two missing numbers (1043, 1044)')
 
         lines = self._pending_gap_lines()
@@ -80,7 +80,7 @@ class TestShpfyGapWatcher(TransactionCase):
         """A contiguous run enqueues nothing."""
         for name in ('#2000', '#2001', '#2002'):
             self._make_order(name)
-        enqueued = self.instance._shpfy_order_gap_watch(window_days=3)
+        enqueued = self.instance._luumos_shopify_order_gap_watch(window_days=3)
         self.assertEqual(enqueued, 0)
         self.assertFalse(self._pending_gap_lines())
 
@@ -88,12 +88,12 @@ class TestShpfyGapWatcher(TransactionCase):
         """Re-running the watcher does not pile up duplicate lines for a gap."""
         for name in ('#3000', '#3003'):
             self._make_order(name)
-        self.instance._shpfy_order_gap_watch(window_days=3)
+        self.instance._luumos_shopify_order_gap_watch(window_days=3)
         first = self._pending_gap_lines()
         self.assertEqual(len(first), 2, 'missing 3001, 3002')
 
         # Second run inside the dedup window → no new lines.
-        self.instance._shpfy_order_gap_watch(window_days=3)
+        self.instance._luumos_shopify_order_gap_watch(window_days=3)
         self.assertEqual(len(self._pending_gap_lines()), 2,
                          'replay must not duplicate gap lines')
 
@@ -101,26 +101,26 @@ class TestShpfyGapWatcher(TransactionCase):
         """The @api.model cron wrapper scans active instances end to end."""
         for name in ('#4000', '#4002'):
             self._make_order(name)
-        total = self.env['shpfy.instance']._shpfy_cron_order_gap_watch(window_days=3)
+        total = self.env['luumos.shopify.instance']._luumos_shopify_cron_order_gap_watch(window_days=3)
         self.assertGreaterEqual(total, 1, 'the one gap is enqueued')
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyGdpr(TransactionCase):
+class TestLuumosShopifyGdpr(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'GDPR Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'gdpr-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'gdpr-test.myshopify.com',
             'state': 'active',
-            'shpfy_access_token': 'tok-secret',
-            'shpfy_webhook_secret': 'wh-secret',
-            'shpfy_granted_scopes': 'read_orders',
+            'luumos_shopify_access_token': 'tok-secret',
+            'luumos_shopify_webhook_secret': 'wh-secret',
+            'luumos_shopify_granted_scopes': 'read_orders',
         })
         cls.controller = webhook_mod.ShopifyWebhookController()
 
@@ -139,7 +139,7 @@ class TestShpfyGdpr(TransactionCase):
             'city': 'Zurich',
             'zip': '8001',
         })
-        self.env['shpfy.external.id']._shpfy_set(
+        self.env['luumos.shopify.external.id']._luumos_shopify_set(
             self.instance, partner, 'customer', CUSTOMER_GID)
         return partner
 
@@ -150,7 +150,7 @@ class TestShpfyGdpr(TransactionCase):
                              'admin_graphql_api_id': CUSTOMER_GID,
                              'email': 'jane.doe@example.com'}}
 
-        summary = self.controller._shpfy_gdpr_customers_redact(self.instance, body)
+        summary = self.controller._luumos_shopify_gdpr_customers_redact(self.instance, body)
 
         self.assertIn('anonymized', summary)
         self.assertEqual(partner.name, '[redacted]')
@@ -159,8 +159,8 @@ class TestShpfyGdpr(TransactionCase):
         self.assertFalse(partner.street)
         self.assertFalse(partner.active)
         # Mapping is gone.
-        self.assertFalse(self.env['shpfy.external.id'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
+        self.assertFalse(self.env['luumos.shopify.external.id'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
             ('res_model', '=', 'res.partner'),
             ('res_id', '=', partner.id),
         ]))
@@ -172,7 +172,7 @@ class TestShpfyGdpr(TransactionCase):
                              'admin_graphql_api_id': CUSTOMER_GID,
                              'email': 'keep.me@example.com'}}
 
-        summary = self.controller._shpfy_gdpr_customers_data_request(self.instance, body)
+        summary = self.controller._luumos_shopify_gdpr_customers_data_request(self.instance, body)
 
         self.assertIn('assembled', summary)
         # A data request must NOT scrub anything.
@@ -180,18 +180,18 @@ class TestShpfyGdpr(TransactionCase):
         self.assertEqual(partner.email, 'keep.me@example.com')
         self.assertTrue(partner.active)
         # An export log line was written.
-        self.assertTrue(self.env['shpfy.log'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
+        self.assertTrue(self.env['luumos.shopify.log'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
             ('summary', 'ilike', 'data export assembled'),
         ]))
 
     def test_shop_redact_deactivates_and_purges(self):
         self._patch_request()
-        summary = self.controller._shpfy_gdpr_shop_redact(self.instance, {})
+        summary = self.controller._luumos_shopify_gdpr_shop_redact(self.instance, {})
 
         self.assertIn('deactivated', summary)
         self.assertEqual(self.instance.state, 'uninstalled')
         self.assertFalse(self.instance.active)
-        self.assertFalse(self.instance.shpfy_access_token)
-        self.assertFalse(self.instance.shpfy_webhook_secret)
-        self.assertFalse(self.instance.shpfy_granted_scopes)
+        self.assertFalse(self.instance.luumos_shopify_access_token)
+        self.assertFalse(self.instance.luumos_shopify_webhook_secret)
+        self.assertFalse(self.instance.luumos_shopify_granted_scopes)

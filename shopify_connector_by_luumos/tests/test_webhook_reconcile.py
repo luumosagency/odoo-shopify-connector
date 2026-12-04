@@ -6,12 +6,12 @@ tell: the instance form advertised "23 Active Webhooks" the whole time, and a
 rejected delivery was indistinguishable from no delivery at all. Three holes,
 all covered here:
 
-* ``_shpfy_reconcile_webhooks`` asked Shopify for ``callbackUrl`` and discarded
+* ``_luumos_shopify_reconcile_webhooks`` asked Shopify for ``callbackUrl`` and discarded
   it, so a subscription pointing at an old URL survived every reconcile.
 * it never cleared ``is_active``, so a subscription Shopify had deleted still
   counted as live forever.
 * the controller logged unknown-shop / HMAC rejections to the server log only,
-  and stamped ``shpfy_last_webhook_at`` below the sync-toggle gate.
+  and stamped ``luumos_shopify_last_webhook_at`` below the sync-toggle gate.
 """
 import base64
 import hashlib
@@ -45,28 +45,28 @@ class _EnvProxy:
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyWebhookReconcile(TransactionCase):
+class TestLuumosShopifyWebhookReconcile(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.env['ir.config_parameter'].sudo().set_param('web.base.url', BASE_URL)
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Reconcile Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': SHOP,
+            'luumos_shopify_shop_domain': SHOP,
             'state': 'active',
         })
 
     # -- helpers ---------------------------------------------------------- #
 
     def _expected_url(self, topic):
-        return self.instance._shpfy_webhook_endpoint_url(topic)
+        return self.instance._luumos_shopify_webhook_endpoint_url(topic)
 
     def _seed_sub(self, topic, gid, endpoint_url=None, is_active=True):
-        return self.env['shpfy.webhook.subscription'].create({
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.webhook.subscription'].create({
+            'luumos_shopify_instance_id': self.instance.id,
             'topic': topic,
             'endpoint_url': endpoint_url or self._expected_url(topic),
             'subscription_gid': gid,
@@ -88,9 +88,9 @@ class TestShpfyWebhookReconcile(TransactionCase):
 
         client = types.SimpleNamespace(
             execute=lambda q, v=None: execute(None, q, v))
-        self.patch(type(self.instance), '_shpfy_get_client', lambda _s, api_version=None: client)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda _s, api_version=None: client)
 
-        Sub = type(self.env['shpfy.webhook.subscription'])
+        Sub = type(self.env['luumos.shopify.webhook.subscription'])
 
         def fake_subscribe(subs):
             for sub in subs:
@@ -107,8 +107,8 @@ class TestShpfyWebhookReconcile(TransactionCase):
                 calls['unsubscribe'].append(sub.subscription_gid)
                 sub.write({'is_active': False, 'subscription_gid': False})
 
-        self.patch(Sub, '_shpfy_subscribe', fake_subscribe)
-        self.patch(Sub, '_shpfy_unsubscribe', fake_unsubscribe)
+        self.patch(Sub, '_luumos_shopify_subscribe', fake_subscribe)
+        self.patch(Sub, '_luumos_shopify_unsubscribe', fake_unsubscribe)
         return calls
 
     def _node(self, topic, callback_url, gid='gid://shopify/WebhookSubscription/1'):
@@ -119,8 +119,8 @@ class TestShpfyWebhookReconcile(TransactionCase):
         }
 
     def _logs(self):
-        return self.env['shpfy.log'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
+        return self.env['luumos.shopify.log'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
         ])
 
     # -- a healthy subscription is left alone ----------------------------- #
@@ -131,7 +131,7 @@ class TestShpfyWebhookReconcile(TransactionCase):
             self._node('orders/create', self._expected_url('orders/create')),
         ])
 
-        self.instance._shpfy_reconcile_webhooks()
+        self.instance._luumos_shopify_reconcile_webhooks()
 
         self.assertTrue(sub.is_active)
         self.assertTrue(sub.last_verified_at, 'a verified subscription is stamped')
@@ -155,7 +155,7 @@ class TestShpfyWebhookReconcile(TransactionCase):
                        gid='gid://shopify/WebhookSubscription/OLD'),
         ])
 
-        self.instance._shpfy_reconcile_webhooks()
+        self.instance._luumos_shopify_reconcile_webhooks()
 
         self.assertIn(
             'gid://shopify/WebhookSubscription/OLD', calls['unsubscribe'],
@@ -182,7 +182,7 @@ class TestShpfyWebhookReconcile(TransactionCase):
              'endpoint': {}},
         ])
 
-        self.instance._shpfy_reconcile_webhooks()
+        self.instance._luumos_shopify_reconcile_webhooks()
 
         self.assertIn('gid://shopify/WebhookSubscription/PUBSUB', calls['unsubscribe'])
         self.assertEqual(sub.endpoint_url, self._expected_url('orders/create'))
@@ -196,7 +196,7 @@ class TestShpfyWebhookReconcile(TransactionCase):
             self._node('products/update', self._expected_url('products/update')),
         ])
 
-        self.instance._shpfy_reconcile_webhooks()
+        self.instance._luumos_shopify_reconcile_webhooks()
 
         self.assertTrue(
             [t for t, _u in calls['subscribe'] if t == 'orders/create'],
@@ -216,10 +216,10 @@ class TestShpfyWebhookReconcile(TransactionCase):
                 sub.write({'is_active': False, 'last_error': 'boom'})
 
         self._patch_shopify([])
-        self.patch(type(self.env['shpfy.webhook.subscription']),
-                   '_shpfy_subscribe', dead_subscribe)
+        self.patch(type(self.env['luumos.shopify.webhook.subscription']),
+                   '_luumos_shopify_subscribe', dead_subscribe)
 
-        self.instance._shpfy_reconcile_webhooks()
+        self.instance._luumos_shopify_reconcile_webhooks()
         self.instance.invalidate_recordset(['webhook_active_count'])
 
         self.assertEqual(
@@ -229,7 +229,7 @@ class TestShpfyWebhookReconcile(TransactionCase):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyWebhookRejectionVisibility(TransactionCase):
+class TestLuumosShopifyWebhookRejectionVisibility(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
@@ -238,10 +238,10 @@ class TestShpfyWebhookRejectionVisibility(TransactionCase):
         cls.secret = 'app-client-secret'
         cls.env['ir.config_parameter'].sudo().set_param(
             'shopify_connector_by_luumos.oauth_client_secret', cls.secret)
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Rejection Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': SHOP,
+            'luumos_shopify_shop_domain': SHOP,
             'state': 'active',
         })
         cls.controller = webhook_mod.ShopifyWebhookController()
@@ -266,7 +266,7 @@ class TestShpfyWebhookRejectionVisibility(TransactionCase):
         )
         self.patch(webhook_mod, 'request', stub)
         family, event = topic.split('/', 1)
-        return self.controller.shpfy_webhook(family, event)
+        return self.controller.luumos_shopify_webhook(family, event)
 
     def _sign(self, body):
         raw = json.dumps(body).encode('utf-8')
@@ -275,8 +275,8 @@ class TestShpfyWebhookRejectionVisibility(TransactionCase):
         ).decode('utf-8')
 
     def _rejection_logs(self):
-        return self.env['shpfy.log'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
+        return self.env['luumos.shopify.log'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
             ('summary', 'like', 'Webhook rejected'),
         ])
 
@@ -340,29 +340,29 @@ class TestShpfyWebhookRejectionVisibility(TransactionCase):
     def test_arrival_is_stamped_even_when_the_sync_toggle_is_off(self):
         self.env['ir.config_parameter'].sudo().set_param(
             'shopify_connector_by_luumos.sync_order', False)
-        self.instance.shpfy_last_webhook_at = False
+        self.instance.luumos_shopify_last_webhook_at = False
         body = {'id': 1, 'admin_graphql_api_id': 'gid://shopify/Order/1'}
 
         response = self._post(body, self._sign(body))
 
         self.assertEqual(response.status_code, 200)
         self.assertTrue(
-            self.instance.shpfy_last_webhook_at,
+            self.instance.luumos_shopify_last_webhook_at,
             'a switched-off sync must not look like a dead endpoint',
         )
         self.assertFalse(
-            self.env['shpfy.order.queue.line'].search([
-                ('shpfy_instance_id', '=', self.instance.id),
+            self.env['luumos.shopify.order.queue.line'].search([
+                ('luumos_shopify_instance_id', '=', self.instance.id),
             ]),
             'the toggle still gates enqueuing',
         )
 
     def test_rejected_delivery_does_not_stamp_an_arrival(self):
-        self.instance.shpfy_last_webhook_at = False
+        self.instance.luumos_shopify_last_webhook_at = False
 
         self._post({'id': 1}, 'not-a-valid-signature')
 
         self.assertFalse(
-            self.instance.shpfy_last_webhook_at,
+            self.instance.luumos_shopify_last_webhook_at,
             'only an AUTHENTICATED delivery counts as received',
         )

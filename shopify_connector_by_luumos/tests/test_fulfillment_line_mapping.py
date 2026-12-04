@@ -13,7 +13,7 @@ The pair therefore lives on the move, and the split *refuses* to run without
 it. These tests cover that: derive the mapping once, store it, prefer it, and
 name the moves that could not be placed.
 
-No network: ``_shpfy_get_client`` is patched to a fake dispatching on the query.
+No network: ``_luumos_shopify_get_client`` is patched to a fake dispatching on the query.
 """
 from odoo.tests import TransactionCase, tagged
 
@@ -67,28 +67,28 @@ class _FakeClient:
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyFulfillmentLineMapping(TransactionCase):
+class TestLuumosShopifyFulfillmentLineMapping(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'FO Line Map Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'fo-line-map.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'fo-line-map.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
         cls.instance.state = 'active'
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
 
         cls.warehouse = cls.env['stock.warehouse'].search(
             [('company_id', '=', cls.company.id)], limit=1)
-        cls.env['shpfy.location.mapping'].create({
-            'shpfy_instance_id': cls.instance.id,
-            'shpfy_location_id': LOC,
-            'shpfy_location_name': 'Loc',
+        cls.env['luumos.shopify.location.mapping'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
+            'luumos_shopify_location_id': LOC,
+            'luumos_shopify_location_name': 'Loc',
             'warehouse_id': cls.warehouse.id,
         })
 
@@ -98,8 +98,8 @@ class TestShpfyFulfillmentLineMapping(TransactionCase):
             'name': 'FLM Widget B', 'default_code': 'FLM-B', 'type': 'consu'})
         cls.unsynced = cls.env['product.product'].create({
             'name': 'FLM Unsynced', 'default_code': 'FLM-X', 'type': 'consu'})
-        cls.Mapper._shpfy_set(cls.instance, cls.product_1, 'variant', VARIANT_1)
-        cls.Mapper._shpfy_set(cls.instance, cls.product_2, 'variant', VARIANT_2)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product_1, 'variant', VARIANT_1)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product_2, 'variant', VARIANT_2)
         cls.partner = cls.env['res.partner'].create({'name': 'FLM Customer'})
 
     # -- helpers -------------------------------------------------------- #
@@ -107,10 +107,10 @@ class TestShpfyFulfillmentLineMapping(TransactionCase):
     def _make_order(self):
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
+            'luumos_shopify_instance_id': self.instance.id,
         })
-        order.shpfy_external_id = ORDER_GID
-        self.Mapper._shpfy_set(self.instance, order, 'order', ORDER_GID)
+        order.luumos_shopify_external_id = ORDER_GID
+        self.Mapper._luumos_shopify_set(self.instance, order, 'order', ORDER_GID)
         return order
 
     def _make_picking(self, order, products_qty, fo_gid=None, backorder_of=None):
@@ -123,8 +123,8 @@ class TestShpfyFulfillmentLineMapping(TransactionCase):
             'location_id': self.warehouse.lot_stock_id.id,
             'location_dest_id': self.env.ref('stock.stock_location_customers').id,
             'sale_id': order.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_fulfillment_order_id': fo_gid or False,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_fulfillment_order_id': fo_gid or False,
             'backorder_id': backorder_of.id if backorder_of else False,
         })
         for product, qty in products_qty:
@@ -140,7 +140,7 @@ class TestShpfyFulfillmentLineMapping(TransactionCase):
         return picking
 
     def _patch_client(self, client):
-        self.patch(type(self.instance), '_shpfy_get_client', lambda _self: client)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda _self: client)
 
     def _mark_shipped(self, picking):
         """Force the moves to `done` — the export only looks at shipped moves."""
@@ -160,12 +160,12 @@ class TestShpfyFulfillmentLineMapping(TransactionCase):
             _fo_node(FO_A, [_foli(FOLI_1, VARIANT_1, 'FLM-A'),
                             _foli(FOLI_2, VARIANT_2, 'FLM-B')])]))
 
-        self.assertEqual(picking._shpfy_ensure_fulfillment_order(), FO_A)
+        self.assertEqual(picking._luumos_shopify_ensure_fulfillment_order(), FO_A)
 
         by_product = {m.product_id: m for m in picking.move_ids}
-        self.assertEqual(by_product[self.product_1].shpfy_fulfillment_line_id, FOLI_1)
-        self.assertEqual(by_product[self.product_2].shpfy_fulfillment_line_id, FOLI_2)
-        self.assertEqual(by_product[self.product_1].shpfy_fulfillment_order_id, FO_A)
+        self.assertEqual(by_product[self.product_1].luumos_shopify_fulfillment_line_id, FOLI_1)
+        self.assertEqual(by_product[self.product_2].luumos_shopify_fulfillment_line_id, FOLI_2)
+        self.assertEqual(by_product[self.product_1].luumos_shopify_fulfillment_order_id, FO_A)
 
     def test_an_unplaceable_move_is_returned_not_silently_dropped(self):
         """A move Shopify has no line item for is a reportable fact."""
@@ -173,7 +173,7 @@ class TestShpfyFulfillmentLineMapping(TransactionCase):
         picking = self._make_picking(
             order, [(self.product_1, 2), (self.unsynced, 1)], fo_gid=FO_A)
 
-        unmatched = picking._shpfy_stamp_move_fulfillment_lines(
+        unmatched = picking._luumos_shopify_stamp_move_fulfillment_lines(
             self.instance, [_fo_node(FO_A, [_foli(FOLI_1, VARIANT_1, 'FLM-A')])])
 
         self.assertEqual(unmatched.product_id, self.unsynced)
@@ -184,12 +184,12 @@ class TestShpfyFulfillmentLineMapping(TransactionCase):
         picking = self._make_picking(
             order, [(self.product_1, 1), (self.product_1, 1)], fo_gid=FO_A)
 
-        picking._shpfy_stamp_move_fulfillment_lines(self.instance, [_fo_node(
+        picking._luumos_shopify_stamp_move_fulfillment_lines(self.instance, [_fo_node(
             FO_A, [_foli(FOLI_1, VARIANT_1, 'FLM-A'),
                    _foli(FOLI_2, VARIANT_1, 'FLM-A')])])
 
         self.assertEqual(
-            set(picking.move_ids.mapped('shpfy_fulfillment_line_id')),
+            set(picking.move_ids.mapped('luumos_shopify_fulfillment_line_id')),
             {FOLI_1, FOLI_2})
 
     # -- the split mirror ----------------------------------------------- #
@@ -200,13 +200,13 @@ class TestShpfyFulfillmentLineMapping(TransactionCase):
         backorder = self._make_picking(
             order, [(self.product_1, 2)], backorder_of=picking)
         backorder.move_ids.write({
-            'shpfy_fulfillment_order_id': FO_A,
-            'shpfy_fulfillment_line_id': FOLI_1,
+            'luumos_shopify_fulfillment_order_id': FO_A,
+            'luumos_shopify_fulfillment_line_id': FOLI_1,
         })
         client = _FakeClient([])
         self._patch_client(client)
 
-        items = picking._shpfy_split_line_items(self.instance, backorder)
+        items = picking._luumos_shopify_split_line_items(self.instance, backorder)
 
         self.assertEqual(items, [{'id': FOLI_1, 'quantity': 2}])
         self.assertFalse(client.fetches(), 'the stamp makes the re-fetch pointless')
@@ -219,21 +219,21 @@ class TestShpfyFulfillmentLineMapping(TransactionCase):
         self._patch_client(_FakeClient([
             _fo_node(FO_A, [_foli(FOLI_1, VARIANT_1, 'FLM-A')])]))
 
-        items = picking._shpfy_split_line_items(self.instance, backorder)
+        items = picking._luumos_shopify_split_line_items(self.instance, backorder)
 
         self.assertEqual(items, [{'id': FOLI_1, 'quantity': 2}])
-        self.assertEqual(backorder.move_ids.shpfy_fulfillment_line_id, FOLI_1)
+        self.assertEqual(backorder.move_ids.luumos_shopify_fulfillment_line_id, FOLI_1)
 
     def test_the_split_re_points_both_sides_at_the_new_line_items(self):
         """fulfillmentOrderSplit mints fresh ids; the old stamps are dead."""
         order = self._make_order()
         picking = self._make_picking(order, [(self.product_1, 1)], fo_gid=FO_A)
         picking.move_ids.write({
-            'shpfy_fulfillment_order_id': FO_A, 'shpfy_fulfillment_line_id': FOLI_1})
+            'luumos_shopify_fulfillment_order_id': FO_A, 'luumos_shopify_fulfillment_line_id': FOLI_1})
         backorder = self._make_picking(
             order, [(self.product_1, 1)], backorder_of=picking)
         backorder.move_ids.write({
-            'shpfy_fulfillment_order_id': FO_A, 'shpfy_fulfillment_line_id': FOLI_1})
+            'luumos_shopify_fulfillment_order_id': FO_A, 'luumos_shopify_fulfillment_line_id': FOLI_1})
         self._patch_client(_FakeClient([], split_response={
             'data': {'fulfillmentOrderSplit': {
                 'fulfillmentOrderSplits': [{
@@ -249,13 +249,13 @@ class TestShpfyFulfillmentLineMapping(TransactionCase):
                 'userErrors': [],
             }}, 'extensions': {'cost': {'actualQueryCost': 9}}}))
 
-        picking._shpfy_split_fulfillment_order(set())
+        picking._luumos_shopify_split_fulfillment_order(set())
 
-        self.assertEqual(backorder.shpfy_fulfillment_order_id, FO_REMAINING)
+        self.assertEqual(backorder.luumos_shopify_fulfillment_order_id, FO_REMAINING)
         self.assertEqual(
-            backorder.move_ids.shpfy_fulfillment_line_id, FOLI_NEW_REMAINING)
+            backorder.move_ids.luumos_shopify_fulfillment_line_id, FOLI_NEW_REMAINING)
         self.assertEqual(
-            picking.move_ids.shpfy_fulfillment_line_id, FOLI_NEW_SHIPPED)
+            picking.move_ids.luumos_shopify_fulfillment_line_id, FOLI_NEW_SHIPPED)
 
     # -- the fulfillment export ----------------------------------------- #
 
@@ -265,15 +265,15 @@ class TestShpfyFulfillmentLineMapping(TransactionCase):
         picking = self._make_picking(order, [(self.product_1, 1)], fo_gid=FO_A)
         picking.move_ids.write({
             'quantity': 1,
-            'shpfy_fulfillment_order_id': FO_A,
-            'shpfy_fulfillment_line_id': FOLI_2,
+            'luumos_shopify_fulfillment_order_id': FO_A,
+            'luumos_shopify_fulfillment_line_id': FOLI_2,
         })
         self._mark_shipped(picking)
         fo_nodes = [_fo_node(FO_A, [_foli(FOLI_1, VARIANT_1, 'FLM-A', remaining=1),
                                     _foli(FOLI_2, VARIANT_1, 'FLM-A', remaining=1)])]
 
-        lines, fo_gid = self.env['shpfy.fulfillment.queue.line'
-                                 ]._shpfy_build_fulfillment_lines(
+        lines, fo_gid = self.env['luumos.shopify.fulfillment.queue.line'
+                                 ]._luumos_shopify_build_fulfillment_lines(
             self.instance, picking, fo_nodes)
 
         self.assertEqual(fo_gid, FO_A)
@@ -288,7 +288,7 @@ class TestShpfyFulfillmentLineMapping(TransactionCase):
         self._mark_shipped(picking)
         fo_nodes = [_fo_node(FO_A, [_foli(FOLI_1, VARIANT_1, 'FLM-A', remaining=1)])]
 
-        self.env['shpfy.fulfillment.queue.line']._shpfy_build_fulfillment_lines(
+        self.env['luumos.shopify.fulfillment.queue.line']._luumos_shopify_build_fulfillment_lines(
             self.instance, picking, fo_nodes)
 
-        self.assertEqual(picking.move_ids.shpfy_fulfillment_line_id, FOLI_1)
+        self.assertEqual(picking.move_ids.luumos_shopify_fulfillment_line_id, FOLI_1)

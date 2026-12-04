@@ -12,7 +12,7 @@ Every stock line for a newly mapped location, or for a variant added to a shop
 that already had one, died on that. The handler now calls ``inventoryActivate``,
 which creates the level AND takes the quantity in one round trip.
 
-No network: the instance's ``_shpfy_get_client`` is patched to a fake that can
+No network: the instance's ``_luumos_shopify_get_client`` is patched to a fake that can
 be told which mutation to fail and how.
 """
 import json
@@ -56,24 +56,24 @@ class _FakeClient:
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyStockActivate(TransactionCase):
+class TestLuumosShopifyStockActivate(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Stock Activate Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'stock-activate-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'stock-activate-test.myshopify.com',
             'state': 'active',
         })
         cls.warehouse = cls.env['stock.warehouse'].search(
             [('company_id', '=', cls.env.company.id)], limit=1)
         cls.location_gid = 'gid://shopify/Location/88000000001'
-        cls.mapping = cls.env['shpfy.location.mapping'].create({
-            'shpfy_instance_id': cls.instance.id,
-            'shpfy_location_id': cls.location_gid,
-            'shpfy_location_name': 'Activate Test Location',
+        cls.mapping = cls.env['luumos.shopify.location.mapping'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
+            'luumos_shopify_location_id': cls.location_gid,
+            'luumos_shopify_location_name': 'Activate Test Location',
             'warehouse_id': cls.warehouse.id,
             'export_stock': True,
         })
@@ -82,10 +82,10 @@ class TestShpfyStockActivate(TransactionCase):
             'type': 'consu',
             'is_storable': True,
             'default_code': 'ACT-WIDGET',
-            'shpfy_inventory_item_id': 'gid://shopify/InventoryItem/99000000009',
+            'luumos_shopify_inventory_item_id': 'gid://shopify/InventoryItem/99000000009',
         })
-        cls.queue = cls.env['shpfy.stock.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.stock.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
         # The handler re-reads on-hand at process time, so the figure
         # it pushes comes from stock, not from the enqueued payload. Seed 5 in
@@ -96,9 +96,9 @@ class TestShpfyStockActivate(TransactionCase):
     # ---- helpers -------------------------------------------------------- #
 
     def _make_line(self, available=5, location_gid=None):
-        return self.env['shpfy.stock.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.stock.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'stock',
             'direction': 'outbound',
             'res_model': 'product.product',
@@ -109,7 +109,7 @@ class TestShpfyStockActivate(TransactionCase):
 
     def _run(self, line, **fake_kwargs):
         fake = _FakeClient(**fake_kwargs)
-        self.patch(type(self.instance), '_shpfy_get_client', lambda inst: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda inst: fake)
         return line._process_outbound(), fake
 
     def _activate_vars(self, fake):
@@ -125,7 +125,7 @@ class TestShpfyStockActivate(TransactionCase):
         self.assertEqual(fake.mutations, ['set', 'activate'])
         variables = self._activate_vars(fake)
         self.assertEqual(variables['inventoryItemId'],
-                         self.product.shpfy_inventory_item_id)
+                         self.product.luumos_shopify_inventory_item_id)
         self.assertEqual(variables['locationId'], self.location_gid)
         self.assertEqual(variables['available'], 5,
                          'activating carries the quantity — no second set call')

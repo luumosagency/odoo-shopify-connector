@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """stock.picking extensions for the Shopify connector.
 
-Connector fields use the `shpfy_*` prefix on standard Odoo models so they never
+Connector fields use the `luumos_shopify_*` prefix on standard Odoo models so they never
 clash with fields added by other modules.
 """
 import logging
@@ -11,7 +11,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
-from .mixins.shpfy_queue_constants import PRIORITY_CRON
+from .mixins.luumos_shopify_queue_constants import PRIORITY_CRON
 from ..services.graphql_ops.fulfillment import (
     FULFILLMENT_ORDER_MERGE,
     FULFILLMENT_ORDER_SPLIT,
@@ -27,84 +27,84 @@ ORDER_EDIT_HOLD_DEFAULT = 15
 class StockPicking(models.Model):
     _inherit = 'stock.picking'
 
-    shpfy_instance_id = fields.Many2one(
-        'shpfy.instance', string='Shopify Instance (Connector)', index=True, copy=False,
+    luumos_shopify_instance_id = fields.Many2one(
+        'luumos.shopify.instance', string='Shopify Instance (Connector)', index=True, copy=False,
     )
-    shpfy_fulfillment_id = fields.Char(
+    luumos_shopify_fulfillment_id = fields.Char(
         string='Shopify Fulfillment GID', index=True, copy=False,
     )
-    shpfy_fulfillment_order_id = fields.Char(
+    luumos_shopify_fulfillment_order_id = fields.Char(
         string='Shopify Fulfillment Order GID', copy=False,
     )
-    shpfy_return_id = fields.Char(
+    luumos_shopify_return_id = fields.Char(
         string='Shopify Return ID', index=True, copy=False,
         help='Shopify Return GID this incoming transfer was created from '
              '(set on return import). Marks the transfer as a Shopify return.',
     )
-    shpfy_last_status = fields.Char(string='Last Status', copy=False)
-    shpfy_last_status_at = fields.Datetime(string='Last Status At', copy=False)
-    shpfy_last_error = fields.Text(string='Last Error', copy=False)
-    shpfy_mirror_attempts = fields.Integer(
+    luumos_shopify_last_status = fields.Char(string='Last Status', copy=False)
+    luumos_shopify_last_status_at = fields.Datetime(string='Last Status At', copy=False)
+    luumos_shopify_last_error = fields.Text(string='Last Error', copy=False)
+    luumos_shopify_mirror_attempts = fields.Integer(
         string='Fulfilled-on-Shopify Retries', copy=False, default=0,
         help='How often the hourly retry tried to validate this delivery. Shopify '
              'already shows it as fulfilled (for example a sale in the shop), but '
              'the order import could not validate it. After 3 failed tries CC gets '
              'a To-Do on the order.')
-    shpfy_initial_sync_date = fields.Datetime(
+    luumos_shopify_initial_sync_date = fields.Datetime(
         string='Initial Sync', readonly=True, copy=False,
         help='When this transfer was first synced with Shopify: its fulfillment '
              'order landing at import, or its fulfillment (import or export).')
-    shpfy_last_sync_date = fields.Datetime(
+    luumos_shopify_last_sync_date = fields.Datetime(
         string='Last Sync', readonly=True, copy=False,
         help='Most recent successful sync of this transfer with Shopify '
              '(fulfillment order, fulfillment, or tracking refresh).')
     # Replacement: delivery of lines added by the Replace Items wizard
-    # (``sale.order.line.shpfy_is_replacement``). Exchange: delivery of the lines an
-    # exchange ships out (``sale.order.line.shpfy_exchange_return_picking_id``).
+    # (``sale.order.line.luumos_shopify_is_replacement``). Exchange: delivery of the lines an
+    # exchange ships out (``sale.order.line.luumos_shopify_exchange_return_picking_id``).
     # A bridge that marks exchanges its own way extends
-    # ``_shpfy_delivery_kind_domains``. Non-stored + ``search`` so the Records
+    # ``_luumos_shopify_delivery_kind_domains``. Non-stored + ``search`` so the Records
     # actions can filter on it.
-    shpfy_delivery_kind = fields.Selection([
+    luumos_shopify_delivery_kind = fields.Selection([
         ('standard', 'Standard'),
         ('replacement', 'Replacement'),
         ('exchange', 'Exchange'),
-    ], string='Delivery Kind', compute='_shpfy_compute_delivery_kind',
-        search='_shpfy_search_delivery_kind',
+    ], string='Delivery Kind', compute='_luumos_shopify_compute_delivery_kind',
+        search='_luumos_shopify_search_delivery_kind',
         help='Replacement: delivery of free replacement lines '
              '(Replace Items wizard). Exchange: outgoing delivery of the '
              'items an exchange ships out. Standard: everything else.')
 
     @api.model
-    def _shpfy_delivery_kind_domains(self):
+    def _luumos_shopify_delivery_kind_domains(self):
         """Per-kind domains on stock.picking. Extension point: a bridge adds
         its own marker with ``expression.OR`` on the kind it knows."""
         return {
-            'exchange': [('move_ids.sale_line_id.shpfy_exchange_return_picking_id', '!=', False)],
-            'replacement': [('move_ids.sale_line_id.shpfy_is_replacement', '=', True)],
+            'exchange': [('move_ids.sale_line_id.luumos_shopify_exchange_return_picking_id', '!=', False)],
+            'replacement': [('move_ids.sale_line_id.luumos_shopify_is_replacement', '=', True)],
         }
 
-    def _shpfy_compute_delivery_kind(self):
-        kinds = self._shpfy_delivery_kind_domains()
+    def _luumos_shopify_compute_delivery_kind(self):
+        kinds = self._luumos_shopify_delivery_kind_domains()
         exchange = self.filtered_domain(kinds['exchange']) if kinds.get('exchange') else self.browse()
         replacement = (self.filtered_domain(kinds['replacement'])
                        if kinds.get('replacement') else self.browse())
         for picking in self:
             if picking in exchange:
-                picking.shpfy_delivery_kind = 'exchange'
+                picking.luumos_shopify_delivery_kind = 'exchange'
             elif picking in replacement:
-                picking.shpfy_delivery_kind = 'replacement'
+                picking.luumos_shopify_delivery_kind = 'replacement'
             else:
-                picking.shpfy_delivery_kind = 'standard'
+                picking.luumos_shopify_delivery_kind = 'standard'
 
-    def _shpfy_search_delivery_kind(self, operator, value):
+    def _luumos_shopify_search_delivery_kind(self, operator, value):
         from odoo.osv import expression
         if operator not in ('=', '!=', 'in', 'not in'):
             raise NotImplementedError(
-                'Unsupported operator %r on shpfy_delivery_kind' % operator)
+                'Unsupported operator %r on luumos_shopify_delivery_kind' % operator)
         wanted = set(value if isinstance(value, (list, tuple, set)) else [value])
         if operator in ('!=', 'not in'):
             wanted = {'standard', 'replacement', 'exchange'} - wanted
-        kinds = self._shpfy_delivery_kind_domains()
+        kinds = self._luumos_shopify_delivery_kind_domains()
         special = [d for k, d in kinds.items() if d is not None]
         parts = []
         for kind in wanted:
@@ -134,38 +134,38 @@ class StockPicking(models.Model):
     #   'error'      the warehouse could not be reached: try again later
     #   'skipped'    nothing at the warehouse to cancel
 
-    def _shpfy_3pl_applies(self):
+    def _luumos_shopify_3pl_applies(self):
         """True when this delivery is at an external warehouse that has to
         cancel it before Odoo may cancel or change it."""
         self.ensure_one()
         return False
 
-    def _shpfy_3pl_cancel_blockers(self):
+    def _luumos_shopify_3pl_cancel_blockers(self):
         """``{picking: 'too_late'|'error'}`` for the deliveries in ``self`` the
         warehouse would NOT cancel right now. Read-only: called before the
         first cancel, so that several deliveries are cancelled all or nothing."""
         return {}
 
-    def _shpfy_3pl_try_cancel(self, reason=None):
+    def _luumos_shopify_3pl_try_cancel(self, reason=None):
         """Cancel this delivery at the warehouse. Never raises; returns one of
         the results listed above."""
         self.ensure_one()
         return 'skipped'
 
-    def _shpfy_3pl_resend(self):
+    def _luumos_shopify_3pl_resend(self):
         """The order changed after the warehouse cancelled these deliveries:
         send them again with the lines that are left (a delivery cancelled in
         Odoo is not sent again)."""
         return None
 
-    def _shpfy_3pl_skip_cancel_context(self):
+    def _luumos_shopify_3pl_skip_cancel_context(self):
         """Context keys that switch off the bridge's own cancel-first hooks
         (on ``action_cancel``, order line writes) while the connector has
         already released the deliveries itself."""
         return {}
 
     @api.model
-    def _shpfy_3pl_blocked_message(self, blocked):
+    def _luumos_shopify_3pl_blocked_message(self, blocked):
         """One line per delivery in ``blocked`` (``{picking: result}``)."""
         lines = []
         for picking, result in blocked.items():
@@ -177,13 +177,13 @@ class StockPicking(models.Model):
                                'try again later.') % picking.name)
         return '\n'.join(lines)
 
-    def _shpfy_tag_replacement_delivery(self, reason):
+    def _luumos_shopify_tag_replacement_delivery(self, reason):
         """Called on the delivery of a free replacement (Replace Items wizard)
-        with its ``shpfy.order.reason``. No-op by default; a warehouse bridge
+        with its ``luumos.shopify.order.reason``. No-op by default; a warehouse bridge
         can pass the reason on (a delivery tag, a note for the packer)."""
         return None
 
-    def _shpfy_delivery_address_moved(self):
+    def _luumos_shopify_delivery_address_moved(self):
         """Called after Shopify moved these open deliveries to an address in
         another country or zip. No-op by default; a carrier-allocation bridge
         picks the carrier again here."""
@@ -193,7 +193,7 @@ class StockPicking(models.Model):
     #  Returns-app extension point                                       #
     # ------------------------------------------------------------------ #
 
-    def _shpfy_exchange_checkout_amounts(self):
+    def _luumos_shopify_exchange_checkout_amounts(self):
         """``(paid, return_fee)`` a returns app collected at its own checkout
         for the exchange this return transfer belongs to, in the order
         currency. ``(0.0, 0.0)`` by default; a returns-app bridge overrides it.
@@ -202,7 +202,7 @@ class StockPicking(models.Model):
         return 0.0, 0.0
 
     @api.model
-    def _shpfy_order_edit_hold_minutes(self):
+    def _luumos_shopify_order_edit_hold_minutes(self):
         """Minutes a new Shopify order is held back from the warehouse, so the
         customer can still edit it. 0 switches the hold off."""
         raw = self.env['ir.config_parameter'].sudo().get_param(
@@ -212,15 +212,15 @@ class StockPicking(models.Model):
         except (TypeError, ValueError):
             return ORDER_EDIT_HOLD_DEFAULT
 
-    def _shpfy_order_edit_held(self, now=None, minutes=None):
+    def _luumos_shopify_order_edit_held(self, now=None, minutes=None):
         """True while the Shopify order behind this delivery is younger than
         the edit hold. A warehouse bridge does not send such a delivery yet.
         Deliveries of orders that do not come from Shopify are never held."""
         self.ensure_one()
         if minutes is None:
-            minutes = self._shpfy_order_edit_hold_minutes()
+            minutes = self._luumos_shopify_order_edit_hold_minutes()
         sale = self.sale_id
-        if not minutes or not sale or not sale.date_order or not sale.shpfy_instance_id:
+        if not minutes or not sale or not sale.date_order or not sale.luumos_shopify_instance_id:
             return False
         now = now or fields.Datetime.now()
         return sale.date_order > now - timedelta(minutes=minutes)
@@ -228,14 +228,14 @@ class StockPicking(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         pickings = super().create(vals_list)
-        pickings._shpfy_link_to_order_instance()
+        pickings._luumos_shopify_link_to_order_instance()
         return pickings
 
-    def _shpfy_link_to_order_instance(self):
+    def _luumos_shopify_link_to_order_instance(self):
         """Stamp the Shopify instance on a transfer of a Shopify order.
 
         Without it the ONLY thing that puts a Shopify field on a delivery is
-        ``_shpfy_stamp_fulfilled_picking``, which needs a Shopify fulfillment
+        ``_luumos_shopify_stamp_fulfilled_picking``, which needs a Shopify fulfillment
         GID. So for the whole window between "order imported" and "Shopify
         fulfilled" a delivery would carry no Shopify identity at all and the
         Shopify tab would stay hidden — exactly the window in which staff pick,
@@ -250,44 +250,44 @@ class StockPicking(models.Model):
         already resolved.
         """
         todo = self.filtered(
-            lambda p: not p.shpfy_instance_id and p.sale_id.shpfy_instance_id)
+            lambda p: not p.luumos_shopify_instance_id and p.sale_id.luumos_shopify_instance_id)
         for picking in todo:
-            picking.shpfy_instance_id = picking.sale_id.shpfy_instance_id
+            picking.luumos_shopify_instance_id = picking.sale_id.luumos_shopify_instance_id
 
-    def _shpfy_stamp_sync(self):
+    def _luumos_shopify_stamp_sync(self):
         """Record the initial (first time only) + last sync timestamps."""
         now = fields.Datetime.now()
         for rec in self:
-            vals = {'shpfy_last_sync_date': now}
-            if not rec.shpfy_initial_sync_date:
-                vals['shpfy_initial_sync_date'] = now
+            vals = {'luumos_shopify_last_sync_date': now}
+            if not rec.luumos_shopify_initial_sync_date:
+                vals['luumos_shopify_initial_sync_date'] = now
             rec.write(vals)
 
-    def _shpfy_resolve_instance(self):
+    def _luumos_shopify_resolve_instance(self):
         self.ensure_one()
-        if self.shpfy_instance_id and self.shpfy_instance_id.state == 'active':
-            return self.shpfy_instance_id
+        if self.luumos_shopify_instance_id and self.luumos_shopify_instance_id.state == 'active':
+            return self.luumos_shopify_instance_id
         if self.sale_id:
-            inst = self.sale_id._shpfy_resolve_instance()
+            inst = self.sale_id._luumos_shopify_resolve_instance()
             if inst:
                 return inst
-        return self.env['shpfy.instance'].browse()
+        return self.env['luumos.shopify.instance'].browse()
 
-    def _shpfy_order_gid(self, instance):
+    def _luumos_shopify_order_gid(self, instance):
         """Shopify Order GID behind this picking, or False."""
         self.ensure_one()
         order = self.sale_id
         if not order:
             return False
-        rec = self.env['shpfy.external.id'].sudo().search([
-            ('shpfy_instance_id', '=', instance.id),
+        rec = self.env['luumos.shopify.external.id'].sudo().search([
+            ('luumos_shopify_instance_id', '=', instance.id),
             ('res_model', '=', 'sale.order'),
             ('res_id', '=', order.id),
             ('external_type', '=', 'order'),
         ], limit=1)
-        return rec.external_id if rec else (order.shpfy_external_id or False)
+        return rec.external_id if rec else (order.luumos_shopify_external_id or False)
 
-    def _shpfy_ensure_fulfillment_order(self):
+    def _luumos_shopify_ensure_fulfillment_order(self):
         """Return this picking's Shopify fulfillment order GID, fetching it if missing.
 
         Every fulfillment-order mirror (split, merge, location move) needs the FO
@@ -304,25 +304,25 @@ class StockPicking(models.Model):
         degrade to "no Shopify mirror", not to a broken warehouse operation.
         """
         self.ensure_one()
-        if self.shpfy_fulfillment_order_id:
-            return self.shpfy_fulfillment_order_id
+        if self.luumos_shopify_fulfillment_order_id:
+            return self.luumos_shopify_fulfillment_order_id
         if self.picking_type_code != 'outgoing' or self.state == 'cancel':
             return False
         try:
             with self.env.cr.savepoint():
                 from ..services.graphql_ops.fulfillment import FULFILLMENT_ORDERS_QUERY
 
-                instance = self._shpfy_resolve_instance()
+                instance = self._luumos_shopify_resolve_instance()
                 if not instance:
                     return False
-                order_gid = self._shpfy_order_gid(instance)
+                order_gid = self._luumos_shopify_order_gid(instance)
                 if not order_gid:
                     return False
-                client = instance._shpfy_get_client()
+                client = instance._luumos_shopify_get_client()
                 response = client.execute(FULFILLMENT_ORDERS_QUERY, {'id': order_gid})
                 nodes = ((((response.get('data') or {}).get('order') or {})
                           .get('fulfillmentOrders') or {}).get('nodes') or [])
-                taken = set(self.sale_id.picking_ids.mapped('shpfy_fulfillment_order_id')) - {False}
+                taken = set(self.sale_id.picking_ids.mapped('luumos_shopify_fulfillment_order_id')) - {False}
                 open_nodes = [
                     fo for fo in nodes
                     if fo.get('id') and fo['id'] not in taken
@@ -330,20 +330,20 @@ class StockPicking(models.Model):
                 ]
                 if not open_nodes:
                     return False
-                gid = self.env['shpfy.location.mapping'].sudo(
-                    )._shpfy_match_fulfillment_orders(instance, self, open_nodes)[0][1]
+                gid = self.env['luumos.shopify.location.mapping'].sudo(
+                    )._luumos_shopify_match_fulfillment_orders(instance, self, open_nodes)[0][1]
                 self.sudo().write({
-                    'shpfy_instance_id': instance.id,
-                    'shpfy_fulfillment_order_id': gid,
+                    'luumos_shopify_instance_id': instance.id,
+                    'luumos_shopify_fulfillment_order_id': gid,
                 })
-                self.env['shpfy.external.id'].sudo()._shpfy_set(
+                self.env['luumos.shopify.external.id'].sudo()._luumos_shopify_set(
                     instance, self, 'fulfillment_order', gid)
                 # Earliest moment we hold this order's FO line items — stamp the
                 # per-move mapping now so the split mirror reads a fact later
                 # instead of re-guessing it.
-                self._shpfy_stamp_move_fulfillment_lines(
+                self._luumos_shopify_stamp_move_fulfillment_lines(
                     instance, [fo for fo in open_nodes if fo.get('id') == gid])
-                self.sudo()._shpfy_stamp_sync()
+                self.sudo()._luumos_shopify_stamp_sync()
                 _logger.info(
                     'shopify_connector_by_luumos: resolved fulfillment order %s for delivery %s.',
                     gid, self.name)
@@ -354,23 +354,23 @@ class StockPicking(models.Model):
                 'for delivery %s: %s', self.name, exc)
             return False
 
-    def _shpfy_enqueue_fulfillment(self):
-        if self.env.context.get('shpfy_skip_fulfillment_enqueue'):
+    def _luumos_shopify_enqueue_fulfillment(self):
+        if self.env.context.get('luumos_shopify_skip_fulfillment_enqueue'):
             # An INBOUND Shopify fulfillment is driving this picking to done (see
-            # shpfy.fulfillment.queue.line._process_inbound). The fulfillment
+            # luumos.shopify.fulfillment.queue.line._process_inbound). The fulfillment
             # already exists on Shopify — enqueuing an outbound push here would
             # duplicate it. This is the fulfillment-side analogue of the order
-            # `shpfy_skip_outbound` guard.
+            # `luumos_shopify_skip_outbound` guard.
             return
         if not self.env['ir.config_parameter'].sudo().get_param('shopify_connector_by_luumos.sync_fulfillment'):
             return
-        Queue = self.env['shpfy.fulfillment.queue']
-        Line = self.env['shpfy.fulfillment.queue.line']
+        Queue = self.env['luumos.shopify.fulfillment.queue']
+        Line = self.env['luumos.shopify.fulfillment.queue.line']
 
         eligible = self.filtered(
             lambda p: p.picking_type_code == 'outgoing'
             and p.state == 'done'
-            and not p.shpfy_fulfillment_id
+            and not p.luumos_shopify_fulfillment_id
         )
         if not eligible:
             return
@@ -378,21 +378,21 @@ class StockPicking(models.Model):
         # Group by instance to keep one batch header per instance per call.
         by_instance = {}
         for picking in eligible:
-            instance = picking._shpfy_resolve_instance()
-            if not instance or not instance.shpfy_auto_sync_fulfillments:
+            instance = picking._luumos_shopify_resolve_instance()
+            if not instance or not instance.luumos_shopify_auto_sync_fulfillments:
                 continue
             by_instance.setdefault(instance.id, []).append(picking)
 
         for instance_id, pickings in by_instance.items():
-            instance = self.env['shpfy.instance'].browse(instance_id)
+            instance = self.env['luumos.shopify.instance'].browse(instance_id)
             ids = [p.id for p in pickings]
             for chunk in [ids[i:i + 50] for i in range(0, len(ids), 50)]:
                 queue = Queue.create({
-                    'shpfy_instance_id': instance.id,
+                    'luumos_shopify_instance_id': instance.id,
                     'trigger_source': 'hook',
                 })
                 for pid in chunk:
-                    Line._shpfy_enqueue(
+                    Line._luumos_shopify_enqueue(
                         instance,
                         direction='outbound',
                         res_model='stock.picking', res_id=pid,
@@ -411,15 +411,15 @@ class StockPicking(models.Model):
             # dead transaction that broke the next module's query. Raised here
             # it is a plain concurrent update, which Odoo retries.
             self.env.flush_all()
-            done_pickings._shpfy_enqueue_fulfillment()
-            done_pickings._shpfy_maybe_enqueue_return()
+            done_pickings._luumos_shopify_enqueue_fulfillment()
+            done_pickings._luumos_shopify_maybe_enqueue_return()
         return result
 
     # ------------------------------------------------------------------ #
     #  Outbound returns — the triggers                                   #
     # ------------------------------------------------------------------ #
 
-    def _shpfy_is_return(self):
+    def _luumos_shopify_is_return(self):
         """Is this transfer goods coming BACK from a customer?
 
         Incoming, and sourced from the customer location — the shape both the
@@ -436,7 +436,7 @@ class StockPicking(models.Model):
         locations = self.move_ids.mapped('location_id') | self.location_id
         return bool(customers and customers in locations)
 
-    def _shpfy_return_sale_lines(self):
+    def _luumos_shopify_return_sale_lines(self):
         """The NEGATIVE goods lines this return transfer stands for.
 
         Returns come in two shapes, and only one of them
@@ -466,7 +466,7 @@ class StockPicking(models.Model):
         def _open(lines):
             return lines.filtered(
                 lambda s: s.product_uom_qty < 0
-                and not s.shpfy_return_line_id
+                and not s.luumos_shopify_return_line_id
                 and s.product_id.type != 'service')
 
         direct = _open(self.move_ids.mapped('sale_line_id'))
@@ -479,7 +479,7 @@ class StockPicking(models.Model):
         return _open(order.order_line).filtered(
             lambda s: s.product_id in products)
 
-    def _shpfy_return_kind(self):
+    def _luumos_shopify_return_kind(self):
         """``'exchange'`` when replacement lines are tagged against this
         transfer, otherwise ``'create'``.
 
@@ -488,11 +488,11 @@ class StockPicking(models.Model):
         this return is.
         """
         self.ensure_one()
-        Queue = self.env['shpfy.return.queue.line'].sudo()
-        replacements = Queue._shpfy_exchange_replacement_lines(self.sale_id, self)
+        Queue = self.env['luumos.shopify.return.queue.line'].sudo()
+        replacements = Queue._luumos_shopify_exchange_replacement_lines(self.sale_id, self)
         return 'exchange' if replacements else 'create'
 
-    def _shpfy_maybe_enqueue_return(self, trigger_source='hook'):
+    def _luumos_shopify_maybe_enqueue_return(self, trigger_source='hook'):
         """Queue the Shopify return for every transfer whose instance asks for it.
 
         Automatic, so it is gated per instance and it never raises: validating a
@@ -504,16 +504,16 @@ class StockPicking(models.Model):
         for picking in self:
             try:
                 with self.env.cr.savepoint():
-                    instance = picking._shpfy_resolve_instance()
+                    instance = picking._luumos_shopify_resolve_instance()
                     if (not instance
-                            or not instance._shpfy_owns_returns_of(picking.sale_id)
-                            or not picking._shpfy_is_return()):
+                            or not instance._luumos_shopify_owns_returns_of(picking.sale_id)
+                            or not picking._luumos_shopify_is_return()):
                         continue
-                    if picking.shpfy_return_id:
+                    if picking.luumos_shopify_return_id:
                         # It came FROM Shopify: the return already exists there and
                         # creating another would take the same goods back twice.
                         continue
-                    picking._shpfy_queue_return(instance, trigger_source=trigger_source)
+                    picking._luumos_shopify_queue_return(instance, trigger_source=trigger_source)
             except PG_CONCURRENCY_EXCEPTIONS_TO_RETRY:
                 # Not a Shopify problem: the request must be retried whole, and
                 # swallowing it would leave the transaction unusable.
@@ -524,62 +524,62 @@ class StockPicking(models.Model):
                     'failed: %s. The transfer is validated; queue it by hand '
                     'with "Create Return in Shopify".', picking.display_name, exc)
 
-    def _shpfy_queue_return(self, instance, trigger_source='manual'):
+    def _luumos_shopify_queue_return(self, instance, trigger_source='manual'):
         """``(line, problems)`` — enqueue this transfer as a create or a swap."""
         self.ensure_one()
-        Queue = self.env['shpfy.return.queue.line'].sudo()
-        sale_lines = self._shpfy_return_sale_lines()
+        Queue = self.env['luumos.shopify.return.queue.line'].sudo()
+        sale_lines = self._luumos_shopify_return_sale_lines()
         if not sale_lines:
             return Queue.browse(), [_(
                 'No returned (negative) sale order line was found for %s. A '
                 'return transfer on its own does not credit the customer: add '
                 'the negative line first, then queue it.'
             ) % self.display_name]
-        if self._shpfy_return_kind() == 'exchange':
-            return Queue._shpfy_enqueue_exchange(
+        if self._luumos_shopify_return_kind() == 'exchange':
+            return Queue._luumos_shopify_enqueue_exchange(
                 instance, sale_lines, picking=self, trigger_source=trigger_source)
-        return Queue._shpfy_enqueue_create(
+        return Queue._luumos_shopify_enqueue_create(
             instance, sale_lines, picking=self, trigger_source=trigger_source)
 
-    def action_shpfy_create_return(self):
+    def action_luumos_shopify_create_return(self):
         """Button: create this return on Shopify (as a swap where one is tagged).
 
         Manual and ungated, like the webhook buttons: the per-instance switch
         governs the automatic trigger, not what an operator can ask for.
         """
         self.ensure_one()
-        instance = self._shpfy_resolve_instance()
+        instance = self._luumos_shopify_resolve_instance()
         if not instance:
             raise UserError(_('This transfer is not linked to an active Shopify instance.'))
         if self.state != 'done':
             raise UserError(_(
                 'Validate the return transfer first — Shopify is told what came '
                 'back, so the goods have to be back.'))
-        if self.shpfy_return_id:
+        if self.luumos_shopify_return_id:
             raise UserError(_(
                 'This transfer already carries Shopify return %s.'
-            ) % self.shpfy_return_id)
-        _line, problems = self._shpfy_queue_return(instance, trigger_source='manual')
-        return self._shpfy_return_feedback(
+            ) % self.luumos_shopify_return_id)
+        _line, problems = self._luumos_shopify_queue_return(instance, trigger_source='manual')
+        return self._luumos_shopify_return_feedback(
             problems, _('Queued for Shopify.'),
             _('The return is on its way to Shopify.'))
 
-    def action_shpfy_cancel_return(self):
+    def action_luumos_shopify_cancel_return(self):
         """Button: cancel this transfer's Shopify return."""
         self.ensure_one()
-        instance = self._shpfy_resolve_instance()
+        instance = self._luumos_shopify_resolve_instance()
         if not instance:
             raise UserError(_('This transfer is not linked to an active Shopify instance.'))
-        if not self.shpfy_return_id:
+        if not self.luumos_shopify_return_id:
             raise UserError(_('This transfer carries no Shopify return to cancel.'))
-        self.env['shpfy.return.queue.line'].sudo()._shpfy_enqueue_cancel(
-            instance, self.shpfy_return_id, picking=self, trigger_source='manual')
-        return self._shpfy_return_feedback(
+        self.env['luumos.shopify.return.queue.line'].sudo()._luumos_shopify_enqueue_cancel(
+            instance, self.luumos_shopify_return_id, picking=self, trigger_source='manual')
+        return self._luumos_shopify_return_feedback(
             [], _('Queued for Shopify.'),
-            _('Cancelling Shopify return %s.') % self.shpfy_return_id)
+            _('Cancelling Shopify return %s.') % self.luumos_shopify_return_id)
 
     @api.model
-    def _shpfy_return_feedback(self, problems, title, message):
+    def _luumos_shopify_return_feedback(self, problems, title, message):
         """A sticky warning when something was skipped, a plain toast when not.
 
         Problems are not exceptions here on purpose: the queue takes what it
@@ -613,21 +613,21 @@ class StockPicking(models.Model):
         each eligible picking so Shopify fulfils from the same place Odoo will.
 
         Loop protection: our own write-backs never touch ``location_id`` /
-        ``picking_type_id``, but the ``shpfy_skip_location_move`` context flag is
+        ``picking_type_id``, but the ``luumos_shopify_skip_location_move`` context flag is
         honoured so any caller can suppress the mirror explicitly.
         """
         result = super().write(vals)
-        if (not self.env.context.get('shpfy_skip_location_move')
+        if (not self.env.context.get('luumos_shopify_skip_location_move')
                 and ('location_id' in vals or 'picking_type_id' in vals)):
-            self._shpfy_maybe_enqueue_location_move()
+            self._luumos_shopify_maybe_enqueue_location_move()
         return result
 
-    def _shpfy_note_location_move_skipped(self, instance, reason):
+    def _luumos_shopify_note_location_move_skipped(self, instance, reason):
         """Record on the delivery that the location mirror did NOT run.
 
         The mirror's skips were invisible: they went to the server log only, so a
         switched operation type that Shopify never heard about looked exactly
-        like one it did. Writes under ``shpfy_skip_location_move`` and
+        like one it did. Writes under ``luumos_shopify_skip_location_move`` and
         touches neither ``location_id`` nor ``picking_type_id``, so it cannot
         re-enter the hook that called it, and it never raises — a note must not
         break the operator's write.
@@ -635,13 +635,13 @@ class StockPicking(models.Model):
         self.ensure_one()
         try:
             with self.env.cr.savepoint():
-                self.sudo().with_context(shpfy_skip_location_move=True).write({
-                    'shpfy_instance_id': self.shpfy_instance_id.id or instance.id,
-                    'shpfy_last_status': 'location_move_skipped',
-                    'shpfy_last_status_at': fields.Datetime.now(),
-                    'shpfy_last_error': reason,
+                self.sudo().with_context(luumos_shopify_skip_location_move=True).write({
+                    'luumos_shopify_instance_id': self.luumos_shopify_instance_id.id or instance.id,
+                    'luumos_shopify_last_status': 'location_move_skipped',
+                    'luumos_shopify_last_status_at': fields.Datetime.now(),
+                    'luumos_shopify_last_error': reason,
                 })
-                self.env['shpfy.log'].sudo()._shpfy_log(
+                self.env['luumos.shopify.log'].sudo()._luumos_shopify_log(
                     instance,
                     _('Delivery %s: the Shopify fulfilling location was not updated.')
                     % self.name,
@@ -654,13 +654,13 @@ class StockPicking(models.Model):
             )
         return True
 
-    def _shpfy_maybe_enqueue_location_move(self):
+    def _luumos_shopify_maybe_enqueue_location_move(self):
         """Enqueue a ``fulfillmentOrderMove`` for each eligible picking.
 
         Eligible = an outgoing delivery that is still un-validated
         (state not ``done``/``cancel``), already mapped to a Shopify fulfillment
-        order (``shpfy_fulfillment_order_id``) but NOT yet fulfilled on Shopify
-        (no ``shpfy_fulfillment_id`` — a created Fulfillment closes its FO, which
+        order (``luumos_shopify_fulfillment_order_id``) but NOT yet fulfilled on Shopify
+        (no ``luumos_shopify_fulfillment_id`` — a created Fulfillment closes its FO, which
         can no longer be moved), whose instance is active with auto-sync on and
         whose new source location resolves to a Shopify Location GID.
 
@@ -672,39 +672,39 @@ class StockPicking(models.Model):
         if not self.env['ir.config_parameter'].sudo().get_param(
                 'shopify_connector_by_luumos.sync_fulfillment'):
             return
-        Queue = self.env['shpfy.fulfillment.queue']
-        Line = self.env['shpfy.fulfillment.queue.line']
-        Mapping = self.env['shpfy.location.mapping'].sudo()
+        Queue = self.env['luumos.shopify.fulfillment.queue']
+        Line = self.env['luumos.shopify.fulfillment.queue.line']
+        Mapping = self.env['luumos.shopify.location.mapping'].sudo()
 
         eligible = self.filtered(
             lambda p: p.picking_type_code == 'outgoing'
             and p.state not in ('done', 'cancel')
-            and p._shpfy_ensure_fulfillment_order()
-            and not p.shpfy_fulfillment_id
+            and p._luumos_shopify_ensure_fulfillment_order()
+            and not p.luumos_shopify_fulfillment_id
         )
         if not eligible:
             return
 
         by_instance = {}
         for picking in eligible:
-            instance = picking._shpfy_resolve_instance()
+            instance = picking._luumos_shopify_resolve_instance()
             if not instance:
                 continue
-            if not instance.shpfy_auto_sync_fulfillments:
-                picking._shpfy_note_location_move_skipped(instance, _(
+            if not instance.luumos_shopify_auto_sync_fulfillments:
+                picking._luumos_shopify_note_location_move_skipped(instance, _(
                     'The operation type changed, but fulfillment auto-sync is '
                     'switched off on Shopify instance "%s", so Shopify was not '
                     'told to fulfil from the new location.'
                 ) % instance.display_name)
                 continue
-            gid = Mapping._shpfy_resolve_location_gid(instance, picking.location_id)
+            gid = Mapping._luumos_shopify_resolve_location_gid(instance, picking.location_id)
             if not gid:
                 # Defensive: no mapping for the new source location. The picking
                 # write itself is never broken; the operator adds a mapping and
                 # re-triggers by touching the location again.
                 _logger.info(
                     'shopify_connector_by_luumos: picking %s changed source location to %s '
-                    'but no active shpfy.location.mapping resolves it to a Shopify '
+                    'but no active luumos.shopify.location.mapping resolves it to a Shopify '
                     'location; skipping fulfillment-order move.',
                     picking.name, picking.location_id.display_name,
                 )
@@ -712,7 +712,7 @@ class StockPicking(models.Model):
                 # log, so an operator who switched the operation type saw nothing
                 # at all happen and had no way to tell a successful mirror from a
                 # silent skip.
-                picking._shpfy_note_location_move_skipped(instance, _(
+                picking._luumos_shopify_note_location_move_skipped(instance, _(
                     'The source location is now "%s", which no active Shopify '
                     'location mapping covers, so Shopify was not told to fulfil '
                     'from there. Add the mapping under Shopify → Configuration → '
@@ -722,24 +722,24 @@ class StockPicking(models.Model):
             by_instance.setdefault(instance.id, []).append(picking)
 
         for instance_id, pickings in by_instance.items():
-            instance = self.env['shpfy.instance'].browse(instance_id)
+            instance = self.env['luumos.shopify.instance'].browse(instance_id)
             queue = Queue.sudo().create({
-                'shpfy_instance_id': instance.id,
+                'luumos_shopify_instance_id': instance.id,
                 'trigger_source': 'hook',
             })
             for picking in pickings:
-                Line._shpfy_enqueue(
+                Line._luumos_shopify_enqueue(
                     instance,
                     direction='outbound',
                     res_model='stock.picking', res_id=picking.id,
-                    external_id=picking.shpfy_fulfillment_order_id,
+                    external_id=picking.luumos_shopify_fulfillment_order_id,
                     payload={'op': 'location_move'},
                     priority=PRIORITY_CRON, trigger_source='hook', queue=queue,
                 )
             if not queue.line_ids:
                 queue.sudo().unlink()
 
-    def action_shpfy_sync_tracking(self):
+    def action_luumos_shopify_sync_tracking(self):
         """Gear-menu — manually push this delivery's fulfillment to Shopify.
 
         Unlike the automatic ``button_validate`` hook (gated by the Sync
@@ -748,18 +748,18 @@ class StockPicking(models.Model):
         outgoing deliveries linked to a Shopify order and not already fulfilled on
         Shopify are eligible; opens the created fulfillment queue line(s).
         """
-        Queue = self.env['shpfy.fulfillment.queue'].sudo()
-        Line = self.env['shpfy.fulfillment.queue.line'].sudo()
+        Queue = self.env['luumos.shopify.fulfillment.queue'].sudo()
+        Line = self.env['luumos.shopify.fulfillment.queue.line'].sudo()
         lines = Line.browse()
         for picking in self:
-            instance = picking._shpfy_resolve_instance()
+            instance = picking._luumos_shopify_resolve_instance()
             if (not instance or picking.picking_type_code != 'outgoing'
-                    or picking.state != 'done' or picking.shpfy_fulfillment_id):
+                    or picking.state != 'done' or picking.luumos_shopify_fulfillment_id):
                 continue
             header = Queue.create({
-                'shpfy_instance_id': instance.id, 'trigger_source': 'manual',
+                'luumos_shopify_instance_id': instance.id, 'trigger_source': 'manual',
             })
-            line = Line._shpfy_enqueue(
+            line = Line._luumos_shopify_enqueue(
                 instance, direction='outbound', res_model='stock.picking',
                 res_id=picking.id, priority=PRIORITY_CRON,
                 trigger_source='manual', queue=header,
@@ -786,12 +786,12 @@ class StockPicking(models.Model):
         return action
 
     @api.model
-    def _shpfy_cron_sync_fulfillments(self):
+    def _luumos_shopify_cron_sync_fulfillments(self):
         """Sweep validated deliveries not yet fulfilled on Shopify and enqueue them.
 
         Catches deliveries validated while Sync Fulfillments was off (or whose
         outbound enqueue was otherwise missed). Gated by the Sync Fulfillments
-        toggle + per-instance flag via ``_shpfy_enqueue_fulfillment`` (a no-op
+        toggle + per-instance flag via ``_luumos_shopify_enqueue_fulfillment`` (a no-op
         when they are off), so the cron can stay active without side effects.
 
         Only deliveries validated on or after the instance's "Sweep Missed
@@ -799,30 +799,30 @@ class StockPicking(models.Model):
         Unbounded, a first run would queue every historical delivery, including
         ones another app already fulfilled without leaving its id in Odoo.
         """
-        instances = self.env['shpfy.instance'].search([
-            ('shpfy_fulfillment_sweep_since', '!=', False),
-            ('shpfy_auto_sync_fulfillments', '=', True),
+        instances = self.env['luumos.shopify.instance'].search([
+            ('luumos_shopify_fulfillment_sweep_since', '!=', False),
+            ('luumos_shopify_auto_sync_fulfillments', '=', True),
         ])
         for instance in instances:
             pickings = self.search([
                 ('picking_type_code', '=', 'outgoing'),
                 ('state', '=', 'done'),
-                ('shpfy_fulfillment_id', '=', False),
-                ('date_done', '>=', instance.shpfy_fulfillment_sweep_since),
-                '|', ('shpfy_instance_id', '=', instance.id),
-                ('sale_id.shpfy_instance_id', '=', instance.id),
+                ('luumos_shopify_fulfillment_id', '=', False),
+                ('date_done', '>=', instance.luumos_shopify_fulfillment_sweep_since),
+                '|', ('luumos_shopify_instance_id', '=', instance.id),
+                ('sale_id.luumos_shopify_instance_id', '=', instance.id),
             ], order='date_done, id', limit=500)
             if pickings:
-                pickings._shpfy_enqueue_fulfillment()
+                pickings._luumos_shopify_enqueue_fulfillment()
 
     # ------------------------------------------------------------------ #
     #  Retry — deliveries already fulfilled on Shopify but still open    #
     # ------------------------------------------------------------------ #
 
-    _SHPFY_MIRROR_MAX_ATTEMPTS = 3
+    _LUUMOS_SHOPIFY_MIRROR_MAX_ATTEMPTS = 3
 
     @api.model
-    def _shpfy_cron_retry_fulfilled_mirror(self, limit=50):
+    def _luumos_shopify_cron_retry_fulfilled_mirror(self, limit=50):
         """Validate open deliveries that Shopify already shows as fulfilled.
 
         An order imported already fulfilled (a sale in the shop) gets its
@@ -832,21 +832,21 @@ class StockPicking(models.Model):
         delivery stays open with only a log line. Every other path stamps a
         delivery that is already done, so "open and stamped" means exactly that
         failure. Each run retries those deliveries; after
-        ``_SHPFY_MIRROR_MAX_ATTEMPTS`` failed tries CC gets a To-Do on the order
+        ``_LUUMOS_SHOPIFY_MIRROR_MAX_ATTEMPTS`` failed tries CC gets a To-Do on the order
         and the retry stops.
         """
         pickings = self.search([
             ('picking_type_code', '=', 'outgoing'),
             ('state', 'not in', ('done', 'cancel')),
-            ('shpfy_fulfillment_id', '!=', False),
-            ('shpfy_mirror_attempts', '<', self._SHPFY_MIRROR_MAX_ATTEMPTS),
-            ('sale_id.shpfy_external_id', '!=', False),
+            ('luumos_shopify_fulfillment_id', '!=', False),
+            ('luumos_shopify_mirror_attempts', '<', self._LUUMOS_SHOPIFY_MIRROR_MAX_ATTEMPTS),
+            ('sale_id.luumos_shopify_external_id', '!=', False),
         ], order='id', limit=limit)
         for picking in pickings:
-            picking._shpfy_retry_fulfilled_mirror()
+            picking._luumos_shopify_retry_fulfilled_mirror()
         return pickings
 
-    def _shpfy_retry_fulfilled_mirror(self):
+    def _luumos_shopify_retry_fulfilled_mirror(self):
         """One retry: fetch the order from Shopify and validate this delivery
         for the fulfilled quantities, without sending anything to Shopify.
 
@@ -854,18 +854,18 @@ class StockPicking(models.Model):
         """
         self.ensure_one()
         order = self.sale_id
-        instance = order.shpfy_instance_id or self.shpfy_instance_id
-        attempts = self.shpfy_mirror_attempts + 1
-        self.sudo().write({'shpfy_mirror_attempts': attempts})
+        instance = order.luumos_shopify_instance_id or self.luumos_shopify_instance_id
+        attempts = self.luumos_shopify_mirror_attempts + 1
+        self.sudo().write({'luumos_shopify_mirror_attempts': attempts})
         error = False
         try:
             with self.env.cr.savepoint():
                 if not instance:
                     raise UserError(_('The order has no Shopify instance.'))
-                body = instance._shpfy_backfill_fetch_order(order.shpfy_external_id)
+                body = instance._luumos_shopify_backfill_fetch_order(order.luumos_shopify_external_id)
                 if not body:
-                    raise UserError(_('Shopify has no order %s.') % order.shpfy_external_id)
-                self.env['shpfy.order.queue.line'].sudo()._shpfy_validate_fulfilled_picking(
+                    raise UserError(_('Shopify has no order %s.') % order.luumos_shopify_external_id)
+                self.env['luumos.shopify.order.queue.line'].sudo()._luumos_shopify_validate_fulfilled_picking(
                     instance, order, body, picking=self)
         except Exception as exc:  # noqa: BLE001 — a cron retry must never stop the run.
             error = str(exc) or exc.__class__.__name__
@@ -887,18 +887,18 @@ class StockPicking(models.Model):
         if instance:
             try:
                 with self.env.cr.savepoint():
-                    self.env['shpfy.log'].sudo()._shpfy_log(
+                    self.env['luumos.shopify.log'].sudo()._luumos_shopify_log(
                         instance,
                         _('Retry %(n)s of %(max)s: could not validate %(picking)s for '
                           'already-fulfilled order %(order)s.',
-                          n=attempts, max=self._SHPFY_MIRROR_MAX_ATTEMPTS,
+                          n=attempts, max=self._LUUMOS_SHOPIFY_MIRROR_MAX_ATTEMPTS,
                           picking=self.name, order=order.name),
                         level='error', direction='inbound', message=error,
                     )
             except Exception:  # noqa: BLE001 — logging must never break the run.
-                _logger.exception('shopify_connector_by_luumos: could not write shpfy.log entry.')
-        if attempts >= self._SHPFY_MIRROR_MAX_ATTEMPTS:
-            order._shpfy_cc_todo(
+                _logger.exception('shopify_connector_by_luumos: could not write luumos.shopify.log entry.')
+        if attempts >= self._LUUMOS_SHOPIFY_MIRROR_MAX_ATTEMPTS:
+            order._luumos_shopify_cc_todo(
                 _('Delivery not validated: Shopify already shows it as fulfilled'),
                 _('Shopify already shows %(picking)s as fulfilled (for example a sale '
                   'in the shop), but Odoo could not validate it after %(n)s tries. '
@@ -919,18 +919,18 @@ class StockPicking(models.Model):
         picking so a partial ship can be validated on its own. On Shopify, a
         fulfillment order is the atomic fulfillable unit, so we call
         ``fulfillmentOrderSplit`` to split the linked fulfillment order the same
-        way, then rewrite the backorder's ``shpfy_fulfillment_order_id`` to the
+        way, then rewrite the backorder's ``luumos_shopify_fulfillment_order_id`` to the
         *remaining* fulfillment order Shopify handed back.
 
         Only pickings that (a) resolve to a Shopify order and (b) already carry a
-        ``shpfy_fulfillment_order_id`` are split on Shopify; everything else keeps
+        ``luumos_shopify_fulfillment_order_id`` are split on Shopify; everything else keeps
         the stock behaviour untouched. Shopify failures are logged, never fatal —
         the Odoo split must always succeed (it's a warehouse operation), the
         Shopify mirror is best-effort and self-heals on the next fulfillment sync.
         """
         # Snapshot the split-eligible pickings + their pre-split backorder ids so
         # we can find the newly-created backorder after super() runs.
-        eligible = self.filtered(lambda p: p._shpfy_ensure_fulfillment_order())
+        eligible = self.filtered(lambda p: p._luumos_shopify_ensure_fulfillment_order())
         pre_backorder_ids = {
             p.id: set(p.backorder_ids.ids) for p in eligible
         }
@@ -940,7 +940,7 @@ class StockPicking(models.Model):
         for picking in eligible:
             try:
                 with self.env.cr.savepoint():
-                    picking._shpfy_split_fulfillment_order(pre_backorder_ids.get(picking.id, set()))
+                    picking._luumos_shopify_split_fulfillment_order(pre_backorder_ids.get(picking.id, set()))
             except Exception as exc:  # noqa: BLE001 — never let the mirror break the split
                 _logger.warning(
                     'shopify_connector_by_luumos: fulfillmentOrderSplit failed for picking %s '
@@ -948,7 +948,7 @@ class StockPicking(models.Model):
                 )
         return result
 
-    def _shpfy_split_fulfillment_order(self, pre_backorder_ids):
+    def _luumos_shopify_split_fulfillment_order(self, pre_backorder_ids):
         """Call fulfillmentOrderSplit for this picking + rewrite the backorder GID.
 
         ``pre_backorder_ids`` is the set of backorder ids that existed *before* the
@@ -956,10 +956,10 @@ class StockPicking(models.Model):
         Odoo just created for the not-yet-shipped remainder.
         """
         self.ensure_one()
-        instance = self._shpfy_resolve_instance()
+        instance = self._luumos_shopify_resolve_instance()
         if not instance:
             return
-        fo_gid = self.shpfy_fulfillment_order_id
+        fo_gid = self.luumos_shopify_fulfillment_order_id
         if not fo_gid:
             return
 
@@ -980,7 +980,7 @@ class StockPicking(models.Model):
         # keeps the shipped part on the original FO and moves the rest to a new
         # remaining FO). We pass the backorder's demanded quantities as the split
         # so the remaining FO carries exactly the un-shipped units.
-        split_line_items = self._shpfy_split_line_items(instance, backorder)
+        split_line_items = self._luumos_shopify_split_line_items(instance, backorder)
         if not split_line_items:
             _logger.info(
                 'shopify_connector_by_luumos: picking %s — no mappable line items to split '
@@ -991,7 +991,7 @@ class StockPicking(models.Model):
             'fulfillmentOrderId': fo_gid,
             'fulfillmentOrderLineItems': split_line_items,
         }]}
-        client = instance._shpfy_get_client()
+        client = instance._luumos_shopify_get_client()
         response = client.execute(FULFILLMENT_ORDER_SPLIT, variables)
         payload = ((response.get('data') or {}).get('fulfillmentOrderSplit') or {})
         user_errors = payload.get('userErrors') or []
@@ -1010,10 +1010,10 @@ class StockPicking(models.Model):
         remaining_gid = remaining.get('id')
         if remaining_gid:
             backorder.sudo().write({
-                'shpfy_instance_id': instance.id,
-                'shpfy_fulfillment_order_id': remaining_gid,
+                'luumos_shopify_instance_id': instance.id,
+                'luumos_shopify_fulfillment_order_id': remaining_gid,
             })
-            self.env['shpfy.external.id'].sudo()._shpfy_set(
+            self.env['luumos.shopify.external.id'].sudo()._luumos_shopify_set(
                 instance, backorder, 'fulfillment_order', remaining_gid)
             _logger.info(
                 'shopify_connector_by_luumos: split fulfillment order %s → backorder %s now '
@@ -1023,21 +1023,21 @@ class StockPicking(models.Model):
         shipped_fo = split.get('fulfillmentOrder') or {}
         shipped_gid = shipped_fo.get('id')
         if shipped_gid and shipped_gid != fo_gid:
-            self.sudo().write({'shpfy_fulfillment_order_id': shipped_gid})
-            self.env['shpfy.external.id'].sudo()._shpfy_set(
+            self.sudo().write({'luumos_shopify_fulfillment_order_id': shipped_gid})
+            self.env['luumos.shopify.external.id'].sudo()._luumos_shopify_set(
                 instance, self, 'fulfillment_order', shipped_gid)
 
         # Both sides now hold FulfillmentOrderLineItem ids Shopify has just
         # minted; the ids the moves carried (the backorder's inherited by copy
         # from the moves it split off) are gone. Re-derive them.
-        self._shpfy_restamp_split_moves(instance, backorder, remaining)
-        self._shpfy_restamp_split_moves(instance, self, shipped_fo)
+        self._luumos_shopify_restamp_split_moves(instance, backorder, remaining)
+        self._luumos_shopify_restamp_split_moves(instance, self, shipped_fo)
 
-    def _shpfy_split_line_items(self, instance, backorder):
+    def _luumos_shopify_split_line_items(self, instance, backorder):
         """Build FulfillmentOrderLineItemsInput for the backorder's demand.
 
         Each move names its own fulfillment-order line item
-        (``stock.move.shpfy_fulfillment_line_id``) — a backorder move
+        (``stock.move.luumos_shopify_fulfillment_line_id``) — a backorder move
         inherits the stamp from the move it split off. Moves that predate the
         stamp fall back to re-fetching this picking's fulfillment order and
         matching by variant GID → SKU, which also stamps them for next time.
@@ -1054,16 +1054,16 @@ class StockPicking(models.Model):
             return []
 
         remaining_by_foli = {}
-        if any(not m.shpfy_fulfillment_line_id for m in moves):
-            order_gid = self._shpfy_order_gid(instance)
+        if any(not m.luumos_shopify_fulfillment_line_id for m in moves):
+            order_gid = self._luumos_shopify_order_gid(instance)
             if not order_gid:
                 return []
-            client = instance._shpfy_get_client()
+            client = instance._luumos_shopify_get_client()
             response = client.execute(FULFILLMENT_ORDERS_QUERY, {'id': order_gid})
             fo_nodes = [
                 fo for fo in ((((response.get('data') or {}).get('order') or {})
                                .get('fulfillmentOrders') or {}).get('nodes') or [])
-                if fo.get('id') == self.shpfy_fulfillment_order_id
+                if fo.get('id') == self.luumos_shopify_fulfillment_order_id
             ]
             for fo in fo_nodes:
                 for foli in ((fo.get('lineItems') or {}).get('nodes') or []):
@@ -1071,7 +1071,7 @@ class StockPicking(models.Model):
                     if remaining is None:
                         remaining = foli.get('totalQuantity') or 0
                     remaining_by_foli[foli.get('id')] = remaining
-            unmatched = self._shpfy_stamp_move_fulfillment_lines(
+            unmatched = self._luumos_shopify_stamp_move_fulfillment_lines(
                 instance, fo_nodes, moves=moves)
             if unmatched:
                 _logger.warning(
@@ -1083,16 +1083,16 @@ class StockPicking(models.Model):
                 )
 
         split_items = []
-        for move in moves.filtered('shpfy_fulfillment_line_id'):
+        for move in moves.filtered('luumos_shopify_fulfillment_line_id'):
             qty = int(move.product_uom_qty or 0)
-            remaining = remaining_by_foli.get(move.shpfy_fulfillment_line_id)
+            remaining = remaining_by_foli.get(move.luumos_shopify_fulfillment_line_id)
             split_items.append({
-                'id': move.shpfy_fulfillment_line_id,
+                'id': move.luumos_shopify_fulfillment_line_id,
                 'quantity': min(qty, remaining) if remaining else qty,
             })
         return split_items
 
-    def _shpfy_stamp_move_fulfillment_lines(self, instance, fo_nodes, moves=None):
+    def _luumos_shopify_stamp_move_fulfillment_lines(self, instance, fo_nodes, moves=None):
         """Stamp each move with the FulfillmentOrderLineItem it corresponds to.
 
         ``fo_nodes`` are ``fulfillmentOrders`` nodes shaped like
@@ -1122,13 +1122,13 @@ class StockPicking(models.Model):
                     (li.get('variant') or {}).get('id'), li.get('sku'),
                 ))
 
-        used = set(moves.mapped('shpfy_fulfillment_line_id')) - {False}
+        used = set(moves.mapped('luumos_shopify_fulfillment_line_id')) - {False}
         unmatched = self.env['stock.move']
         for move in moves.filtered(
-                lambda m: m.product_id and not m.shpfy_fulfillment_line_id):
-            match = self._shpfy_match_fo_line(
+                lambda m: m.product_id and not m.luumos_shopify_fulfillment_line_id):
+            match = self._luumos_shopify_match_fo_line(
                 fo_lines, used,
-                self._shpfy_move_variant_gid(instance, move),
+                self._luumos_shopify_move_variant_gid(instance, move),
                 move.product_id.default_code,
             )
             if not match:
@@ -1137,12 +1137,12 @@ class StockPicking(models.Model):
             fo_gid, foli_id = match
             used.add(foli_id)
             move.sudo().write({
-                'shpfy_fulfillment_order_id': fo_gid,
-                'shpfy_fulfillment_line_id': foli_id,
+                'luumos_shopify_fulfillment_order_id': fo_gid,
+                'luumos_shopify_fulfillment_line_id': foli_id,
             })
         return unmatched
 
-    def _shpfy_restamp_split_moves(self, instance, picking, fo_node):
+    def _luumos_shopify_restamp_split_moves(self, instance, picking, fo_node):
         """Re-point a split picking's moves at the line items Shopify just minted.
 
         ``fulfillmentOrderSplit`` creates fresh ``FulfillmentOrderLineItem`` ids
@@ -1153,13 +1153,13 @@ class StockPicking(models.Model):
         if not picking or not (fo_node or {}).get('id'):
             return
         picking.move_ids.sudo().write({
-            'shpfy_fulfillment_order_id': False,
-            'shpfy_fulfillment_line_id': False,
+            'luumos_shopify_fulfillment_order_id': False,
+            'luumos_shopify_fulfillment_line_id': False,
         })
-        picking._shpfy_stamp_move_fulfillment_lines(instance, [fo_node])
+        picking._luumos_shopify_stamp_move_fulfillment_lines(instance, [fo_node])
 
     @staticmethod
-    def _shpfy_match_fo_line(fo_lines, used, variant_gid, sku):
+    def _luumos_shopify_match_fo_line(fo_lines, used, variant_gid, sku):
         """First ``(fo_gid, foli_id)`` matching by variant GID then SKU, unused."""
         if variant_gid:
             for fo_gid, foli_id, v_gid, _sku in fo_lines:
@@ -1171,16 +1171,16 @@ class StockPicking(models.Model):
                     return fo_gid, foli_id
         return False
 
-    def _shpfy_move_variant_gid(self, instance, move):
+    def _luumos_shopify_move_variant_gid(self, instance, move):
         """Resolve the Shopify variant GID for a move's product, or False."""
-        return self.env['shpfy.external.id'].sudo()._shpfy_variant_gid(
+        return self.env['luumos.shopify.external.id'].sudo()._luumos_shopify_variant_gid(
             instance, move.product_id)
 
     # ------------------------------------------------------------------ #
     #  Merge — combine two deliveries' fulfillment orders on Shopify     #
     # ------------------------------------------------------------------ #
 
-    def action_shpfy_merge_fulfillment_orders(self):
+    def action_luumos_shopify_merge_fulfillment_orders(self):
         """Merge these deliveries' Shopify fulfillment orders into one.
 
         The symmetric counterpart of ``action_split_transfer``. Odoo 18 has no
@@ -1194,12 +1194,12 @@ class StockPicking(models.Model):
         HARD SHOPIFY LIMITATION: a ``Fulfillment`` is immutable once created —
         Shopify has no ``fulfillmentMerge``. Only fulfillment *orders* holding
         unfulfilled line items can be merged. So this refuses (``UserError``) the
-        moment ANY selected delivery already carries a ``shpfy_fulfillment_id``:
+        moment ANY selected delivery already carries a ``luumos_shopify_fulfillment_id``:
         two already-shipped fulfillments cannot be folded together; they would
         have to be cancelled and recreated, which is lossy — we never do that
         implicitly.
         """
-        merged = self._shpfy_merge_fulfillment_orders()
+        merged = self._luumos_shopify_merge_fulfillment_orders()
         if not merged:
             raise UserError(_(
                 'Nothing to merge on Shopify. Select two or more un-shipped '
@@ -1207,7 +1207,7 @@ class StockPicking(models.Model):
                 'mapped to a Shopify fulfillment order.'))
         return True
 
-    def _shpfy_merge_fulfillment_orders(self):
+    def _luumos_shopify_merge_fulfillment_orders(self):
         """Call ``fulfillmentOrderMerge`` for these pickings + repoint the mapping.
 
         Returns the merged fulfillment-order GID (str) on success, or ``False``
@@ -1224,7 +1224,7 @@ class StockPicking(models.Model):
                 'Select at least two outgoing Shopify deliveries to merge.'))
 
         # Immutability guard — an already-created Fulfillment cannot be merged.
-        already = pickings.filtered(lambda p: p.shpfy_fulfillment_id)
+        already = pickings.filtered(lambda p: p.luumos_shopify_fulfillment_id)
         if already:
             raise UserError(_(
                 'Cannot merge on Shopify: %s already shipped a Shopify '
@@ -1239,29 +1239,29 @@ class StockPicking(models.Model):
                 'All deliveries to merge must belong to the same Shopify order.'))
         order = orders
 
-        instance = pickings[0]._shpfy_resolve_instance()
+        instance = pickings[0]._luumos_shopify_resolve_instance()
         if not instance:
             raise UserError(_('These deliveries do not resolve to a Shopify instance.'))
 
         # Every picking must already map to an open fulfillment order.
-        without_fo = pickings.filtered(lambda p: not p.shpfy_fulfillment_order_id)
+        without_fo = pickings.filtered(lambda p: not p.luumos_shopify_fulfillment_order_id)
         if without_fo:
             raise UserError(_(
                 'Cannot merge: %s is not mapped to a Shopify fulfillment order.',
                 ', '.join(without_fo.mapped('name'))))
-        fo_gids = list(dict.fromkeys(pickings.mapped('shpfy_fulfillment_order_id')))
+        fo_gids = list(dict.fromkeys(pickings.mapped('luumos_shopify_fulfillment_order_id')))
         if len(fo_gids) < 2:
             # All pickings already share one FO ⇒ nothing to merge (the "merge
             # falls out of a single picking" case).
             return False
 
-        order_gid = self._shpfy_order_gid_for(instance, order)
+        order_gid = self._luumos_shopify_order_gid_for(instance, order)
         if not order_gid:
             raise UserError(_(
                 'Order %s has no Shopify order mapping; cannot merge on Shopify.',
                 order.name))
 
-        client = instance._shpfy_get_client()
+        client = instance._luumos_shopify_get_client()
         response = client.execute(FULFILLMENT_ORDERS_QUERY, {'id': order_gid})
         fo_nodes = (((response.get('data') or {}).get('order') or {})
                     .get('fulfillmentOrders') or {}).get('nodes') or []
@@ -1313,47 +1313,47 @@ class StockPicking(models.Model):
                 'Shopify fulfillmentOrderMerge returned no merged fulfillment order.'))
 
         # Repoint every merged picking's denormalised FO field to the single
-        # merged fulfillment order. The ``shpfy.external.id`` table enforces
+        # merged fulfillment order. The ``luumos.shopify.external.id`` table enforces
         # ``unique(instance, external_type, external_id)``, so a fulfillment-order
         # GID can map to exactly ONE record: we make the first picking the
         # mapping owner and drop the siblings' now-stale FO rows (their source
         # fulfillment orders no longer exist after the merge). The denormalised
-        # ``shpfy_fulfillment_order_id`` (no such constraint) is still written on
+        # ``luumos_shopify_fulfillment_order_id`` (no such constraint) is still written on
         # every merged picking so each delivery knows its merged FO.
-        Mapper = self.env['shpfy.external.id'].sudo()
+        Mapper = self.env['luumos.shopify.external.id'].sudo()
         primary = pickings[0]
         pickings.sudo().write({
-            'shpfy_instance_id': instance.id,
-            'shpfy_fulfillment_order_id': merged_gid,
+            'luumos_shopify_instance_id': instance.id,
+            'luumos_shopify_fulfillment_order_id': merged_gid,
         })
         for picking in pickings[1:]:
             Mapper.search([
-                ('shpfy_instance_id', '=', instance.id),
+                ('luumos_shopify_instance_id', '=', instance.id),
                 ('res_model', '=', 'stock.picking'),
                 ('res_id', '=', picking.id),
                 ('external_type', '=', 'fulfillment_order'),
             ]).unlink()
-        Mapper._shpfy_set(instance, primary, 'fulfillment_order', merged_gid)
+        Mapper._luumos_shopify_set(instance, primary, 'fulfillment_order', merged_gid)
         _logger.info(
             'shopify_connector_by_luumos: merged fulfillment orders %s → %s for order %s '
             '(%d deliveries repointed).',
             fo_gids, merged_gid, order.name, len(pickings))
         return merged_gid
 
-    def _shpfy_order_gid_for(self, instance, order):
+    def _luumos_shopify_order_gid_for(self, instance, order):
         """Resolve a sale.order's Shopify order GID (external.id 'order' → denorm)."""
         if not order:
             return False
-        Mapper = self.env['shpfy.external.id'].sudo()
+        Mapper = self.env['luumos.shopify.external.id'].sudo()
         rec = Mapper.search([
-            ('shpfy_instance_id', '=', instance.id),
+            ('luumos_shopify_instance_id', '=', instance.id),
             ('res_model', '=', 'sale.order'),
             ('res_id', '=', order.id),
             ('external_type', '=', 'order'),
         ], limit=1)
         if rec:
             return rec.external_id
-        return order.shpfy_external_id or False
+        return order.luumos_shopify_external_id or False
 
 
 class StockMove(models.Model):
@@ -1371,10 +1371,10 @@ class StockMove(models.Model):
     # created by copying the moves they split from, and the remainder of a demand
     # line is still the same Shopify line item. Both sides are re-stamped from
     # the fulfillmentOrderSplit response once Shopify mints new ids.
-    shpfy_fulfillment_order_id = fields.Char(
+    luumos_shopify_fulfillment_order_id = fields.Char(
         string='Shopify Fulfillment Order GID',
         help='Fulfillment order on Shopify that owns this move.')
-    shpfy_fulfillment_line_id = fields.Char(
+    luumos_shopify_fulfillment_line_id = fields.Char(
         string='Shopify FO Line Item GID', index='btree_not_null',
         help='Fulfillment-order line item on Shopify that corresponds to this '
              'move. Set the first time the connector sees the order\'s '
@@ -1388,25 +1388,25 @@ class StockMove(models.Model):
     # hydrate payload to build the move and keeps it here, so an outbound close
     # has the line id to send.
     #
-    # These live as plain Char on the move rather than in ``shpfy.external.id``
-    # for the same reason ``shpfy_fulfillment_line_id`` does: they are
+    # These live as plain Char on the move rather than in ``luumos.shopify.external.id``
+    # for the same reason ``luumos_shopify_fulfillment_line_id`` does: they are
     # per-move LINE ids read in bulk while building a mutation payload, and
-    # ``shpfy.external.id``'s ``shpfy_record_uniq`` constraint allows only one id
+    # ``luumos.shopify.external.id``'s ``luumos_shopify_record_uniq`` constraint allows only one id
     # per (record, type) — fine here, but a search per line is not.
     #
     # ``copy=False``: a return move copied onto another transfer is NOT the same
     # Shopify return line, and re-sending its id would process the wrong return.
-    shpfy_return_line_id = fields.Char(
+    luumos_shopify_return_line_id = fields.Char(
         string='Shopify Return Line Item GID', index='btree_not_null', copy=False,
         help='ReturnLineItem on Shopify that this move receives. This is the id '
              'returnProcess / returnClose address, NOT the Return header id '
-             '(that one lives on the picking as shpfy_return_id).')
-    shpfy_line_id = fields.Char(
+             '(that one lives on the picking as luumos_shopify_return_id).')
+    luumos_shopify_line_id = fields.Char(
         string='Shopify Line Item GID', index='btree_not_null', copy=False,
         help='Original order LineItem the returned goods came from. Kept as the '
-             'join key back to sale.order.line.shpfy_line_id for orders whose '
+             'join key back to sale.order.line.luumos_shopify_line_id for orders whose '
              'return moves could not be linked to a sale line at import time.')
-    shpfy_return_sale_line_id = fields.Many2one(
+    luumos_shopify_return_sale_line_id = fields.Many2one(
         'sale.order.line', string='Returned Sale Line', index='btree_not_null',
         copy=False, ondelete='set null',
         help='The order line these goods were sold on. Informational ON PURPOSE: '
@@ -1425,7 +1425,7 @@ class StockMove(models.Model):
         the other is lost — and ``returnProcess`` would then be told to process a
         line the customer never sent back while the real one stays open.
         """
-        return super()._prepare_merge_moves_distinct_fields() + ['shpfy_return_line_id']
+        return super()._prepare_merge_moves_distinct_fields() + ['luumos_shopify_return_line_id']
 
     def write(self, vals):
         """Link a transfer to its Shopify instance as soon as it holds a move.
@@ -1436,9 +1436,9 @@ class StockMove(models.Model):
         this write (``_assign_picking`` for a new delivery, ``_create_backorder``
         for a backorder), which makes it the one place that catches every
         transfer of a Shopify order. See
-        ``stock.picking._shpfy_link_to_order_instance``.
+        ``stock.picking._luumos_shopify_link_to_order_instance``.
         """
         result = super().write(vals)
         if vals.get('picking_id'):
-            self.picking_id._shpfy_link_to_order_instance()
+            self.picking_id._luumos_shopify_link_to_order_instance()
         return result

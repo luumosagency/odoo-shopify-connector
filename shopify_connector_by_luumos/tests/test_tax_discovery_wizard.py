@@ -36,18 +36,18 @@ def _node(name, country=None, rate=0.077, title='VAT', included=True,
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyTaxDiscoveryWizard(TransactionCase):
+class TestLuumosShopifyTaxDiscoveryWizard(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Tax Discovery Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'tax-discovery-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'tax-discovery-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
         cls.ch = cls.env.ref('base.ch')
         cls.de = cls.env.ref('base.de')
@@ -62,7 +62,7 @@ class TestShpfyTaxDiscoveryWizard(TransactionCase):
             'company_id': cls.company.id,
         })
 
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
         cls.partner_b2c = cls.env['res.partner'].create({
             'name': 'Lena Meier', 'country_id': cls.ch.id,
         })
@@ -72,21 +72,21 @@ class TestShpfyTaxDiscoveryWizard(TransactionCase):
                 'country_id': cls.de.id,
                 'vat': 'DE123456789',
             })
-        cls.Mapper._shpfy_set(cls.instance, cls.partner_b2c, 'customer', CUSTOMER_B2C_GID)
-        cls.Mapper._shpfy_set(cls.instance, cls.partner_b2b, 'customer', CUSTOMER_B2B_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.partner_b2c, 'customer', CUSTOMER_B2C_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.partner_b2b, 'customer', CUSTOMER_B2B_GID)
 
     # ------------------------------------------------------------------ #
 
     def _wizard(self):
-        return self.env['shpfy.tax.discovery.wizard'].create({
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.tax.discovery.wizard'].create({
+            'luumos_shopify_instance_id': self.instance.id,
             'sample_size': 50,
         })
 
     def _discover(self, wizard, nodes):
         """Run the wizard over ``nodes`` with the network method replaced."""
         with patch.object(
-            type(wizard), '_shpfy_fetch_tax_samples', lambda self: nodes,
+            type(wizard), '_luumos_shopify_fetch_tax_samples', lambda self: nodes,
         ):
             wizard.action_discover()
         return wizard.line_ids
@@ -168,8 +168,8 @@ class TestShpfyTaxDiscoveryWizard(TransactionCase):
     def test_a_combination_an_existing_mapping_serves_is_listed_but_not_ticked(self):
         """Re-running the wizard on a configured shop must not invite you to
         create a duplicate of a row that already works."""
-        self.env['shpfy.tax.mapping'].create({
-            'shpfy_instance_id': self.instance.id,
+        self.env['luumos.shopify.tax.mapping'].create({
+            'luumos_shopify_instance_id': self.instance.id,
             'name': 'CH B2C',
             'country_id': self.ch.id,
             'fiscal_position_id': self.fp_ch.id,
@@ -209,8 +209,8 @@ class TestShpfyTaxDiscoveryWizard(TransactionCase):
         self._line(wizard, self.ch).fiscal_position_id = self.fp_ch
         self._line(wizard, self.de, has_vat=True).fiscal_position_id = self.fp_de
         wizard.action_create_mappings()
-        mappings = self.env['shpfy.tax.mapping'].search([
-            ('shpfy_instance_id', '=', self.instance.id)])
+        mappings = self.env['luumos.shopify.tax.mapping'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id)])
         self.assertEqual(len(mappings), 2)
         ch = mappings.filtered(lambda m: m.country_id == self.ch)
         self.assertEqual(ch.fiscal_position_id, self.fp_ch)
@@ -228,8 +228,8 @@ class TestShpfyTaxDiscoveryWizard(TransactionCase):
         self._line(wizard, self.ch).fiscal_position_id = self.fp_ch
         self._line(wizard, self.de).selected = False
         wizard.action_create_mappings()
-        mappings = self.env['shpfy.tax.mapping'].search([
-            ('shpfy_instance_id', '=', self.instance.id)])
+        mappings = self.env['luumos.shopify.tax.mapping'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id)])
         self.assertEqual(mappings.country_id, self.ch)
 
     def test_a_line_without_a_fiscal_position_refuses_to_be_created(self):
@@ -240,8 +240,8 @@ class TestShpfyTaxDiscoveryWizard(TransactionCase):
         wizard.line_ids.fiscal_position_id = False
         with self.assertRaises(UserError):
             wizard.action_create_mappings()
-        self.assertFalse(self.env['shpfy.tax.mapping'].search([
-            ('shpfy_instance_id', '=', self.instance.id)]))
+        self.assertFalse(self.env['luumos.shopify.tax.mapping'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id)]))
 
     def test_creating_with_nothing_ticked_refuses(self):
         wizard = self._wizard()

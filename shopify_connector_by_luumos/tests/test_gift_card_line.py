@@ -4,10 +4,10 @@
 Shopify gift cards have no sellable ``product.product``: the import books them
 against the configured gift-card service product, which makes them
 indistinguishable from any other service line the moment they land. They also
-carried no ``shpfy_line_id``, so the refund handler could not correlate a
+carried no ``luumos_shopify_line_id``, so the refund handler could not correlate a
 refunded gift card back to its Odoo line at all.
 
-``shpfy_is_gift_card`` marks such a line; the LineItem GID is stamped
+``luumos_shopify_is_gift_card`` marks such a line; the LineItem GID is stamped
 alongside it.
 """
 from odoo.tests import TransactionCase, tagged
@@ -26,22 +26,22 @@ def _body(amount='50.00', quantity=1):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyGiftCardLine(TransactionCase):
+class TestLuumosShopifyGiftCardLine(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Gift Card Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'gift-card-shop.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'gift-card-shop.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
         cls.instance.state = 'active'
         cls.giftcard_product = cls.env['product.product'].create({
             'name': 'GC Gift Card', 'type': 'service', 'list_price': 0.0})
-        cls.Queue = cls.env['shpfy.order.queue.line']
+        cls.Queue = cls.env['luumos.shopify.order.queue.line']
 
     def _set_giftcard_product(self, product):
         self.env['ir.config_parameter'].sudo().set_param(
@@ -49,7 +49,7 @@ class TestShpfyGiftCardLine(TransactionCase):
             str(product.id) if product else '')
 
     def _extra_lines(self, body):
-        return [cmd[2] for cmd in self.Queue._shpfy_build_extra_lines(
+        return [cmd[2] for cmd in self.Queue._luumos_shopify_build_extra_lines(
             self.instance, body, self.env['account.fiscal.position'])]
 
     def test_a_gift_card_line_is_marked_and_keeps_its_line_item_gid(self):
@@ -59,8 +59,8 @@ class TestShpfyGiftCardLine(TransactionCase):
 
         self.assertEqual(len(vals), 1)
         self.assertEqual(vals[0]['product_id'], self.giftcard_product.id)
-        self.assertTrue(vals[0]['shpfy_is_gift_card'])
-        self.assertEqual(vals[0]['shpfy_line_id'], GIFTCARD_GID)
+        self.assertTrue(vals[0]['luumos_shopify_is_gift_card'])
+        self.assertEqual(vals[0]['luumos_shopify_line_id'], GIFTCARD_GID)
 
     def test_the_note_fallback_is_marked_too(self):
         """An unconfigured gift-card product must not lose the marker as well."""
@@ -76,15 +76,15 @@ class TestShpfyGiftCardLine(TransactionCase):
 
         self.assertEqual(len(vals), 1)
         self.assertEqual(vals[0]['display_type'], 'line_note')
-        self.assertTrue(vals[0]['shpfy_is_gift_card'])
-        self.assertEqual(vals[0]['shpfy_line_id'], GIFTCARD_GID)
+        self.assertTrue(vals[0]['luumos_shopify_is_gift_card'])
+        self.assertEqual(vals[0]['luumos_shopify_line_id'], GIFTCARD_GID)
 
     def test_the_gift_card_is_booked_exactly_once(self):
         """The product builder skips it; only the extra-lines builder books it."""
         self._set_giftcard_product(self.giftcard_product)
         body = _body()
 
-        product_cmds = self.Queue._shpfy_build_product_lines(
+        product_cmds = self.Queue._luumos_shopify_build_product_lines(
             self.instance, body, self.env['account.fiscal.position'])
 
         self.assertEqual(product_cmds, [])
@@ -100,4 +100,4 @@ class TestShpfyGiftCardLine(TransactionCase):
             })],
         })
 
-        self.assertFalse(order.order_line.shpfy_is_gift_card)
+        self.assertFalse(order.order_line.luumos_shopify_is_gift_card)

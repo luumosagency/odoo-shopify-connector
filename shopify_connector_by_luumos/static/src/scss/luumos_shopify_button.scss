@@ -1,0 +1,15 @@
+.luumos_shopify_button {
+    @extend .btn;
+    @extend .btn-secondary;
+
+    background-color: #008060 !important;
+    border-color: #008060 !important;
+    color: #ffffff !important;
+}
+
+.luumos_shopify_button:hover,
+.luumos_shopify_button:focus {
+    background-color: #006e52 !important;
+    border-color: #006e52 !important;
+    color: #ffffff !important;
+}

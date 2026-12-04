@@ -11,7 +11,7 @@ attached to the catalog, and per-variant fixed prices are pushed with
 ``priceListFixedPricesAdd`` (add-and-replace, so re-runs update in place).
 
 Odoo is authoritative for the pushed amounts: they come from the
-``shpfy.market.pricelist_id`` Odoo pricelist, computed per variant.
+``luumos.shopify.market.pricelist_id`` Odoo pricelist, computed per variant.
 
 Validated against the Shopify Admin GraphQL schema (2026-04) via
 ``validate_graphql_codeblocks``. Required scopes:
@@ -29,7 +29,7 @@ PRICE_CHUNK_SIZE = 250
 # `catalogs` on a Market are MARKET-type; we pick one to reuse (find-or-create).
 # Bind $id to the Market GID (gid://shopify/Market/<n>). Scope: read_markets.
 MARKET_CATALOGS_READ = """
-query shpfyMarketCatalogs($id: ID!) {
+query luumosShopifyMarketCatalogs($id: ID!) {
     market(id: $id) {
         id
         currencySettings { baseCurrency { currencyCode } }
@@ -49,7 +49,7 @@ query shpfyMarketCatalogs($id: ID!) {
 # the two-step flow mirrors the docs and stays idempotent per object.
 # Scope: write_products.
 CATALOG_CREATE = """
-mutation shpfyCatalogCreate($input: CatalogCreateInput!) {
+mutation luumosShopifyCatalogCreate($input: CatalogCreateInput!) {
     catalogCreate(input: $input) {
         catalog {
             id
@@ -66,7 +66,7 @@ mutation shpfyCatalogCreate($input: CatalogCreateInput!) {
 # No `parent.adjustment` — we push explicit fixed prices per variant, which
 # take precedence over any percentage adjustment. Scope: write_products.
 PRICE_LIST_CREATE = """
-mutation shpfyPriceListCreate($input: PriceListCreateInput!) {
+mutation luumosShopifyPriceListCreate($input: PriceListCreateInput!) {
     priceListCreate(input: $input) {
         priceList { id currency }
         userErrors { field message code }
@@ -78,7 +78,7 @@ mutation shpfyPriceListCreate($input: PriceListCreateInput!) {
 # Idempotent by design: an existing fixed price for a variant is replaced.
 # Scope: write_products.
 PRICE_LIST_FIXED_PRICES_ADD = """
-mutation shpfyPriceListFixedPricesAdd($priceListId: ID!, $prices: [PriceListPriceInput!]!) {
+mutation luumosShopifyPriceListFixedPricesAdd($priceListId: ID!, $prices: [PriceListPriceInput!]!) {
     priceListFixedPricesAdd(priceListId: $priceListId, prices: $prices) {
         prices { variant { id } }
         userErrors { field message code }
@@ -90,7 +90,7 @@ mutation shpfyPriceListFixedPricesAdd($priceListId: ID!, $prices: [PriceListPric
 # current export path (add-and-replace covers updates); kept for the deferred
 # "prune variants no longer priced" follow-up. Scope: write_products.
 PRICE_LIST_FIXED_PRICES_DELETE = """
-mutation shpfyPriceListFixedPricesDelete($priceListId: ID!, $variantIds: [ID!]!) {
+mutation luumosShopifyPriceListFixedPricesDelete($priceListId: ID!, $variantIds: [ID!]!) {
     priceListFixedPricesDelete(priceListId: $priceListId, variantIds: $variantIds) {
         userErrors { field message code }
     }

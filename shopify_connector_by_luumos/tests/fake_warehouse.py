@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """A fake external warehouse (3PL) for tests.
 
-Implements the ``stock.picking._shpfy_3pl_*`` extension points the way a
+Implements the ``stock.picking._luumos_shopify_3pl_*`` extension points the way a
 warehouse bridge would, without any network. ``send(picking, status)`` puts a
 delivery at the warehouse; status is ``'open'`` (can still be cancelled),
 ``'picking'`` (too late) or ``'down'`` (unreachable). ``later`` switches a
@@ -43,7 +43,7 @@ class FakeWarehouse:
 
         def blockers(rec):
             out = {}
-            for picking in rec.filtered(lambda p: p._shpfy_3pl_applies()):
+            for picking in rec.filtered(lambda p: p._luumos_shopify_3pl_applies()):
                 wh.calls.append(('check', picking.id))
                 status = wh.status[picking.id]
                 if status == 'picking':
@@ -54,7 +54,7 @@ class FakeWarehouse:
 
         def try_cancel(rec, reason=None):
             rec.ensure_one()
-            if not rec._shpfy_3pl_applies():
+            if not rec._luumos_shopify_3pl_applies():
                 return 'skipped'
             wh.calls.append(('cancel', rec.id))
             status = wh.later.pop(rec.id, None) or wh.status[rec.id]
@@ -77,9 +77,9 @@ class FakeWarehouse:
         Picking = type(env['stock.picking'])
         with patch.multiple(
                 Picking,
-                _shpfy_3pl_applies=applies,
-                _shpfy_3pl_cancel_blockers=blockers,
-                _shpfy_3pl_try_cancel=try_cancel,
-                _shpfy_3pl_resend=resend,
-                _shpfy_3pl_skip_cancel_context=skip_context):
+                _luumos_shopify_3pl_applies=applies,
+                _luumos_shopify_3pl_cancel_blockers=blockers,
+                _luumos_shopify_3pl_try_cancel=try_cancel,
+                _luumos_shopify_3pl_resend=resend,
+                _luumos_shopify_3pl_skip_cancel_context=skip_context):
             yield wh

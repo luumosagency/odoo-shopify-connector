@@ -1,0 +1,3194 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- ===================== Order ===================== -->
+    <record id="luumos_shopify_order_queue_line_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.queue.line.list</field>
+        <field name="model">luumos.shopify.order.queue.line</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state in ('cancelled', 'paused')"
+                  create="false" default_order="create_date desc, id desc">
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="direction"/>
+                <field name="luumos_shopify_operation" optional="show"/>
+                <field name="luumos_shopify_record_ref" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-info="state in ('claimed', 'in_progress')"
+                       decoration-warning="state == 'retrying'"
+                       decoration-danger="state == 'dead_letter'"
+                       decoration-muted="state in ('cancelled', 'paused')"/>
+                <field name="priority"/>
+                <field name="attempt"/>
+                <field name="next_run_at"/>
+                <field name="last_error" optional="hide"/>
+                <field name="luumos_shopify_result_summary" optional="hide"/>
+                <button name="action_luumos_shopify_replay" type="object" icon="fa-refresh"
+                        string="Replay" invisible="state not in ('dead_letter', 'cancelled')"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_order_queue_line_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.queue.line.form</field>
+        <field name="model">luumos.shopify.order.queue.line</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay" type="object" string="Replay"
+                            invisible="state not in ('dead_letter', 'cancelled')"/>
+                    <button name="action_luumos_shopify_cancel" type="object" string="Cancel"
+                            invisible="state in ('done', 'cancelled', 'dead_letter')"/>
+                    <button name="action_luumos_shopify_pause" type="object" string="Pause"
+                            invisible="state in ('done', 'cancelled', 'dead_letter', 'paused')"/>
+                    <button name="action_luumos_shopify_resume" type="object" string="Resume"
+                            invisible="state != 'paused'"/>
+                    <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
+                            class="luumos_shopify_button"
+                            invisible="state in ('done', 'cancelled')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_queue_id"/>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="entity_type"/>
+                            <field name="direction"/>
+                            <field name="external_id"/>
+                            <field name="res_model"/>
+                            <field name="res_id"/>
+                            <field name="luumos_shopify_record_ref" string="Linked Record" readonly="1"/>
+                            <field name="luumos_shopify_operation" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="priority"/>
+                            <field name="attempt"/>
+                            <field name="next_run_at"/>
+                            <field name="last_run_at"/>
+                            <field name="estimated_cost"/>
+                            <field name="actual_cost"/>
+                        </group>
+                    </group>
+                    <group string="Result Summary" invisible="not luumos_shopify_result_summary">
+                        <field name="luumos_shopify_result_summary" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Idempotency">
+                        <field name="source_event_id"/>
+                        <field name="idempotency_key"/>
+                        <field name="dedup_window_until"/>
+                    </group>
+                    <group string="Last Error" invisible="not last_error">
+                        <field name="last_error" nolabel="1"/>
+                    </group>
+                    <group string="Payload" invisible="not payload">
+                        <field name="luumos_shopify_payload_pretty" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Payload (raw JSON)" invisible="not payload">
+                        <field name="payload" nolabel="1" widget="text"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_order_queue_line_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.queue.line.search</field>
+        <field name="model">luumos.shopify.order.queue.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="external_id"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="last_error"/>
+                <!-- Every state is reachable from a filter: runnable (pending,
+                     retrying), in progress (claimed, in_progress), dead-letter,
+                     done, paused, cancelled. Adjacent filters OR together, so
+                     ticking two shows both. -->
+                <!-- Defaulted on by the action: a queue view opens on
+                     the work that still needs attention. The separator keeps it
+                     ANDed with the state filters below instead of ORed. -->
+                <filter name="not_done" string="Open"
+                        domain="[('state', 'not in', ('done', 'cancelled'))]"/>
+                <separator/>
+                <filter name="runnable" string="Runnable"
+                        domain="[('state', 'in', ('pending', 'retrying'))]"/>
+                <filter name="in_progress" string="In Progress"
+                        domain="[('state', 'in', ('claimed', 'in_progress'))]"/>
+                <filter name="dead_letter" string="Dead-Letter"
+                        domain="[('state', '=', 'dead_letter')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <filter name="paused" string="Paused" domain="[('state', '=', 'paused')]"/>
+                <filter name="cancelled" string="Cancelled"
+                        domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="inbound" string="Inbound" domain="[('direction', '=', 'inbound')]"/>
+                <filter name="outbound" string="Outbound" domain="[('direction', '=', 'outbound')]"/>
+                <separator/>
+                <!-- `create_date` is a UTC datetime, so each bound is built as a
+                     local midnight in the USER's timezone and converted with
+                     .to_utc(). Comparing the column against a bare local date
+                     would shift the whole window by the timezone offset and
+                     quietly show the wrong rows (two hours' worth, in Zurich
+                     summer). Upper bounds are exclusive. -->
+                <filter name="created_today" string="Today" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today(), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_week" string="This Week" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(weeks=-1,days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_month" string="This Month" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <group string="Group By">
+                    <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
+                    <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
+                    <filter name="g_created" string="Created on" context="{'group_by': 'create_date:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_order_queue_line" model="ir.actions.act_window">
+        <field name="name">Orders</field>
+        <field name="res_model">luumos.shopify.order.queue.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_order_queue_line_view_search"/>
+        <!-- Open on the work still outstanding; the user can
+             untick "Open" to see done / cancelled history. -->
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+    <record id="luumos_shopify_order_queue_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.queue.form</field>
+        <field name="model">luumos.shopify.order.queue</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay_dead_letter" type="object"
+                            string="Replay Dead-Letter Lines" invisible="dead_letter_count == 0"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_luumos_shopify_open_lines" type="object"
+                                class="oe_stat_button" icon="fa-list">
+                            <field name="line_count" widget="statinfo" string="Lines"/>
+                        </button>
+                    </div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="trigger_source"/>
+                        </group>
+                        <group>
+                            <field name="pending_count"/>
+                            <field name="done_count"/>
+                            <field name="dead_letter_count"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list decoration-muted="state in ('cancelled', 'paused')">
+                            <field name="name"/>
+                            <field name="direction"/>
+                            <field name="state" widget="badge"
+                                   decoration-success="state == 'done'"
+                                   decoration-info="state in ('claimed', 'in_progress')"
+                                   decoration-warning="state == 'retrying'"
+                                   decoration-danger="state == 'dead_letter'"
+                                   decoration-muted="state in ('cancelled', 'paused')"/>
+                            <field name="attempt"/>
+                            <field name="last_error" optional="hide"/>
+                        </list>
+                    </field>
+                    <field name="notes" placeholder="Notes..."/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_order_queue_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.queue.list</field>
+        <field name="model">luumos.shopify.order.queue</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="trigger_source"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-warning="state == 'partially_done'"
+                       decoration-danger="state == 'failed'"/>
+                <field name="line_count"/>
+                <field name="pending_count"/>
+                <field name="dead_letter_count"/>
+                <field name="create_date"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_order_queue_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.queue.search</field>
+        <field name="model">luumos.shopify.order.queue</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <!-- Defaulted on by the action. -->
+                <filter name="not_done" string="Open" domain="[('state', '!=', 'done')]"/>
+                <separator/>
+                <filter name="pending" string="Pending" domain="[('state', '=', 'pending')]"/>
+                <filter name="partially_done" string="Partially Done"
+                        domain="[('state', '=', 'partially_done')]"/>
+                <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_instance" string="Instance"
+                            context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="group_create_date" string="Created"
+                            context="{'group_by': 'create_date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_order_queue" model="ir.actions.act_window">
+        <field name="name">Orders Batches</field>
+        <field name="res_model">luumos.shopify.order.queue</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_order_queue_view_search"/>
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+
+
+    <!-- ===================== Fulfillment ===================== -->
+    <record id="luumos_shopify_fulfillment_queue_line_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.fulfillment.queue.line.list</field>
+        <field name="model">luumos.shopify.fulfillment.queue.line</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state in ('cancelled', 'paused')"
+                  create="false" default_order="create_date desc, id desc">
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="direction"/>
+                <field name="luumos_shopify_operation" optional="show"/>
+                <field name="luumos_shopify_record_ref" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-info="state in ('claimed', 'in_progress')"
+                       decoration-warning="state == 'retrying'"
+                       decoration-danger="state == 'dead_letter'"
+                       decoration-muted="state in ('cancelled', 'paused')"/>
+                <field name="priority"/>
+                <field name="attempt"/>
+                <field name="next_run_at"/>
+                <field name="last_error" optional="hide"/>
+                <field name="luumos_shopify_result_summary" optional="hide"/>
+                <button name="action_luumos_shopify_replay" type="object" icon="fa-refresh"
+                        string="Replay" invisible="state not in ('dead_letter', 'cancelled')"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_fulfillment_queue_line_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.fulfillment.queue.line.form</field>
+        <field name="model">luumos.shopify.fulfillment.queue.line</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay" type="object" string="Replay"
+                            invisible="state not in ('dead_letter', 'cancelled')"/>
+                    <button name="action_luumos_shopify_cancel" type="object" string="Cancel"
+                            invisible="state in ('done', 'cancelled', 'dead_letter')"/>
+                    <button name="action_luumos_shopify_pause" type="object" string="Pause"
+                            invisible="state in ('done', 'cancelled', 'dead_letter', 'paused')"/>
+                    <button name="action_luumos_shopify_resume" type="object" string="Resume"
+                            invisible="state != 'paused'"/>
+                    <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
+                            class="luumos_shopify_button"
+                            invisible="state in ('done', 'cancelled')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_queue_id"/>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="entity_type"/>
+                            <field name="direction"/>
+                            <field name="external_id"/>
+                            <field name="res_model"/>
+                            <field name="res_id"/>
+                            <field name="luumos_shopify_record_ref" string="Linked Record" readonly="1"/>
+                            <field name="luumos_shopify_operation" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="priority"/>
+                            <field name="attempt"/>
+                            <field name="next_run_at"/>
+                            <field name="last_run_at"/>
+                            <field name="estimated_cost"/>
+                            <field name="actual_cost"/>
+                        </group>
+                    </group>
+                    <group string="Result Summary" invisible="not luumos_shopify_result_summary">
+                        <field name="luumos_shopify_result_summary" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Idempotency">
+                        <field name="source_event_id"/>
+                        <field name="idempotency_key"/>
+                        <field name="dedup_window_until"/>
+                    </group>
+                    <group string="Last Error" invisible="not last_error">
+                        <field name="last_error" nolabel="1"/>
+                    </group>
+                    <group string="Payload" invisible="not payload">
+                        <field name="luumos_shopify_payload_pretty" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Payload (raw JSON)" invisible="not payload">
+                        <field name="payload" nolabel="1" widget="text"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_fulfillment_queue_line_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.fulfillment.queue.line.search</field>
+        <field name="model">luumos.shopify.fulfillment.queue.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="external_id"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="last_error"/>
+                <!-- Every state is reachable from a filter: runnable (pending,
+                     retrying), in progress (claimed, in_progress), dead-letter,
+                     done, paused, cancelled. Adjacent filters OR together, so
+                     ticking two shows both. -->
+                <!-- Defaulted on by the action: a queue view opens on
+                     the work that still needs attention. The separator keeps it
+                     ANDed with the state filters below instead of ORed. -->
+                <filter name="not_done" string="Open"
+                        domain="[('state', 'not in', ('done', 'cancelled'))]"/>
+                <separator/>
+                <filter name="runnable" string="Runnable"
+                        domain="[('state', 'in', ('pending', 'retrying'))]"/>
+                <filter name="in_progress" string="In Progress"
+                        domain="[('state', 'in', ('claimed', 'in_progress'))]"/>
+                <filter name="dead_letter" string="Dead-Letter"
+                        domain="[('state', '=', 'dead_letter')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <filter name="paused" string="Paused" domain="[('state', '=', 'paused')]"/>
+                <filter name="cancelled" string="Cancelled"
+                        domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="inbound" string="Inbound" domain="[('direction', '=', 'inbound')]"/>
+                <filter name="outbound" string="Outbound" domain="[('direction', '=', 'outbound')]"/>
+                <separator/>
+                <!-- `create_date` is a UTC datetime, so each bound is built as a
+                     local midnight in the USER's timezone and converted with
+                     .to_utc(). Comparing the column against a bare local date
+                     would shift the whole window by the timezone offset and
+                     quietly show the wrong rows (two hours' worth, in Zurich
+                     summer). Upper bounds are exclusive. -->
+                <filter name="created_today" string="Today" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today(), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_week" string="This Week" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(weeks=-1,days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_month" string="This Month" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <group string="Group By">
+                    <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
+                    <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
+                    <filter name="g_created" string="Created on" context="{'group_by': 'create_date:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_fulfillment_queue_line" model="ir.actions.act_window">
+        <field name="name">Fulfillments</field>
+        <field name="res_model">luumos.shopify.fulfillment.queue.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_fulfillment_queue_line_view_search"/>
+        <!-- Open on the work still outstanding; the user can
+             untick "Open" to see done / cancelled history. -->
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+    <record id="luumos_shopify_fulfillment_queue_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.fulfillment.queue.form</field>
+        <field name="model">luumos.shopify.fulfillment.queue</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay_dead_letter" type="object"
+                            string="Replay Dead-Letter Lines" invisible="dead_letter_count == 0"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_luumos_shopify_open_lines" type="object"
+                                class="oe_stat_button" icon="fa-list">
+                            <field name="line_count" widget="statinfo" string="Lines"/>
+                        </button>
+                    </div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="trigger_source"/>
+                        </group>
+                        <group>
+                            <field name="pending_count"/>
+                            <field name="done_count"/>
+                            <field name="dead_letter_count"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list decoration-muted="state in ('cancelled', 'paused')">
+                            <field name="name"/>
+                            <field name="direction"/>
+                            <field name="state" widget="badge"
+                                   decoration-success="state == 'done'"
+                                   decoration-info="state in ('claimed', 'in_progress')"
+                                   decoration-warning="state == 'retrying'"
+                                   decoration-danger="state == 'dead_letter'"
+                                   decoration-muted="state in ('cancelled', 'paused')"/>
+                            <field name="attempt"/>
+                            <field name="last_error" optional="hide"/>
+                        </list>
+                    </field>
+                    <field name="notes" placeholder="Notes..."/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_fulfillment_queue_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.fulfillment.queue.list</field>
+        <field name="model">luumos.shopify.fulfillment.queue</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="trigger_source"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-warning="state == 'partially_done'"
+                       decoration-danger="state == 'failed'"/>
+                <field name="line_count"/>
+                <field name="pending_count"/>
+                <field name="dead_letter_count"/>
+                <field name="create_date"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_fulfillment_queue_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.fulfillment.queue.search</field>
+        <field name="model">luumos.shopify.fulfillment.queue</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <!-- Defaulted on by the action. -->
+                <filter name="not_done" string="Open" domain="[('state', '!=', 'done')]"/>
+                <separator/>
+                <filter name="pending" string="Pending" domain="[('state', '=', 'pending')]"/>
+                <filter name="partially_done" string="Partially Done"
+                        domain="[('state', '=', 'partially_done')]"/>
+                <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_instance" string="Instance"
+                            context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="group_create_date" string="Created"
+                            context="{'group_by': 'create_date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_fulfillment_queue" model="ir.actions.act_window">
+        <field name="name">Fulfillments Batches</field>
+        <field name="res_model">luumos.shopify.fulfillment.queue</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_fulfillment_queue_view_search"/>
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+
+
+    <!-- ===================== Return ===================== -->
+    <record id="luumos_shopify_return_queue_line_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.return.queue.line.list</field>
+        <field name="model">luumos.shopify.return.queue.line</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state in ('cancelled', 'paused')"
+                  create="false" default_order="create_date desc, id desc">
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="direction"/>
+                <field name="luumos_shopify_operation" optional="show"/>
+                <field name="luumos_shopify_record_ref" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-info="state in ('claimed', 'in_progress')"
+                       decoration-warning="state == 'retrying'"
+                       decoration-danger="state == 'dead_letter'"
+                       decoration-muted="state in ('cancelled', 'paused')"/>
+                <field name="priority"/>
+                <field name="attempt"/>
+                <field name="next_run_at"/>
+                <field name="last_error" optional="hide"/>
+                <field name="luumos_shopify_result_summary" optional="hide"/>
+                <button name="action_luumos_shopify_replay" type="object" icon="fa-refresh"
+                        string="Replay" invisible="state not in ('dead_letter', 'cancelled')"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_return_queue_line_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.return.queue.line.form</field>
+        <field name="model">luumos.shopify.return.queue.line</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay" type="object" string="Replay"
+                            invisible="state not in ('dead_letter', 'cancelled')"/>
+                    <button name="action_luumos_shopify_cancel" type="object" string="Cancel"
+                            invisible="state in ('done', 'cancelled', 'dead_letter')"/>
+                    <button name="action_luumos_shopify_pause" type="object" string="Pause"
+                            invisible="state in ('done', 'cancelled', 'dead_letter', 'paused')"/>
+                    <button name="action_luumos_shopify_resume" type="object" string="Resume"
+                            invisible="state != 'paused'"/>
+                    <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
+                            class="luumos_shopify_button"
+                            invisible="state in ('done', 'cancelled')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_queue_id"/>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="entity_type"/>
+                            <field name="direction"/>
+                            <field name="external_id"/>
+                            <field name="res_model"/>
+                            <field name="res_id"/>
+                            <field name="luumos_shopify_record_ref" string="Linked Record" readonly="1"/>
+                            <field name="luumos_shopify_operation" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="priority"/>
+                            <field name="attempt"/>
+                            <field name="next_run_at"/>
+                            <field name="last_run_at"/>
+                            <field name="estimated_cost"/>
+                            <field name="actual_cost"/>
+                        </group>
+                    </group>
+                    <group string="Result Summary" invisible="not luumos_shopify_result_summary">
+                        <field name="luumos_shopify_result_summary" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Idempotency">
+                        <field name="source_event_id"/>
+                        <field name="idempotency_key"/>
+                        <field name="dedup_window_until"/>
+                    </group>
+                    <group string="Last Error" invisible="not last_error">
+                        <field name="last_error" nolabel="1"/>
+                    </group>
+                    <group string="Payload" invisible="not payload">
+                        <field name="luumos_shopify_payload_pretty" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Payload (raw JSON)" invisible="not payload">
+                        <field name="payload" nolabel="1" widget="text"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_return_queue_line_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.return.queue.line.search</field>
+        <field name="model">luumos.shopify.return.queue.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="external_id"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="last_error"/>
+                <!-- Every state is reachable from a filter: runnable (pending,
+                     retrying), in progress (claimed, in_progress), dead-letter,
+                     done, paused, cancelled. Adjacent filters OR together, so
+                     ticking two shows both. -->
+                <!-- Defaulted on by the action: a queue view opens on
+                     the work that still needs attention. The separator keeps it
+                     ANDed with the state filters below instead of ORed. -->
+                <filter name="not_done" string="Open"
+                        domain="[('state', 'not in', ('done', 'cancelled'))]"/>
+                <separator/>
+                <filter name="runnable" string="Runnable"
+                        domain="[('state', 'in', ('pending', 'retrying'))]"/>
+                <filter name="in_progress" string="In Progress"
+                        domain="[('state', 'in', ('claimed', 'in_progress'))]"/>
+                <filter name="dead_letter" string="Dead-Letter"
+                        domain="[('state', '=', 'dead_letter')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <filter name="paused" string="Paused" domain="[('state', '=', 'paused')]"/>
+                <filter name="cancelled" string="Cancelled"
+                        domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="inbound" string="Inbound" domain="[('direction', '=', 'inbound')]"/>
+                <filter name="outbound" string="Outbound" domain="[('direction', '=', 'outbound')]"/>
+                <separator/>
+                <!-- `create_date` is a UTC datetime, so each bound is built as a
+                     local midnight in the USER's timezone and converted with
+                     .to_utc(). Comparing the column against a bare local date
+                     would shift the whole window by the timezone offset and
+                     quietly show the wrong rows (two hours' worth, in Zurich
+                     summer). Upper bounds are exclusive. -->
+                <filter name="created_today" string="Today" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today(), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_week" string="This Week" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(weeks=-1,days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_month" string="This Month" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <group string="Group By">
+                    <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
+                    <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
+                    <filter name="g_created" string="Created on" context="{'group_by': 'create_date:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_return_queue_line" model="ir.actions.act_window">
+        <field name="name">Returns</field>
+        <field name="res_model">luumos.shopify.return.queue.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_return_queue_line_view_search"/>
+        <!-- Open on the work still outstanding; the user can
+             untick "Open" to see done / cancelled history. -->
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+    <record id="luumos_shopify_return_queue_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.return.queue.form</field>
+        <field name="model">luumos.shopify.return.queue</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay_dead_letter" type="object"
+                            string="Replay Dead-Letter Lines" invisible="dead_letter_count == 0"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_luumos_shopify_open_lines" type="object"
+                                class="oe_stat_button" icon="fa-list">
+                            <field name="line_count" widget="statinfo" string="Lines"/>
+                        </button>
+                    </div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="trigger_source"/>
+                        </group>
+                        <group>
+                            <field name="pending_count"/>
+                            <field name="done_count"/>
+                            <field name="dead_letter_count"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list decoration-muted="state in ('cancelled', 'paused')">
+                            <field name="name"/>
+                            <field name="direction"/>
+                            <field name="state" widget="badge"
+                                   decoration-success="state == 'done'"
+                                   decoration-info="state in ('claimed', 'in_progress')"
+                                   decoration-warning="state == 'retrying'"
+                                   decoration-danger="state == 'dead_letter'"
+                                   decoration-muted="state in ('cancelled', 'paused')"/>
+                            <field name="attempt"/>
+                            <field name="last_error" optional="hide"/>
+                        </list>
+                    </field>
+                    <field name="notes" placeholder="Notes..."/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_return_queue_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.return.queue.list</field>
+        <field name="model">luumos.shopify.return.queue</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="trigger_source"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-warning="state == 'partially_done'"
+                       decoration-danger="state == 'failed'"/>
+                <field name="line_count"/>
+                <field name="pending_count"/>
+                <field name="dead_letter_count"/>
+                <field name="create_date"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_return_queue_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.return.queue.search</field>
+        <field name="model">luumos.shopify.return.queue</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <!-- Defaulted on by the action. -->
+                <filter name="not_done" string="Open" domain="[('state', '!=', 'done')]"/>
+                <separator/>
+                <filter name="pending" string="Pending" domain="[('state', '=', 'pending')]"/>
+                <filter name="partially_done" string="Partially Done"
+                        domain="[('state', '=', 'partially_done')]"/>
+                <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_instance" string="Instance"
+                            context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="group_create_date" string="Created"
+                            context="{'group_by': 'create_date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_return_queue" model="ir.actions.act_window">
+        <field name="name">Returns Batches</field>
+        <field name="res_model">luumos.shopify.return.queue</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_return_queue_view_search"/>
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+
+
+    <!-- ===================== Refund ===================== -->
+    <record id="luumos_shopify_refund_queue_line_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.refund.queue.line.list</field>
+        <field name="model">luumos.shopify.refund.queue.line</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state in ('cancelled', 'paused')"
+                  create="false" default_order="create_date desc, id desc">
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="direction"/>
+                <field name="luumos_shopify_operation" optional="show"/>
+                <field name="luumos_shopify_record_ref" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-info="state in ('claimed', 'in_progress')"
+                       decoration-warning="state == 'retrying'"
+                       decoration-danger="state == 'dead_letter'"
+                       decoration-muted="state in ('cancelled', 'paused')"/>
+                <field name="priority"/>
+                <field name="attempt"/>
+                <field name="next_run_at"/>
+                <field name="last_error" optional="hide"/>
+                <field name="luumos_shopify_result_summary" optional="hide"/>
+                <button name="action_luumos_shopify_replay" type="object" icon="fa-refresh"
+                        string="Replay" invisible="state not in ('dead_letter', 'cancelled')"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_refund_queue_line_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.refund.queue.line.form</field>
+        <field name="model">luumos.shopify.refund.queue.line</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay" type="object" string="Replay"
+                            invisible="state not in ('dead_letter', 'cancelled')"/>
+                    <button name="action_luumos_shopify_cancel" type="object" string="Cancel"
+                            invisible="state in ('done', 'cancelled', 'dead_letter')"/>
+                    <button name="action_luumos_shopify_pause" type="object" string="Pause"
+                            invisible="state in ('done', 'cancelled', 'dead_letter', 'paused')"/>
+                    <button name="action_luumos_shopify_resume" type="object" string="Resume"
+                            invisible="state != 'paused'"/>
+                    <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
+                            class="luumos_shopify_button"
+                            invisible="state in ('done', 'cancelled')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_queue_id"/>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="entity_type"/>
+                            <field name="direction"/>
+                            <field name="external_id"/>
+                            <field name="res_model"/>
+                            <field name="res_id"/>
+                            <field name="luumos_shopify_record_ref" string="Linked Record" readonly="1"/>
+                            <field name="luumos_shopify_operation" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="priority"/>
+                            <field name="attempt"/>
+                            <field name="next_run_at"/>
+                            <field name="last_run_at"/>
+                            <field name="estimated_cost"/>
+                            <field name="actual_cost"/>
+                        </group>
+                    </group>
+                    <group string="Result Summary" invisible="not luumos_shopify_result_summary">
+                        <field name="luumos_shopify_result_summary" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Idempotency">
+                        <field name="source_event_id"/>
+                        <field name="idempotency_key"/>
+                        <field name="dedup_window_until"/>
+                    </group>
+                    <group string="Last Error" invisible="not last_error">
+                        <field name="last_error" nolabel="1"/>
+                    </group>
+                    <group string="Payload" invisible="not payload">
+                        <field name="luumos_shopify_payload_pretty" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Payload (raw JSON)" invisible="not payload">
+                        <field name="payload" nolabel="1" widget="text"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_refund_queue_line_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.refund.queue.line.search</field>
+        <field name="model">luumos.shopify.refund.queue.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="external_id"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="last_error"/>
+                <!-- Every state is reachable from a filter: runnable (pending,
+                     retrying), in progress (claimed, in_progress), dead-letter,
+                     done, paused, cancelled. Adjacent filters OR together, so
+                     ticking two shows both. -->
+                <!-- Defaulted on by the action: a queue view opens on
+                     the work that still needs attention. The separator keeps it
+                     ANDed with the state filters below instead of ORed. -->
+                <filter name="not_done" string="Open"
+                        domain="[('state', 'not in', ('done', 'cancelled'))]"/>
+                <separator/>
+                <filter name="runnable" string="Runnable"
+                        domain="[('state', 'in', ('pending', 'retrying'))]"/>
+                <filter name="in_progress" string="In Progress"
+                        domain="[('state', 'in', ('claimed', 'in_progress'))]"/>
+                <filter name="dead_letter" string="Dead-Letter"
+                        domain="[('state', '=', 'dead_letter')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <filter name="paused" string="Paused" domain="[('state', '=', 'paused')]"/>
+                <filter name="cancelled" string="Cancelled"
+                        domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="inbound" string="Inbound" domain="[('direction', '=', 'inbound')]"/>
+                <filter name="outbound" string="Outbound" domain="[('direction', '=', 'outbound')]"/>
+                <separator/>
+                <!-- `create_date` is a UTC datetime, so each bound is built as a
+                     local midnight in the USER's timezone and converted with
+                     .to_utc(). Comparing the column against a bare local date
+                     would shift the whole window by the timezone offset and
+                     quietly show the wrong rows (two hours' worth, in Zurich
+                     summer). Upper bounds are exclusive. -->
+                <filter name="created_today" string="Today" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today(), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_week" string="This Week" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(weeks=-1,days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_month" string="This Month" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <group string="Group By">
+                    <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
+                    <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
+                    <filter name="g_created" string="Created on" context="{'group_by': 'create_date:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_refund_queue_line" model="ir.actions.act_window">
+        <field name="name">Refunds</field>
+        <field name="res_model">luumos.shopify.refund.queue.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_refund_queue_line_view_search"/>
+        <!-- Open on the work still outstanding; the user can
+             untick "Open" to see done / cancelled history. -->
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+    <record id="luumos_shopify_refund_queue_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.refund.queue.form</field>
+        <field name="model">luumos.shopify.refund.queue</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay_dead_letter" type="object"
+                            string="Replay Dead-Letter Lines" invisible="dead_letter_count == 0"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_luumos_shopify_open_lines" type="object"
+                                class="oe_stat_button" icon="fa-list">
+                            <field name="line_count" widget="statinfo" string="Lines"/>
+                        </button>
+                    </div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="trigger_source"/>
+                        </group>
+                        <group>
+                            <field name="pending_count"/>
+                            <field name="done_count"/>
+                            <field name="dead_letter_count"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list decoration-muted="state in ('cancelled', 'paused')">
+                            <field name="name"/>
+                            <field name="direction"/>
+                            <field name="state" widget="badge"
+                                   decoration-success="state == 'done'"
+                                   decoration-info="state in ('claimed', 'in_progress')"
+                                   decoration-warning="state == 'retrying'"
+                                   decoration-danger="state == 'dead_letter'"
+                                   decoration-muted="state in ('cancelled', 'paused')"/>
+                            <field name="attempt"/>
+                            <field name="last_error" optional="hide"/>
+                        </list>
+                    </field>
+                    <field name="notes" placeholder="Notes..."/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_refund_queue_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.refund.queue.list</field>
+        <field name="model">luumos.shopify.refund.queue</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="trigger_source"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-warning="state == 'partially_done'"
+                       decoration-danger="state == 'failed'"/>
+                <field name="line_count"/>
+                <field name="pending_count"/>
+                <field name="dead_letter_count"/>
+                <field name="create_date"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_refund_queue_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.refund.queue.search</field>
+        <field name="model">luumos.shopify.refund.queue</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <!-- Defaulted on by the action. -->
+                <filter name="not_done" string="Open" domain="[('state', '!=', 'done')]"/>
+                <separator/>
+                <filter name="pending" string="Pending" domain="[('state', '=', 'pending')]"/>
+                <filter name="partially_done" string="Partially Done"
+                        domain="[('state', '=', 'partially_done')]"/>
+                <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_instance" string="Instance"
+                            context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="group_create_date" string="Created"
+                            context="{'group_by': 'create_date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_refund_queue" model="ir.actions.act_window">
+        <field name="name">Refunds Batches</field>
+        <field name="res_model">luumos.shopify.refund.queue</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_refund_queue_view_search"/>
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+
+
+    <!-- ===================== Payment ===================== -->
+    <record id="luumos_shopify_payment_queue_line_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.payment.queue.line.list</field>
+        <field name="model">luumos.shopify.payment.queue.line</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state in ('cancelled', 'paused')"
+                  create="false" default_order="create_date desc, id desc">
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="direction"/>
+                <field name="luumos_shopify_operation" optional="show"/>
+                <field name="luumos_shopify_record_ref" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-info="state in ('claimed', 'in_progress')"
+                       decoration-warning="state == 'retrying'"
+                       decoration-danger="state == 'dead_letter'"
+                       decoration-muted="state in ('cancelled', 'paused')"/>
+                <field name="priority"/>
+                <field name="attempt"/>
+                <field name="next_run_at"/>
+                <field name="last_error" optional="hide"/>
+                <field name="luumos_shopify_result_summary" optional="hide"/>
+                <button name="action_luumos_shopify_replay" type="object" icon="fa-refresh"
+                        string="Replay" invisible="state not in ('dead_letter', 'cancelled')"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_payment_queue_line_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.payment.queue.line.form</field>
+        <field name="model">luumos.shopify.payment.queue.line</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay" type="object" string="Replay"
+                            invisible="state not in ('dead_letter', 'cancelled')"/>
+                    <button name="action_luumos_shopify_cancel" type="object" string="Cancel"
+                            invisible="state in ('done', 'cancelled', 'dead_letter')"/>
+                    <button name="action_luumos_shopify_pause" type="object" string="Pause"
+                            invisible="state in ('done', 'cancelled', 'dead_letter', 'paused')"/>
+                    <button name="action_luumos_shopify_resume" type="object" string="Resume"
+                            invisible="state != 'paused'"/>
+                    <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
+                            class="luumos_shopify_button"
+                            invisible="state in ('done', 'cancelled')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_queue_id"/>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="entity_type"/>
+                            <field name="direction"/>
+                            <field name="external_id"/>
+                            <field name="res_model"/>
+                            <field name="res_id"/>
+                            <field name="luumos_shopify_record_ref" string="Linked Record" readonly="1"/>
+                            <field name="luumos_shopify_operation" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="priority"/>
+                            <field name="attempt"/>
+                            <field name="next_run_at"/>
+                            <field name="last_run_at"/>
+                            <field name="estimated_cost"/>
+                            <field name="actual_cost"/>
+                        </group>
+                    </group>
+                    <group string="Result Summary" invisible="not luumos_shopify_result_summary">
+                        <field name="luumos_shopify_result_summary" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Idempotency">
+                        <field name="source_event_id"/>
+                        <field name="idempotency_key"/>
+                        <field name="dedup_window_until"/>
+                    </group>
+                    <group string="Last Error" invisible="not last_error">
+                        <field name="last_error" nolabel="1"/>
+                    </group>
+                    <group string="Payload" invisible="not payload">
+                        <field name="luumos_shopify_payload_pretty" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Payload (raw JSON)" invisible="not payload">
+                        <field name="payload" nolabel="1" widget="text"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_payment_queue_line_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.payment.queue.line.search</field>
+        <field name="model">luumos.shopify.payment.queue.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="external_id"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="last_error"/>
+                <!-- Every state is reachable from a filter: runnable (pending,
+                     retrying), in progress (claimed, in_progress), dead-letter,
+                     done, paused, cancelled. Adjacent filters OR together, so
+                     ticking two shows both. -->
+                <!-- Defaulted on by the action: a queue view opens on
+                     the work that still needs attention. The separator keeps it
+                     ANDed with the state filters below instead of ORed. -->
+                <filter name="not_done" string="Open"
+                        domain="[('state', 'not in', ('done', 'cancelled'))]"/>
+                <separator/>
+                <filter name="runnable" string="Runnable"
+                        domain="[('state', 'in', ('pending', 'retrying'))]"/>
+                <filter name="in_progress" string="In Progress"
+                        domain="[('state', 'in', ('claimed', 'in_progress'))]"/>
+                <filter name="dead_letter" string="Dead-Letter"
+                        domain="[('state', '=', 'dead_letter')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <filter name="paused" string="Paused" domain="[('state', '=', 'paused')]"/>
+                <filter name="cancelled" string="Cancelled"
+                        domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="inbound" string="Inbound" domain="[('direction', '=', 'inbound')]"/>
+                <filter name="outbound" string="Outbound" domain="[('direction', '=', 'outbound')]"/>
+                <separator/>
+                <!-- `create_date` is a UTC datetime, so each bound is built as a
+                     local midnight in the USER's timezone and converted with
+                     .to_utc(). Comparing the column against a bare local date
+                     would shift the whole window by the timezone offset and
+                     quietly show the wrong rows (two hours' worth, in Zurich
+                     summer). Upper bounds are exclusive. -->
+                <filter name="created_today" string="Today" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today(), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_week" string="This Week" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(weeks=-1,days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_month" string="This Month" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <group string="Group By">
+                    <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
+                    <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
+                    <filter name="g_created" string="Created on" context="{'group_by': 'create_date:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_payment_queue_line" model="ir.actions.act_window">
+        <field name="name">Payments</field>
+        <field name="res_model">luumos.shopify.payment.queue.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_payment_queue_line_view_search"/>
+        <!-- Open on the work still outstanding; the user can
+             untick "Open" to see done / cancelled history. -->
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+    <record id="luumos_shopify_payment_queue_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.payment.queue.form</field>
+        <field name="model">luumos.shopify.payment.queue</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay_dead_letter" type="object"
+                            string="Replay Dead-Letter Lines" invisible="dead_letter_count == 0"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_luumos_shopify_open_lines" type="object"
+                                class="oe_stat_button" icon="fa-list">
+                            <field name="line_count" widget="statinfo" string="Lines"/>
+                        </button>
+                    </div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="trigger_source"/>
+                        </group>
+                        <group>
+                            <field name="pending_count"/>
+                            <field name="done_count"/>
+                            <field name="dead_letter_count"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list decoration-muted="state in ('cancelled', 'paused')">
+                            <field name="name"/>
+                            <field name="direction"/>
+                            <field name="state" widget="badge"
+                                   decoration-success="state == 'done'"
+                                   decoration-info="state in ('claimed', 'in_progress')"
+                                   decoration-warning="state == 'retrying'"
+                                   decoration-danger="state == 'dead_letter'"
+                                   decoration-muted="state in ('cancelled', 'paused')"/>
+                            <field name="attempt"/>
+                            <field name="last_error" optional="hide"/>
+                        </list>
+                    </field>
+                    <field name="notes" placeholder="Notes..."/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_payment_queue_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.payment.queue.list</field>
+        <field name="model">luumos.shopify.payment.queue</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="trigger_source"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-warning="state == 'partially_done'"
+                       decoration-danger="state == 'failed'"/>
+                <field name="line_count"/>
+                <field name="pending_count"/>
+                <field name="dead_letter_count"/>
+                <field name="create_date"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_payment_queue_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.payment.queue.search</field>
+        <field name="model">luumos.shopify.payment.queue</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <!-- Defaulted on by the action. -->
+                <filter name="not_done" string="Open" domain="[('state', '!=', 'done')]"/>
+                <separator/>
+                <filter name="pending" string="Pending" domain="[('state', '=', 'pending')]"/>
+                <filter name="partially_done" string="Partially Done"
+                        domain="[('state', '=', 'partially_done')]"/>
+                <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_instance" string="Instance"
+                            context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="group_create_date" string="Created"
+                            context="{'group_by': 'create_date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_payment_queue" model="ir.actions.act_window">
+        <field name="name">Payments Batches</field>
+        <field name="res_model">luumos.shopify.payment.queue</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_payment_queue_view_search"/>
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+
+
+    <!-- ===================== Stock ===================== -->
+    <record id="luumos_shopify_stock_queue_line_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.stock.queue.line.list</field>
+        <field name="model">luumos.shopify.stock.queue.line</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state in ('cancelled', 'paused')"
+                  create="false" default_order="create_date desc, id desc">
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="direction"/>
+                <field name="luumos_shopify_operation" optional="show"/>
+                <field name="luumos_shopify_record_ref" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-info="state in ('claimed', 'in_progress')"
+                       decoration-warning="state == 'retrying'"
+                       decoration-danger="state == 'dead_letter'"
+                       decoration-muted="state in ('cancelled', 'paused')"/>
+                <field name="priority"/>
+                <field name="attempt"/>
+                <field name="next_run_at"/>
+                <field name="last_error" optional="hide"/>
+                <field name="luumos_shopify_result_summary" optional="hide"/>
+                <button name="action_luumos_shopify_replay" type="object" icon="fa-refresh"
+                        string="Replay" invisible="state not in ('dead_letter', 'cancelled')"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_stock_queue_line_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.stock.queue.line.form</field>
+        <field name="model">luumos.shopify.stock.queue.line</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay" type="object" string="Replay"
+                            invisible="state not in ('dead_letter', 'cancelled')"/>
+                    <button name="action_luumos_shopify_cancel" type="object" string="Cancel"
+                            invisible="state in ('done', 'cancelled', 'dead_letter')"/>
+                    <button name="action_luumos_shopify_pause" type="object" string="Pause"
+                            invisible="state in ('done', 'cancelled', 'dead_letter', 'paused')"/>
+                    <button name="action_luumos_shopify_resume" type="object" string="Resume"
+                            invisible="state != 'paused'"/>
+                    <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
+                            class="luumos_shopify_button"
+                            invisible="state in ('done', 'cancelled')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_queue_id"/>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="entity_type"/>
+                            <field name="direction"/>
+                            <field name="external_id"/>
+                            <field name="res_model"/>
+                            <field name="res_id"/>
+                            <field name="luumos_shopify_record_ref" string="Linked Record" readonly="1"/>
+                            <field name="luumos_shopify_operation" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="priority"/>
+                            <field name="attempt"/>
+                            <field name="next_run_at"/>
+                            <field name="last_run_at"/>
+                            <field name="estimated_cost"/>
+                            <field name="actual_cost"/>
+                        </group>
+                    </group>
+                    <group string="Result Summary" invisible="not luumos_shopify_result_summary">
+                        <field name="luumos_shopify_result_summary" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Idempotency">
+                        <field name="source_event_id"/>
+                        <field name="idempotency_key"/>
+                        <field name="dedup_window_until"/>
+                    </group>
+                    <group string="Last Error" invisible="not last_error">
+                        <field name="last_error" nolabel="1"/>
+                    </group>
+                    <group string="Payload" invisible="not payload">
+                        <field name="luumos_shopify_payload_pretty" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Payload (raw JSON)" invisible="not payload">
+                        <field name="payload" nolabel="1" widget="text"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_stock_queue_line_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.stock.queue.line.search</field>
+        <field name="model">luumos.shopify.stock.queue.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="external_id"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="last_error"/>
+                <!-- Every state is reachable from a filter: runnable (pending,
+                     retrying), in progress (claimed, in_progress), dead-letter,
+                     done, paused, cancelled. Adjacent filters OR together, so
+                     ticking two shows both. -->
+                <!-- Defaulted on by the action: a queue view opens on
+                     the work that still needs attention. The separator keeps it
+                     ANDed with the state filters below instead of ORed. -->
+                <filter name="not_done" string="Open"
+                        domain="[('state', 'not in', ('done', 'cancelled'))]"/>
+                <separator/>
+                <filter name="runnable" string="Runnable"
+                        domain="[('state', 'in', ('pending', 'retrying'))]"/>
+                <filter name="in_progress" string="In Progress"
+                        domain="[('state', 'in', ('claimed', 'in_progress'))]"/>
+                <filter name="dead_letter" string="Dead-Letter"
+                        domain="[('state', '=', 'dead_letter')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <filter name="paused" string="Paused" domain="[('state', '=', 'paused')]"/>
+                <filter name="cancelled" string="Cancelled"
+                        domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="inbound" string="Inbound" domain="[('direction', '=', 'inbound')]"/>
+                <filter name="outbound" string="Outbound" domain="[('direction', '=', 'outbound')]"/>
+                <separator/>
+                <!-- `create_date` is a UTC datetime, so each bound is built as a
+                     local midnight in the USER's timezone and converted with
+                     .to_utc(). Comparing the column against a bare local date
+                     would shift the whole window by the timezone offset and
+                     quietly show the wrong rows (two hours' worth, in Zurich
+                     summer). Upper bounds are exclusive. -->
+                <filter name="created_today" string="Today" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today(), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_week" string="This Week" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(weeks=-1,days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_month" string="This Month" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <group string="Group By">
+                    <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
+                    <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
+                    <filter name="g_created" string="Created on" context="{'group_by': 'create_date:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_stock_queue_line" model="ir.actions.act_window">
+        <field name="name">Stock</field>
+        <field name="res_model">luumos.shopify.stock.queue.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_stock_queue_line_view_search"/>
+        <!-- Open on the work still outstanding; the user can
+             untick "Open" to see done / cancelled history. -->
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+    <record id="luumos_shopify_stock_queue_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.stock.queue.form</field>
+        <field name="model">luumos.shopify.stock.queue</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay_dead_letter" type="object"
+                            string="Replay Dead-Letter Lines" invisible="dead_letter_count == 0"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_luumos_shopify_open_lines" type="object"
+                                class="oe_stat_button" icon="fa-list">
+                            <field name="line_count" widget="statinfo" string="Lines"/>
+                        </button>
+                    </div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="trigger_source"/>
+                        </group>
+                        <group>
+                            <field name="pending_count"/>
+                            <field name="done_count"/>
+                            <field name="dead_letter_count"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list decoration-muted="state in ('cancelled', 'paused')">
+                            <field name="name"/>
+                            <field name="direction"/>
+                            <field name="state" widget="badge"
+                                   decoration-success="state == 'done'"
+                                   decoration-info="state in ('claimed', 'in_progress')"
+                                   decoration-warning="state == 'retrying'"
+                                   decoration-danger="state == 'dead_letter'"
+                                   decoration-muted="state in ('cancelled', 'paused')"/>
+                            <field name="attempt"/>
+                            <field name="last_error" optional="hide"/>
+                        </list>
+                    </field>
+                    <field name="notes" placeholder="Notes..."/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_stock_queue_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.stock.queue.list</field>
+        <field name="model">luumos.shopify.stock.queue</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="trigger_source"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-warning="state == 'partially_done'"
+                       decoration-danger="state == 'failed'"/>
+                <field name="line_count"/>
+                <field name="pending_count"/>
+                <field name="dead_letter_count"/>
+                <field name="create_date"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_stock_queue_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.stock.queue.search</field>
+        <field name="model">luumos.shopify.stock.queue</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <!-- Defaulted on by the action. -->
+                <filter name="not_done" string="Open" domain="[('state', '!=', 'done')]"/>
+                <separator/>
+                <filter name="pending" string="Pending" domain="[('state', '=', 'pending')]"/>
+                <filter name="partially_done" string="Partially Done"
+                        domain="[('state', '=', 'partially_done')]"/>
+                <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_instance" string="Instance"
+                            context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="group_create_date" string="Created"
+                            context="{'group_by': 'create_date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_stock_queue" model="ir.actions.act_window">
+        <field name="name">Stock Batches</field>
+        <field name="res_model">luumos.shopify.stock.queue</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_stock_queue_view_search"/>
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+
+
+    <!-- ===================== Product ===================== -->
+    <record id="luumos_shopify_product_queue_line_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.product.queue.line.list</field>
+        <field name="model">luumos.shopify.product.queue.line</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state in ('cancelled', 'paused')"
+                  create="false" default_order="create_date desc, id desc">
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="direction"/>
+                <field name="luumos_shopify_operation" optional="show"/>
+                <field name="luumos_shopify_record_ref" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-info="state in ('claimed', 'in_progress')"
+                       decoration-warning="state == 'retrying'"
+                       decoration-danger="state == 'dead_letter'"
+                       decoration-muted="state in ('cancelled', 'paused')"/>
+                <field name="priority"/>
+                <field name="attempt"/>
+                <field name="next_run_at"/>
+                <field name="last_error" optional="hide"/>
+                <field name="luumos_shopify_result_summary" optional="hide"/>
+                <button name="action_luumos_shopify_replay" type="object" icon="fa-refresh"
+                        string="Replay" invisible="state not in ('dead_letter', 'cancelled')"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_product_queue_line_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.product.queue.line.form</field>
+        <field name="model">luumos.shopify.product.queue.line</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay" type="object" string="Replay"
+                            invisible="state not in ('dead_letter', 'cancelled')"/>
+                    <button name="action_luumos_shopify_cancel" type="object" string="Cancel"
+                            invisible="state in ('done', 'cancelled', 'dead_letter')"/>
+                    <button name="action_luumos_shopify_pause" type="object" string="Pause"
+                            invisible="state in ('done', 'cancelled', 'dead_letter', 'paused')"/>
+                    <button name="action_luumos_shopify_resume" type="object" string="Resume"
+                            invisible="state != 'paused'"/>
+                    <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
+                            class="luumos_shopify_button"
+                            invisible="state in ('done', 'cancelled')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_queue_id"/>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="entity_type"/>
+                            <field name="direction"/>
+                            <field name="external_id"/>
+                            <field name="res_model"/>
+                            <field name="res_id"/>
+                            <field name="luumos_shopify_record_ref" string="Linked Record" readonly="1"/>
+                            <field name="luumos_shopify_operation" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="priority"/>
+                            <field name="attempt"/>
+                            <field name="next_run_at"/>
+                            <field name="last_run_at"/>
+                            <field name="estimated_cost"/>
+                            <field name="actual_cost"/>
+                        </group>
+                    </group>
+                    <group string="Result Summary" invisible="not luumos_shopify_result_summary">
+                        <field name="luumos_shopify_result_summary" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Idempotency">
+                        <field name="source_event_id"/>
+                        <field name="idempotency_key"/>
+                        <field name="dedup_window_until"/>
+                    </group>
+                    <group string="Last Error" invisible="not last_error">
+                        <field name="last_error" nolabel="1"/>
+                    </group>
+                    <group string="Payload" invisible="not payload">
+                        <field name="luumos_shopify_payload_pretty" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Payload (raw JSON)" invisible="not payload">
+                        <field name="payload" nolabel="1" widget="text"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_product_queue_line_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.product.queue.line.search</field>
+        <field name="model">luumos.shopify.product.queue.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="external_id"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="last_error"/>
+                <!-- Every state is reachable from a filter: runnable (pending,
+                     retrying), in progress (claimed, in_progress), dead-letter,
+                     done, paused, cancelled. Adjacent filters OR together, so
+                     ticking two shows both. -->
+                <!-- Defaulted on by the action: a queue view opens on
+                     the work that still needs attention. The separator keeps it
+                     ANDed with the state filters below instead of ORed. -->
+                <filter name="not_done" string="Open"
+                        domain="[('state', 'not in', ('done', 'cancelled'))]"/>
+                <separator/>
+                <filter name="runnable" string="Runnable"
+                        domain="[('state', 'in', ('pending', 'retrying'))]"/>
+                <filter name="in_progress" string="In Progress"
+                        domain="[('state', 'in', ('claimed', 'in_progress'))]"/>
+                <filter name="dead_letter" string="Dead-Letter"
+                        domain="[('state', '=', 'dead_letter')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <filter name="paused" string="Paused" domain="[('state', '=', 'paused')]"/>
+                <filter name="cancelled" string="Cancelled"
+                        domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="inbound" string="Inbound" domain="[('direction', '=', 'inbound')]"/>
+                <filter name="outbound" string="Outbound" domain="[('direction', '=', 'outbound')]"/>
+                <separator/>
+                <!-- `create_date` is a UTC datetime, so each bound is built as a
+                     local midnight in the USER's timezone and converted with
+                     .to_utc(). Comparing the column against a bare local date
+                     would shift the whole window by the timezone offset and
+                     quietly show the wrong rows (two hours' worth, in Zurich
+                     summer). Upper bounds are exclusive. -->
+                <filter name="created_today" string="Today" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today(), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_week" string="This Week" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(weeks=-1,days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_month" string="This Month" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <group string="Group By">
+                    <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
+                    <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
+                    <filter name="g_created" string="Created on" context="{'group_by': 'create_date:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_product_queue_line" model="ir.actions.act_window">
+        <field name="name">Products</field>
+        <field name="res_model">luumos.shopify.product.queue.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_product_queue_line_view_search"/>
+        <!-- Open on the work still outstanding; the user can
+             untick "Open" to see done / cancelled history. -->
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+    <record id="luumos_shopify_product_queue_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.product.queue.form</field>
+        <field name="model">luumos.shopify.product.queue</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay_dead_letter" type="object"
+                            string="Replay Dead-Letter Lines" invisible="dead_letter_count == 0"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_luumos_shopify_open_lines" type="object"
+                                class="oe_stat_button" icon="fa-list">
+                            <field name="line_count" widget="statinfo" string="Lines"/>
+                        </button>
+                    </div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="trigger_source"/>
+                        </group>
+                        <group>
+                            <field name="pending_count"/>
+                            <field name="done_count"/>
+                            <field name="dead_letter_count"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list decoration-muted="state in ('cancelled', 'paused')">
+                            <field name="name"/>
+                            <field name="direction"/>
+                            <field name="state" widget="badge"
+                                   decoration-success="state == 'done'"
+                                   decoration-info="state in ('claimed', 'in_progress')"
+                                   decoration-warning="state == 'retrying'"
+                                   decoration-danger="state == 'dead_letter'"
+                                   decoration-muted="state in ('cancelled', 'paused')"/>
+                            <field name="attempt"/>
+                            <field name="last_error" optional="hide"/>
+                        </list>
+                    </field>
+                    <field name="notes" placeholder="Notes..."/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_product_queue_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.product.queue.list</field>
+        <field name="model">luumos.shopify.product.queue</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="trigger_source"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-warning="state == 'partially_done'"
+                       decoration-danger="state == 'failed'"/>
+                <field name="line_count"/>
+                <field name="pending_count"/>
+                <field name="dead_letter_count"/>
+                <field name="create_date"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_product_queue_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.product.queue.search</field>
+        <field name="model">luumos.shopify.product.queue</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <!-- Defaulted on by the action. -->
+                <filter name="not_done" string="Open" domain="[('state', '!=', 'done')]"/>
+                <separator/>
+                <filter name="pending" string="Pending" domain="[('state', '=', 'pending')]"/>
+                <filter name="partially_done" string="Partially Done"
+                        domain="[('state', '=', 'partially_done')]"/>
+                <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_instance" string="Instance"
+                            context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="group_create_date" string="Created"
+                            context="{'group_by': 'create_date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_product_queue" model="ir.actions.act_window">
+        <field name="name">Products Batches</field>
+        <field name="res_model">luumos.shopify.product.queue</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_product_queue_view_search"/>
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+
+
+    <!-- ===================== Customer ===================== -->
+    <record id="luumos_shopify_customer_queue_line_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.customer.queue.line.list</field>
+        <field name="model">luumos.shopify.customer.queue.line</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state in ('cancelled', 'paused')"
+                  create="false" default_order="create_date desc, id desc">
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="direction"/>
+                <field name="luumos_shopify_operation" optional="show"/>
+                <field name="luumos_shopify_record_ref" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-info="state in ('claimed', 'in_progress')"
+                       decoration-warning="state == 'retrying'"
+                       decoration-danger="state == 'dead_letter'"
+                       decoration-muted="state in ('cancelled', 'paused')"/>
+                <field name="priority"/>
+                <field name="attempt"/>
+                <field name="next_run_at"/>
+                <field name="last_error" optional="hide"/>
+                <field name="luumos_shopify_result_summary" optional="hide"/>
+                <button name="action_luumos_shopify_replay" type="object" icon="fa-refresh"
+                        string="Replay" invisible="state not in ('dead_letter', 'cancelled')"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_customer_queue_line_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.customer.queue.line.form</field>
+        <field name="model">luumos.shopify.customer.queue.line</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay" type="object" string="Replay"
+                            invisible="state not in ('dead_letter', 'cancelled')"/>
+                    <button name="action_luumos_shopify_cancel" type="object" string="Cancel"
+                            invisible="state in ('done', 'cancelled', 'dead_letter')"/>
+                    <button name="action_luumos_shopify_pause" type="object" string="Pause"
+                            invisible="state in ('done', 'cancelled', 'dead_letter', 'paused')"/>
+                    <button name="action_luumos_shopify_resume" type="object" string="Resume"
+                            invisible="state != 'paused'"/>
+                    <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
+                            class="luumos_shopify_button"
+                            invisible="state in ('done', 'cancelled')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_queue_id"/>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="entity_type"/>
+                            <field name="direction"/>
+                            <field name="external_id"/>
+                            <field name="res_model"/>
+                            <field name="res_id"/>
+                            <field name="luumos_shopify_record_ref" string="Linked Record" readonly="1"/>
+                            <field name="luumos_shopify_operation" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="priority"/>
+                            <field name="attempt"/>
+                            <field name="next_run_at"/>
+                            <field name="last_run_at"/>
+                            <field name="estimated_cost"/>
+                            <field name="actual_cost"/>
+                        </group>
+                    </group>
+                    <group string="Result Summary" invisible="not luumos_shopify_result_summary">
+                        <field name="luumos_shopify_result_summary" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Idempotency">
+                        <field name="source_event_id"/>
+                        <field name="idempotency_key"/>
+                        <field name="dedup_window_until"/>
+                    </group>
+                    <group string="Last Error" invisible="not last_error">
+                        <field name="last_error" nolabel="1"/>
+                    </group>
+                    <group string="Payload" invisible="not payload">
+                        <field name="luumos_shopify_payload_pretty" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Payload (raw JSON)" invisible="not payload">
+                        <field name="payload" nolabel="1" widget="text"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_customer_queue_line_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.customer.queue.line.search</field>
+        <field name="model">luumos.shopify.customer.queue.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="external_id"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="last_error"/>
+                <!-- Every state is reachable from a filter: runnable (pending,
+                     retrying), in progress (claimed, in_progress), dead-letter,
+                     done, paused, cancelled. Adjacent filters OR together, so
+                     ticking two shows both. -->
+                <!-- Defaulted on by the action: a queue view opens on
+                     the work that still needs attention. The separator keeps it
+                     ANDed with the state filters below instead of ORed. -->
+                <filter name="not_done" string="Open"
+                        domain="[('state', 'not in', ('done', 'cancelled'))]"/>
+                <separator/>
+                <filter name="runnable" string="Runnable"
+                        domain="[('state', 'in', ('pending', 'retrying'))]"/>
+                <filter name="in_progress" string="In Progress"
+                        domain="[('state', 'in', ('claimed', 'in_progress'))]"/>
+                <filter name="dead_letter" string="Dead-Letter"
+                        domain="[('state', '=', 'dead_letter')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <filter name="paused" string="Paused" domain="[('state', '=', 'paused')]"/>
+                <filter name="cancelled" string="Cancelled"
+                        domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="inbound" string="Inbound" domain="[('direction', '=', 'inbound')]"/>
+                <filter name="outbound" string="Outbound" domain="[('direction', '=', 'outbound')]"/>
+                <separator/>
+                <!-- `create_date` is a UTC datetime, so each bound is built as a
+                     local midnight in the USER's timezone and converted with
+                     .to_utc(). Comparing the column against a bare local date
+                     would shift the whole window by the timezone offset and
+                     quietly show the wrong rows (two hours' worth, in Zurich
+                     summer). Upper bounds are exclusive. -->
+                <filter name="created_today" string="Today" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today(), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_week" string="This Week" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(weeks=-1,days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_month" string="This Month" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <group string="Group By">
+                    <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
+                    <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
+                    <filter name="g_created" string="Created on" context="{'group_by': 'create_date:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_customer_queue_line" model="ir.actions.act_window">
+        <field name="name">Customers</field>
+        <field name="res_model">luumos.shopify.customer.queue.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_customer_queue_line_view_search"/>
+        <!-- Open on the work still outstanding; the user can
+             untick "Open" to see done / cancelled history. -->
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+    <record id="luumos_shopify_customer_queue_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.customer.queue.form</field>
+        <field name="model">luumos.shopify.customer.queue</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay_dead_letter" type="object"
+                            string="Replay Dead-Letter Lines" invisible="dead_letter_count == 0"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_luumos_shopify_open_lines" type="object"
+                                class="oe_stat_button" icon="fa-list">
+                            <field name="line_count" widget="statinfo" string="Lines"/>
+                        </button>
+                    </div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="trigger_source"/>
+                        </group>
+                        <group>
+                            <field name="pending_count"/>
+                            <field name="done_count"/>
+                            <field name="dead_letter_count"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list decoration-muted="state in ('cancelled', 'paused')">
+                            <field name="name"/>
+                            <field name="direction"/>
+                            <field name="state" widget="badge"
+                                   decoration-success="state == 'done'"
+                                   decoration-info="state in ('claimed', 'in_progress')"
+                                   decoration-warning="state == 'retrying'"
+                                   decoration-danger="state == 'dead_letter'"
+                                   decoration-muted="state in ('cancelled', 'paused')"/>
+                            <field name="attempt"/>
+                            <field name="last_error" optional="hide"/>
+                        </list>
+                    </field>
+                    <field name="notes" placeholder="Notes..."/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_customer_queue_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.customer.queue.list</field>
+        <field name="model">luumos.shopify.customer.queue</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="trigger_source"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-warning="state == 'partially_done'"
+                       decoration-danger="state == 'failed'"/>
+                <field name="line_count"/>
+                <field name="pending_count"/>
+                <field name="dead_letter_count"/>
+                <field name="create_date"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_customer_queue_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.customer.queue.search</field>
+        <field name="model">luumos.shopify.customer.queue</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <!-- Defaulted on by the action. -->
+                <filter name="not_done" string="Open" domain="[('state', '!=', 'done')]"/>
+                <separator/>
+                <filter name="pending" string="Pending" domain="[('state', '=', 'pending')]"/>
+                <filter name="partially_done" string="Partially Done"
+                        domain="[('state', '=', 'partially_done')]"/>
+                <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_instance" string="Instance"
+                            context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="group_create_date" string="Created"
+                            context="{'group_by': 'create_date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_customer_queue" model="ir.actions.act_window">
+        <field name="name">Customers Batches</field>
+        <field name="res_model">luumos.shopify.customer.queue</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_customer_queue_view_search"/>
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+
+
+    <!-- ===================== Metafield ===================== -->
+    <record id="luumos_shopify_metafield_queue_line_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.metafield.queue.line.list</field>
+        <field name="model">luumos.shopify.metafield.queue.line</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state in ('cancelled', 'paused')"
+                  create="false" default_order="create_date desc, id desc">
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="direction"/>
+                <field name="luumos_shopify_operation" optional="show"/>
+                <field name="luumos_shopify_record_ref" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-info="state in ('claimed', 'in_progress')"
+                       decoration-warning="state == 'retrying'"
+                       decoration-danger="state == 'dead_letter'"
+                       decoration-muted="state in ('cancelled', 'paused')"/>
+                <field name="priority"/>
+                <field name="attempt"/>
+                <field name="next_run_at"/>
+                <field name="last_error" optional="hide"/>
+                <field name="luumos_shopify_result_summary" optional="hide"/>
+                <button name="action_luumos_shopify_replay" type="object" icon="fa-refresh"
+                        string="Replay" invisible="state not in ('dead_letter', 'cancelled')"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_metafield_queue_line_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.metafield.queue.line.form</field>
+        <field name="model">luumos.shopify.metafield.queue.line</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay" type="object" string="Replay"
+                            invisible="state not in ('dead_letter', 'cancelled')"/>
+                    <button name="action_luumos_shopify_cancel" type="object" string="Cancel"
+                            invisible="state in ('done', 'cancelled', 'dead_letter')"/>
+                    <button name="action_luumos_shopify_pause" type="object" string="Pause"
+                            invisible="state in ('done', 'cancelled', 'dead_letter', 'paused')"/>
+                    <button name="action_luumos_shopify_resume" type="object" string="Resume"
+                            invisible="state != 'paused'"/>
+                    <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
+                            class="luumos_shopify_button"
+                            invisible="state in ('done', 'cancelled')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_queue_id"/>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="entity_type"/>
+                            <field name="direction"/>
+                            <field name="external_id"/>
+                            <field name="res_model"/>
+                            <field name="res_id"/>
+                            <field name="luumos_shopify_record_ref" string="Linked Record" readonly="1"/>
+                            <field name="luumos_shopify_operation" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="priority"/>
+                            <field name="attempt"/>
+                            <field name="next_run_at"/>
+                            <field name="last_run_at"/>
+                            <field name="estimated_cost"/>
+                            <field name="actual_cost"/>
+                        </group>
+                    </group>
+                    <group string="Result Summary" invisible="not luumos_shopify_result_summary">
+                        <field name="luumos_shopify_result_summary" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Idempotency">
+                        <field name="source_event_id"/>
+                        <field name="idempotency_key"/>
+                        <field name="dedup_window_until"/>
+                    </group>
+                    <group string="Last Error" invisible="not last_error">
+                        <field name="last_error" nolabel="1"/>
+                    </group>
+                    <group string="Payload" invisible="not payload">
+                        <field name="luumos_shopify_payload_pretty" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Payload (raw JSON)" invisible="not payload">
+                        <field name="payload" nolabel="1" widget="text"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_metafield_queue_line_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.metafield.queue.line.search</field>
+        <field name="model">luumos.shopify.metafield.queue.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="external_id"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="last_error"/>
+                <!-- Every state is reachable from a filter: runnable (pending,
+                     retrying), in progress (claimed, in_progress), dead-letter,
+                     done, paused, cancelled. Adjacent filters OR together, so
+                     ticking two shows both. -->
+                <!-- Defaulted on by the action: a queue view opens on
+                     the work that still needs attention. The separator keeps it
+                     ANDed with the state filters below instead of ORed. -->
+                <filter name="not_done" string="Open"
+                        domain="[('state', 'not in', ('done', 'cancelled'))]"/>
+                <separator/>
+                <filter name="runnable" string="Runnable"
+                        domain="[('state', 'in', ('pending', 'retrying'))]"/>
+                <filter name="in_progress" string="In Progress"
+                        domain="[('state', 'in', ('claimed', 'in_progress'))]"/>
+                <filter name="dead_letter" string="Dead-Letter"
+                        domain="[('state', '=', 'dead_letter')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <filter name="paused" string="Paused" domain="[('state', '=', 'paused')]"/>
+                <filter name="cancelled" string="Cancelled"
+                        domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="inbound" string="Inbound" domain="[('direction', '=', 'inbound')]"/>
+                <filter name="outbound" string="Outbound" domain="[('direction', '=', 'outbound')]"/>
+                <separator/>
+                <!-- `create_date` is a UTC datetime, so each bound is built as a
+                     local midnight in the USER's timezone and converted with
+                     .to_utc(). Comparing the column against a bare local date
+                     would shift the whole window by the timezone offset and
+                     quietly show the wrong rows (two hours' worth, in Zurich
+                     summer). Upper bounds are exclusive. -->
+                <filter name="created_today" string="Today" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today(), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_week" string="This Week" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(weeks=-1,days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_month" string="This Month" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <group string="Group By">
+                    <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
+                    <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
+                    <filter name="g_created" string="Created on" context="{'group_by': 'create_date:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_metafield_queue_line" model="ir.actions.act_window">
+        <field name="name">Metafields</field>
+        <field name="res_model">luumos.shopify.metafield.queue.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_metafield_queue_line_view_search"/>
+        <!-- Open on the work still outstanding; the user can
+             untick "Open" to see done / cancelled history. -->
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+    <record id="luumos_shopify_metafield_queue_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.metafield.queue.form</field>
+        <field name="model">luumos.shopify.metafield.queue</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay_dead_letter" type="object"
+                            string="Replay Dead-Letter Lines" invisible="dead_letter_count == 0"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_luumos_shopify_open_lines" type="object"
+                                class="oe_stat_button" icon="fa-list">
+                            <field name="line_count" widget="statinfo" string="Lines"/>
+                        </button>
+                    </div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="trigger_source"/>
+                        </group>
+                        <group>
+                            <field name="pending_count"/>
+                            <field name="done_count"/>
+                            <field name="dead_letter_count"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list decoration-muted="state in ('cancelled', 'paused')">
+                            <field name="name"/>
+                            <field name="direction"/>
+                            <field name="state" widget="badge"
+                                   decoration-success="state == 'done'"
+                                   decoration-info="state in ('claimed', 'in_progress')"
+                                   decoration-warning="state == 'retrying'"
+                                   decoration-danger="state == 'dead_letter'"
+                                   decoration-muted="state in ('cancelled', 'paused')"/>
+                            <field name="attempt"/>
+                            <field name="last_error" optional="hide"/>
+                        </list>
+                    </field>
+                    <field name="notes" placeholder="Notes..."/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_metafield_queue_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.metafield.queue.list</field>
+        <field name="model">luumos.shopify.metafield.queue</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="trigger_source"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-warning="state == 'partially_done'"
+                       decoration-danger="state == 'failed'"/>
+                <field name="line_count"/>
+                <field name="pending_count"/>
+                <field name="dead_letter_count"/>
+                <field name="create_date"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_metafield_queue_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.metafield.queue.search</field>
+        <field name="model">luumos.shopify.metafield.queue</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <!-- Defaulted on by the action. -->
+                <filter name="not_done" string="Open" domain="[('state', '!=', 'done')]"/>
+                <separator/>
+                <filter name="pending" string="Pending" domain="[('state', '=', 'pending')]"/>
+                <filter name="partially_done" string="Partially Done"
+                        domain="[('state', '=', 'partially_done')]"/>
+                <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_instance" string="Instance"
+                            context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="group_create_date" string="Created"
+                            context="{'group_by': 'create_date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_metafield_queue" model="ir.actions.act_window">
+        <field name="name">Metafields Batches</field>
+        <field name="res_model">luumos.shopify.metafield.queue</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_metafield_queue_view_search"/>
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+
+
+    <!-- ===================== Order Removal ===================== -->
+    <record id="luumos_shopify_order_removal_queue_line_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.removal.queue.line.list</field>
+        <field name="model">luumos.shopify.order.removal.queue.line</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state in ('cancelled', 'paused')"
+                  create="false" default_order="create_date desc, id desc">
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="direction"/>
+                <field name="luumos_shopify_operation" optional="show"/>
+                <field name="luumos_shopify_record_ref" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-info="state in ('claimed', 'in_progress')"
+                       decoration-warning="state == 'retrying'"
+                       decoration-danger="state == 'dead_letter'"
+                       decoration-muted="state in ('cancelled', 'paused')"/>
+                <field name="priority"/>
+                <field name="attempt"/>
+                <field name="next_run_at"/>
+                <field name="last_error" optional="hide"/>
+                <field name="luumos_shopify_result_summary" optional="hide"/>
+                <button name="action_luumos_shopify_replay" type="object" icon="fa-refresh"
+                        string="Replay" invisible="state not in ('dead_letter', 'cancelled')"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_order_removal_queue_line_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.removal.queue.line.form</field>
+        <field name="model">luumos.shopify.order.removal.queue.line</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay" type="object" string="Replay"
+                            invisible="state not in ('dead_letter', 'cancelled')"/>
+                    <button name="action_luumos_shopify_cancel" type="object" string="Cancel"
+                            invisible="state in ('done', 'cancelled', 'dead_letter')"/>
+                    <button name="action_luumos_shopify_pause" type="object" string="Pause"
+                            invisible="state in ('done', 'cancelled', 'dead_letter', 'paused')"/>
+                    <button name="action_luumos_shopify_resume" type="object" string="Resume"
+                            invisible="state != 'paused'"/>
+                    <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
+                            class="luumos_shopify_button"
+                            invisible="state in ('done', 'cancelled')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_queue_id"/>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="entity_type"/>
+                            <field name="direction"/>
+                            <field name="external_id"/>
+                            <field name="res_model"/>
+                            <field name="res_id"/>
+                            <field name="luumos_shopify_record_ref" string="Linked Record" readonly="1"/>
+                            <field name="luumos_shopify_operation" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="priority"/>
+                            <field name="attempt"/>
+                            <field name="next_run_at"/>
+                            <field name="last_run_at"/>
+                            <field name="estimated_cost"/>
+                            <field name="actual_cost"/>
+                        </group>
+                    </group>
+                    <group string="Result Summary" invisible="not luumos_shopify_result_summary">
+                        <field name="luumos_shopify_result_summary" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Idempotency">
+                        <field name="source_event_id"/>
+                        <field name="idempotency_key"/>
+                        <field name="dedup_window_until"/>
+                    </group>
+                    <group string="Last Error" invisible="not last_error">
+                        <field name="last_error" nolabel="1"/>
+                    </group>
+                    <group string="Payload" invisible="not payload">
+                        <field name="luumos_shopify_payload_pretty" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Payload (raw JSON)" invisible="not payload">
+                        <field name="payload" nolabel="1" widget="text"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_order_removal_queue_line_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.removal.queue.line.search</field>
+        <field name="model">luumos.shopify.order.removal.queue.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="external_id"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="last_error"/>
+                <!-- Every state is reachable from a filter: runnable (pending,
+                     retrying), in progress (claimed, in_progress), dead-letter,
+                     done, paused, cancelled. Adjacent filters OR together, so
+                     ticking two shows both. -->
+                <!-- Defaulted on by the action: a queue view opens on
+                     the work that still needs attention. The separator keeps it
+                     ANDed with the state filters below instead of ORed. -->
+                <filter name="not_done" string="Open"
+                        domain="[('state', 'not in', ('done', 'cancelled'))]"/>
+                <separator/>
+                <filter name="runnable" string="Runnable"
+                        domain="[('state', 'in', ('pending', 'retrying'))]"/>
+                <filter name="in_progress" string="In Progress"
+                        domain="[('state', 'in', ('claimed', 'in_progress'))]"/>
+                <filter name="dead_letter" string="Dead-Letter"
+                        domain="[('state', '=', 'dead_letter')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <filter name="paused" string="Paused" domain="[('state', '=', 'paused')]"/>
+                <filter name="cancelled" string="Cancelled"
+                        domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="inbound" string="Inbound" domain="[('direction', '=', 'inbound')]"/>
+                <filter name="outbound" string="Outbound" domain="[('direction', '=', 'outbound')]"/>
+                <separator/>
+                <!-- `create_date` is a UTC datetime, so each bound is built as a
+                     local midnight in the USER's timezone and converted with
+                     .to_utc(). Comparing the column against a bare local date
+                     would shift the whole window by the timezone offset and
+                     quietly show the wrong rows (two hours' worth, in Zurich
+                     summer). Upper bounds are exclusive. -->
+                <filter name="created_today" string="Today" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today(), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_week" string="This Week" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(weeks=-1,days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_month" string="This Month" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <group string="Group By">
+                    <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
+                    <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
+                    <filter name="g_created" string="Created on" context="{'group_by': 'create_date:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_order_removal_queue_line" model="ir.actions.act_window">
+        <field name="name">Removals</field>
+        <field name="res_model">luumos.shopify.order.removal.queue.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_order_removal_queue_line_view_search"/>
+        <!-- Open on the work still outstanding; the user can
+             untick "Open" to see done / cancelled history. -->
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+    <record id="luumos_shopify_order_removal_queue_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.removal.queue.form</field>
+        <field name="model">luumos.shopify.order.removal.queue</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay_dead_letter" type="object"
+                            string="Replay Dead-Letter Lines" invisible="dead_letter_count == 0"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_luumos_shopify_open_lines" type="object"
+                                class="oe_stat_button" icon="fa-list">
+                            <field name="line_count" widget="statinfo" string="Lines"/>
+                        </button>
+                    </div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="trigger_source"/>
+                        </group>
+                        <group>
+                            <field name="pending_count"/>
+                            <field name="done_count"/>
+                            <field name="dead_letter_count"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list decoration-muted="state in ('cancelled', 'paused')">
+                            <field name="name"/>
+                            <field name="direction"/>
+                            <field name="state" widget="badge"
+                                   decoration-success="state == 'done'"
+                                   decoration-info="state in ('claimed', 'in_progress')"
+                                   decoration-warning="state == 'retrying'"
+                                   decoration-danger="state == 'dead_letter'"
+                                   decoration-muted="state in ('cancelled', 'paused')"/>
+                            <field name="attempt"/>
+                            <field name="last_error" optional="hide"/>
+                        </list>
+                    </field>
+                    <field name="notes" placeholder="Notes..."/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_order_removal_queue_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.removal.queue.list</field>
+        <field name="model">luumos.shopify.order.removal.queue</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="trigger_source"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-warning="state == 'partially_done'"
+                       decoration-danger="state == 'failed'"/>
+                <field name="line_count"/>
+                <field name="pending_count"/>
+                <field name="dead_letter_count"/>
+                <field name="create_date"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_order_removal_queue_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.removal.queue.search</field>
+        <field name="model">luumos.shopify.order.removal.queue</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <!-- Defaulted on by the action. -->
+                <filter name="not_done" string="Open" domain="[('state', '!=', 'done')]"/>
+                <separator/>
+                <filter name="pending" string="Pending" domain="[('state', '=', 'pending')]"/>
+                <filter name="partially_done" string="Partially Done"
+                        domain="[('state', '=', 'partially_done')]"/>
+                <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_instance" string="Instance"
+                            context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="group_create_date" string="Created"
+                            context="{'group_by': 'create_date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_order_removal_queue" model="ir.actions.act_window">
+        <field name="name">Order Removal Batches</field>
+        <field name="res_model">luumos.shopify.order.removal.queue</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_order_removal_queue_view_search"/>
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+
+
+    <!-- ===================== Order Cancel ===================== -->
+    <record id="luumos_shopify_order_cancel_queue_line_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.cancel.queue.line.list</field>
+        <field name="model">luumos.shopify.order.cancel.queue.line</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state in ('cancelled', 'paused')"
+                  create="false" default_order="create_date desc, id desc">
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="direction"/>
+                <field name="luumos_shopify_operation" optional="show"/>
+                <field name="luumos_shopify_record_ref" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-info="state in ('claimed', 'in_progress')"
+                       decoration-warning="state == 'retrying'"
+                       decoration-danger="state == 'dead_letter'"
+                       decoration-muted="state in ('cancelled', 'paused')"/>
+                <field name="priority"/>
+                <field name="attempt"/>
+                <field name="next_run_at"/>
+                <field name="last_error" optional="hide"/>
+                <field name="luumos_shopify_result_summary" optional="hide"/>
+                <button name="action_luumos_shopify_replay" type="object" icon="fa-refresh"
+                        string="Replay" invisible="state not in ('dead_letter', 'cancelled')"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_order_cancel_queue_line_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.cancel.queue.line.form</field>
+        <field name="model">luumos.shopify.order.cancel.queue.line</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay" type="object" string="Replay"
+                            invisible="state not in ('dead_letter', 'cancelled')"/>
+                    <button name="action_luumos_shopify_cancel" type="object" string="Cancel"
+                            invisible="state in ('done', 'cancelled', 'dead_letter')"/>
+                    <button name="action_luumos_shopify_pause" type="object" string="Pause"
+                            invisible="state in ('done', 'cancelled', 'dead_letter', 'paused')"/>
+                    <button name="action_luumos_shopify_resume" type="object" string="Resume"
+                            invisible="state != 'paused'"/>
+                    <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
+                            class="luumos_shopify_button"
+                            invisible="state in ('done', 'cancelled')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_queue_id"/>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="entity_type"/>
+                            <field name="direction"/>
+                            <field name="external_id"/>
+                            <field name="res_model"/>
+                            <field name="res_id"/>
+                            <field name="luumos_shopify_record_ref" string="Linked Record" readonly="1"/>
+                            <field name="luumos_shopify_operation" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="priority"/>
+                            <field name="attempt"/>
+                            <field name="next_run_at"/>
+                            <field name="last_run_at"/>
+                            <field name="estimated_cost"/>
+                            <field name="actual_cost"/>
+                        </group>
+                    </group>
+                    <group string="Result Summary" invisible="not luumos_shopify_result_summary">
+                        <field name="luumos_shopify_result_summary" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Idempotency">
+                        <field name="source_event_id"/>
+                        <field name="idempotency_key"/>
+                        <field name="dedup_window_until"/>
+                    </group>
+                    <group string="Last Error" invisible="not last_error">
+                        <field name="last_error" nolabel="1"/>
+                    </group>
+                    <group string="Payload" invisible="not payload">
+                        <field name="luumos_shopify_payload_pretty" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Payload (raw JSON)" invisible="not payload">
+                        <field name="payload" nolabel="1" widget="text"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_order_cancel_queue_line_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.cancel.queue.line.search</field>
+        <field name="model">luumos.shopify.order.cancel.queue.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="external_id"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="last_error"/>
+                <!-- Every state is reachable from a filter: runnable (pending,
+                     retrying), in progress (claimed, in_progress), dead-letter,
+                     done, paused, cancelled. Adjacent filters OR together, so
+                     ticking two shows both. -->
+                <!-- Defaulted on by the action: a queue view opens on
+                     the work that still needs attention. The separator keeps it
+                     ANDed with the state filters below instead of ORed. -->
+                <filter name="not_done" string="Open"
+                        domain="[('state', 'not in', ('done', 'cancelled'))]"/>
+                <separator/>
+                <filter name="runnable" string="Runnable"
+                        domain="[('state', 'in', ('pending', 'retrying'))]"/>
+                <filter name="in_progress" string="In Progress"
+                        domain="[('state', 'in', ('claimed', 'in_progress'))]"/>
+                <filter name="dead_letter" string="Dead-Letter"
+                        domain="[('state', '=', 'dead_letter')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <filter name="paused" string="Paused" domain="[('state', '=', 'paused')]"/>
+                <filter name="cancelled" string="Cancelled"
+                        domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="inbound" string="Inbound" domain="[('direction', '=', 'inbound')]"/>
+                <filter name="outbound" string="Outbound" domain="[('direction', '=', 'outbound')]"/>
+                <separator/>
+                <!-- `create_date` is a UTC datetime, so each bound is built as a
+                     local midnight in the USER's timezone and converted with
+                     .to_utc(). Comparing the column against a bare local date
+                     would shift the whole window by the timezone offset and
+                     quietly show the wrong rows (two hours' worth, in Zurich
+                     summer). Upper bounds are exclusive. -->
+                <filter name="created_today" string="Today" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today(), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_week" string="This Week" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(weeks=-1,days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_month" string="This Month" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <group string="Group By">
+                    <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
+                    <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
+                    <filter name="g_created" string="Created on" context="{'group_by': 'create_date:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_order_cancel_queue_line" model="ir.actions.act_window">
+        <field name="name">Cancels</field>
+        <field name="res_model">luumos.shopify.order.cancel.queue.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_order_cancel_queue_line_view_search"/>
+        <!-- Open on the work still outstanding; the user can
+             untick "Open" to see done / cancelled history. -->
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+    <record id="luumos_shopify_order_cancel_queue_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.cancel.queue.form</field>
+        <field name="model">luumos.shopify.order.cancel.queue</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay_dead_letter" type="object"
+                            string="Replay Dead-Letter Lines" invisible="dead_letter_count == 0"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_luumos_shopify_open_lines" type="object"
+                                class="oe_stat_button" icon="fa-list">
+                            <field name="line_count" widget="statinfo" string="Lines"/>
+                        </button>
+                    </div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="trigger_source"/>
+                        </group>
+                        <group>
+                            <field name="pending_count"/>
+                            <field name="done_count"/>
+                            <field name="dead_letter_count"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list decoration-muted="state in ('cancelled', 'paused')">
+                            <field name="name"/>
+                            <field name="direction"/>
+                            <field name="state" widget="badge"
+                                   decoration-success="state == 'done'"
+                                   decoration-info="state in ('claimed', 'in_progress')"
+                                   decoration-warning="state == 'retrying'"
+                                   decoration-danger="state == 'dead_letter'"
+                                   decoration-muted="state in ('cancelled', 'paused')"/>
+                            <field name="attempt"/>
+                            <field name="last_error" optional="hide"/>
+                        </list>
+                    </field>
+                    <field name="notes" placeholder="Notes..."/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_order_cancel_queue_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.cancel.queue.list</field>
+        <field name="model">luumos.shopify.order.cancel.queue</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="trigger_source"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-warning="state == 'partially_done'"
+                       decoration-danger="state == 'failed'"/>
+                <field name="line_count"/>
+                <field name="pending_count"/>
+                <field name="dead_letter_count"/>
+                <field name="create_date"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_order_cancel_queue_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.cancel.queue.search</field>
+        <field name="model">luumos.shopify.order.cancel.queue</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <!-- Defaulted on by the action. -->
+                <filter name="not_done" string="Open" domain="[('state', '!=', 'done')]"/>
+                <separator/>
+                <filter name="pending" string="Pending" domain="[('state', '=', 'pending')]"/>
+                <filter name="partially_done" string="Partially Done"
+                        domain="[('state', '=', 'partially_done')]"/>
+                <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_instance" string="Instance"
+                            context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="group_create_date" string="Created"
+                            context="{'group_by': 'create_date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_order_cancel_queue" model="ir.actions.act_window">
+        <field name="name">Order Cancel Batches</field>
+        <field name="res_model">luumos.shopify.order.cancel.queue</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_order_cancel_queue_view_search"/>
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+
+
+
+    <!-- ===================== Order Replacement ===================== -->
+    <record id="luumos_shopify_order_replacement_queue_line_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.replacement.queue.line.list</field>
+        <field name="model">luumos.shopify.order.replacement.queue.line</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state in ('cancelled', 'paused')"
+                  create="false" default_order="create_date desc, id desc">
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="direction"/>
+                <field name="luumos_shopify_operation" optional="show"/>
+                <field name="luumos_shopify_record_ref" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-info="state in ('claimed', 'in_progress')"
+                       decoration-warning="state == 'retrying'"
+                       decoration-danger="state == 'dead_letter'"
+                       decoration-muted="state in ('cancelled', 'paused')"/>
+                <field name="priority"/>
+                <field name="attempt"/>
+                <field name="next_run_at"/>
+                <field name="last_error" optional="hide"/>
+                <field name="luumos_shopify_result_summary" optional="hide"/>
+                <button name="action_luumos_shopify_replay" type="object" icon="fa-refresh"
+                        string="Replay" invisible="state not in ('dead_letter', 'cancelled')"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_order_replacement_queue_line_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.replacement.queue.line.form</field>
+        <field name="model">luumos.shopify.order.replacement.queue.line</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay" type="object" string="Replay"
+                            invisible="state not in ('dead_letter', 'cancelled')"/>
+                    <button name="action_luumos_shopify_cancel" type="object" string="Cancel"
+                            invisible="state in ('done', 'cancelled', 'dead_letter')"/>
+                    <button name="action_luumos_shopify_pause" type="object" string="Pause"
+                            invisible="state in ('done', 'cancelled', 'dead_letter', 'paused')"/>
+                    <button name="action_luumos_shopify_resume" type="object" string="Resume"
+                            invisible="state != 'paused'"/>
+                    <button name="action_luumos_shopify_process_now" type="object" string="Process Now"
+                            class="luumos_shopify_button"
+                            invisible="state in ('done', 'cancelled')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_queue_id"/>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="entity_type"/>
+                            <field name="direction"/>
+                            <field name="external_id"/>
+                            <field name="res_model"/>
+                            <field name="res_id"/>
+                            <field name="luumos_shopify_record_ref" string="Linked Record" readonly="1"/>
+                            <field name="luumos_shopify_operation" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="priority"/>
+                            <field name="attempt"/>
+                            <field name="next_run_at"/>
+                            <field name="last_run_at"/>
+                            <field name="estimated_cost"/>
+                            <field name="actual_cost"/>
+                            <field name="luumos_shopify_order_edit_committed" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Result Summary" invisible="not luumos_shopify_result_summary">
+                        <field name="luumos_shopify_result_summary" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Idempotency">
+                        <field name="source_event_id"/>
+                        <field name="idempotency_key"/>
+                        <field name="dedup_window_until"/>
+                    </group>
+                    <group string="Last Error" invisible="not last_error">
+                        <field name="last_error" nolabel="1"/>
+                    </group>
+                    <group string="Payload" invisible="not payload">
+                        <field name="luumos_shopify_payload_pretty" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Payload (raw JSON)" invisible="not payload">
+                        <field name="payload" nolabel="1" widget="text"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_order_replacement_queue_line_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.replacement.queue.line.search</field>
+        <field name="model">luumos.shopify.order.replacement.queue.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="external_id"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="last_error"/>
+                <!-- Every state is reachable from a filter: runnable (pending,
+                     retrying), in progress (claimed, in_progress), dead-letter,
+                     done, paused, cancelled. Adjacent filters OR together, so
+                     ticking two shows both. -->
+                <!-- Defaulted on by the action: a queue view opens on
+                     the work that still needs attention. The separator keeps it
+                     ANDed with the state filters below instead of ORed. -->
+                <filter name="not_done" string="Open"
+                        domain="[('state', 'not in', ('done', 'cancelled'))]"/>
+                <separator/>
+                <filter name="runnable" string="Runnable"
+                        domain="[('state', 'in', ('pending', 'retrying'))]"/>
+                <filter name="in_progress" string="In Progress"
+                        domain="[('state', 'in', ('claimed', 'in_progress'))]"/>
+                <filter name="dead_letter" string="Dead-Letter"
+                        domain="[('state', '=', 'dead_letter')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <filter name="paused" string="Paused" domain="[('state', '=', 'paused')]"/>
+                <filter name="cancelled" string="Cancelled"
+                        domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="inbound" string="Inbound" domain="[('direction', '=', 'inbound')]"/>
+                <filter name="outbound" string="Outbound" domain="[('direction', '=', 'outbound')]"/>
+                <separator/>
+                <!-- `create_date` is a UTC datetime, so each bound is built as a
+                     local midnight in the USER's timezone and converted with
+                     .to_utc(). Comparing the column against a bare local date
+                     would shift the whole window by the timezone offset and
+                     quietly show the wrong rows (two hours' worth, in Zurich
+                     summer). Upper bounds are exclusive. -->
+                <filter name="created_today" string="Today" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today(), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_week" string="This Week" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(weeks=-1,days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(days=1,weekday=0), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="created_this_month" string="This Month" domain="[
+                        ('create_date', '>=', (datetime.datetime.combine(context_today() + relativedelta(day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S')),
+                        ('create_date', '&lt;', (datetime.datetime.combine(context_today() + relativedelta(months=1, day=1), datetime.time(0,0,0)).to_utc()).strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <group string="Group By">
+                    <filter name="g_state" string="State" context="{'group_by': 'state'}"/>
+                    <filter name="g_instance" string="Instance" context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="g_direction" string="Direction" context="{'group_by': 'direction'}"/>
+                    <filter name="g_created" string="Created on" context="{'group_by': 'create_date:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_order_replacement_queue_line" model="ir.actions.act_window">
+        <field name="name">Replacements</field>
+        <field name="res_model">luumos.shopify.order.replacement.queue.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_order_replacement_queue_line_view_search"/>
+        <!-- Open on the work still outstanding; the user can
+             untick "Open" to see done / cancelled history. -->
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+    <record id="luumos_shopify_order_replacement_queue_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.replacement.queue.form</field>
+        <field name="model">luumos.shopify.order.replacement.queue</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button name="action_luumos_shopify_replay_dead_letter" type="object"
+                            string="Replay Dead-Letter Lines" invisible="dead_letter_count == 0"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_luumos_shopify_open_lines" type="object"
+                                class="oe_stat_button" icon="fa-list">
+                            <field name="line_count" widget="statinfo" string="Lines"/>
+                        </button>
+                    </div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="trigger_source"/>
+                        </group>
+                        <group>
+                            <field name="pending_count"/>
+                            <field name="done_count"/>
+                            <field name="dead_letter_count"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list decoration-muted="state in ('cancelled', 'paused')">
+                            <field name="name"/>
+                            <field name="direction"/>
+                            <field name="state" widget="badge"
+                                   decoration-success="state == 'done'"
+                                   decoration-info="state in ('claimed', 'in_progress')"
+                                   decoration-warning="state == 'retrying'"
+                                   decoration-danger="state == 'dead_letter'"
+                                   decoration-muted="state in ('cancelled', 'paused')"/>
+                            <field name="attempt"/>
+                            <field name="last_error" optional="hide"/>
+                        </list>
+                    </field>
+                    <field name="notes" placeholder="Notes..."/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="luumos_shopify_order_replacement_queue_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.replacement.queue.list</field>
+        <field name="model">luumos.shopify.order.replacement.queue</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="trigger_source"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-warning="state == 'partially_done'"
+                       decoration-danger="state == 'failed'"/>
+                <field name="line_count"/>
+                <field name="pending_count"/>
+                <field name="dead_letter_count"/>
+                <field name="create_date"/>
+            </list>
+        </field>
+    </record>
+    <record id="luumos_shopify_order_replacement_queue_view_search" model="ir.ui.view">
+        <field name="name">luumos.shopify.order.replacement.queue.search</field>
+        <field name="model">luumos.shopify.order.replacement.queue</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="luumos_shopify_instance_id"/>
+                <!-- Defaulted on by the action. -->
+                <filter name="not_done" string="Open" domain="[('state', '!=', 'done')]"/>
+                <separator/>
+                <filter name="pending" string="Pending" domain="[('state', '=', 'pending')]"/>
+                <filter name="partially_done" string="Partially Done"
+                        domain="[('state', '=', 'partially_done')]"/>
+                <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_instance" string="Instance"
+                            context="{'group_by': 'luumos_shopify_instance_id'}"/>
+                    <filter name="group_create_date" string="Created"
+                            context="{'group_by': 'create_date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_luumos_shopify_order_replacement_queue" model="ir.actions.act_window">
+        <field name="name">Order Replacement Batches</field>
+        <field name="res_model">luumos.shopify.order.replacement.queue</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="luumos_shopify_order_replacement_queue_view_search"/>
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+
+
+    <!-- ============================================================= -->
+    <!--  "Process Selected" list Action-menu (gear) server actions.   -->
+    <!--  One per concrete queue line model (the abstract mixin is not -->
+    <!--  bindable). Each runs the tick-selected recordset through the -->
+    <!--  mixin's action_luumos_shopify_process_selected(), which reuses the    -->
+    <!--  same per-line core as the drain cron.                        -->
+    <!-- ============================================================= -->
+    <record id="action_luumos_shopify_process_selected_order" model="ir.actions.server">
+        <field name="name">Shopify: Process Selected</field>
+        <field name="model_id" ref="model_luumos_shopify_order_queue_line"/>
+        <field name="binding_model_id" ref="model_luumos_shopify_order_queue_line"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_luumos_shopify_process_selected()</field>
+    </record>
+    <record id="action_luumos_shopify_process_selected_fulfillment" model="ir.actions.server">
+        <field name="name">Shopify: Process Selected</field>
+        <field name="model_id" ref="model_luumos_shopify_fulfillment_queue_line"/>
+        <field name="binding_model_id" ref="model_luumos_shopify_fulfillment_queue_line"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_luumos_shopify_process_selected()</field>
+    </record>
+    <record id="action_luumos_shopify_process_selected_return" model="ir.actions.server">
+        <field name="name">Shopify: Process Selected</field>
+        <field name="model_id" ref="model_luumos_shopify_return_queue_line"/>
+        <field name="binding_model_id" ref="model_luumos_shopify_return_queue_line"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_luumos_shopify_process_selected()</field>
+    </record>
+    <record id="action_luumos_shopify_process_selected_refund" model="ir.actions.server">
+        <field name="name">Shopify: Process Selected</field>
+        <field name="model_id" ref="model_luumos_shopify_refund_queue_line"/>
+        <field name="binding_model_id" ref="model_luumos_shopify_refund_queue_line"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_luumos_shopify_process_selected()</field>
+    </record>
+    <record id="action_luumos_shopify_process_selected_payment" model="ir.actions.server">
+        <field name="name">Shopify: Process Selected</field>
+        <field name="model_id" ref="model_luumos_shopify_payment_queue_line"/>
+        <field name="binding_model_id" ref="model_luumos_shopify_payment_queue_line"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_luumos_shopify_process_selected()</field>
+    </record>
+    <record id="action_luumos_shopify_process_selected_stock" model="ir.actions.server">
+        <field name="name">Shopify: Process Selected</field>
+        <field name="model_id" ref="model_luumos_shopify_stock_queue_line"/>
+        <field name="binding_model_id" ref="model_luumos_shopify_stock_queue_line"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_luumos_shopify_process_selected()</field>
+    </record>
+    <record id="action_luumos_shopify_process_selected_product" model="ir.actions.server">
+        <field name="name">Shopify: Process Selected</field>
+        <field name="model_id" ref="model_luumos_shopify_product_queue_line"/>
+        <field name="binding_model_id" ref="model_luumos_shopify_product_queue_line"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_luumos_shopify_process_selected()</field>
+    </record>
+    <record id="action_luumos_shopify_process_selected_customer" model="ir.actions.server">
+        <field name="name">Shopify: Process Selected</field>
+        <field name="model_id" ref="model_luumos_shopify_customer_queue_line"/>
+        <field name="binding_model_id" ref="model_luumos_shopify_customer_queue_line"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_luumos_shopify_process_selected()</field>
+    </record>
+    <record id="action_luumos_shopify_process_selected_metafield" model="ir.actions.server">
+        <field name="name">Shopify: Process Selected</field>
+        <field name="model_id" ref="model_luumos_shopify_metafield_queue_line"/>
+        <field name="binding_model_id" ref="model_luumos_shopify_metafield_queue_line"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_luumos_shopify_process_selected()</field>
+    </record>
+    <record id="action_luumos_shopify_process_selected_order_removal" model="ir.actions.server">
+        <field name="name">Shopify: Process Selected</field>
+        <field name="model_id" ref="model_luumos_shopify_order_removal_queue_line"/>
+        <field name="binding_model_id" ref="model_luumos_shopify_order_removal_queue_line"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_luumos_shopify_process_selected()</field>
+    </record>
+    <record id="action_luumos_shopify_process_selected_order_cancel" model="ir.actions.server">
+        <field name="name">Shopify: Process Selected</field>
+        <field name="model_id" ref="model_luumos_shopify_order_cancel_queue_line"/>
+        <field name="binding_model_id" ref="model_luumos_shopify_order_cancel_queue_line"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_luumos_shopify_process_selected()</field>
+    </record>
+    <record id="action_luumos_shopify_process_selected_order_replacement" model="ir.actions.server">
+        <field name="name">Shopify: Process Selected</field>
+        <field name="model_id" ref="model_luumos_shopify_order_replacement_queue_line"/>
+        <field name="binding_model_id" ref="model_luumos_shopify_order_replacement_queue_line"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_luumos_shopify_process_selected()</field>
+    </record>
+
+</odoo>

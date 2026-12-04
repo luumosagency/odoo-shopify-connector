@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Unit tests for multi-payment SPLIT refund handling.
 
-``_shpfy_hydrate`` is monkeypatched to return inline fixture dicts, so these run
+``_luumos_shopify_hydrate`` is monkeypatched to return inline fixture dicts, so these run
 with NO network / no live client. They assert the hardened rules layered on top of
 the credit-note reversal:
 
@@ -12,10 +12,10 @@ the credit-note reversal:
 * partial (line-detail) refund→ credit note for ONLY the refunded line's amount,
   paid in full;
 * unmapped gateway            → a FALLBACK single payment on the default journal +
-  a ``shpfy.log`` warning (money is never dropped);
+  a ``luumos.shopify.log`` warning (money is never dropped);
 * retry (same refund GID)     → NO duplicate credit note and NO double payments.
 
-Every queue line create first creates its queue HEADER (shpfy_queue_id required).
+Every queue line create first creates its queue HEADER (luumos_shopify_queue_id required).
 """
 import json
 
@@ -72,25 +72,25 @@ def _refund_fixture(transactions, refund_lines, total):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfySplitRefund(TransactionCase):
+class TestLuumosShopifySplitRefund(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Split Refund Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'split-refund-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'split-refund-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
 
         cls.partner = cls.env['res.partner'].create({
             'name': 'Nora Keller', 'email': 'nora.keller@example.ch', 'customer_rank': 1,
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
 
         cls.product1 = cls.env['product.product'].create({
             'name': 'Merino Wool Beanie - Charcoal', 'default_code': 'BEANIE-CHR',
@@ -102,8 +102,8 @@ class TestShpfySplitRefund(TransactionCase):
             'type': 'consu', 'invoice_policy': 'order', 'list_price': PRICE_2,
             'taxes_id': [(6, 0, [])],
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product1, 'variant', VARIANT_GID_1)
-        cls.Mapper._shpfy_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product1, 'variant', VARIANT_GID_1)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
 
         # Two distinct bank journals so a split routes to two visibly different rows.
         cls.journal_a = cls.env['account.journal'].search(
@@ -113,8 +113,8 @@ class TestShpfySplitRefund(TransactionCase):
             'company_id': cls.company.id,
         })
 
-        cls.refund_queue = cls.env['shpfy.refund.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.refund_queue = cls.env['luumos.shopify.refund.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
 
     def setUp(self):
@@ -127,14 +127,14 @@ class TestShpfySplitRefund(TransactionCase):
     # ------------------------------------------------------------------ #
 
     def _make_gateway(self, code, journal):
-        existing = self.env['shpfy.payment.gateway'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
-            ('shpfy_gateway_code', '=', code),
+        existing = self.env['luumos.shopify.payment.gateway'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
+            ('luumos_shopify_gateway_code', '=', code),
         ])
         existing.unlink()
-        return self.env['shpfy.payment.gateway'].create({
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_gateway_code': code,
+        return self.env['luumos.shopify.payment.gateway'].create({
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_gateway_code': code,
             'journal_id': journal.id,
         })
 
@@ -151,11 +151,11 @@ class TestShpfySplitRefund(TransactionCase):
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
             'company_id': self.company.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': ORDER_GID,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': ORDER_GID,
             'order_line': lines,
         })
-        self.Mapper._shpfy_set(self.instance, order, 'order', ORDER_GID)
+        self.Mapper._luumos_shopify_set(self.instance, order, 'order', ORDER_GID)
         order.action_confirm()
         for line in order.order_line:
             line.qty_delivered = line.product_uom_qty
@@ -183,20 +183,20 @@ class TestShpfySplitRefund(TransactionCase):
         return invoice
 
     def _make_refund_line(self, fixture, external_id=REFUND_GID):
-        line = self.env['shpfy.refund.queue.line'].create({
-            'shpfy_queue_id': self.refund_queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.refund.queue.line'].create({
+            'luumos_shopify_queue_id': self.refund_queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'refund',
             'direction': 'inbound',
             'external_id': external_id,
             'payload': json.dumps({'body': {}}),
         })
         data = json.loads(json.dumps(fixture))
-        self.patch(type(line), '_shpfy_hydrate', lambda self, _d=data: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda self, _d=data: _d)
         return line
 
     def _credit_note(self):
-        return self.Mapper._shpfy_resolve(self.instance, 'refund', REFUND_GID)
+        return self.Mapper._luumos_shopify_resolve(self.instance, 'refund', REFUND_GID)
 
     # ------------------------------------------------------------------ #
     #  Single-gateway full refund                                        #
@@ -303,8 +303,8 @@ class TestShpfySplitRefund(TransactionCase):
         self.assertAlmostEqual(sum(payments.mapped('amount')), PRICE_1, places=2,
                                msg='money is never silently dropped')
         self.assertFalse(cn.amount_residual)
-        warn = self.env['shpfy.log'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
+        warn = self.env['luumos.shopify.log'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
             ('level', '=', 'warning'),
             ('summary', 'ilike', 'unmapped'),
         ])

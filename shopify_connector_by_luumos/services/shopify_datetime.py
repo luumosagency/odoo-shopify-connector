@@ -11,14 +11,14 @@ made it raise — and every caller swallowed the exception and stored False. And
 where the value carried an offset (``+02:00``), stripping it labelled a local
 time as UTC, so a value that HAD parsed would have been two hours out.
 
-The result was silent: ``product.template.shpfy_published_at``,
+The result was silent: ``product.template.luumos_shopify_published_at``,
 ``sale.order``'s Shopify timestamps and the payout dates were simply never
 written, and nothing anywhere said so.
 """
 from datetime import date, datetime, timezone
 
 
-def shpfy_parse_datetime(value):
+def luumos_shopify_parse_datetime(value):
     """Parse a Shopify timestamp to a naive UTC ``datetime``, or False.
 
     Accepts what Shopify actually sends — ``2026-09-29T10:29:48Z``,
@@ -48,7 +48,7 @@ def shpfy_parse_datetime(value):
     return parsed
 
 
-def shpfy_parse_date(value):
+def luumos_shopify_parse_date(value):
     """The same, reduced to a ``date`` — or False."""
-    parsed = shpfy_parse_datetime(value)
+    parsed = luumos_shopify_parse_datetime(value)
     return parsed.date() if parsed else False

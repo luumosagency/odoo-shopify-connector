@@ -6,22 +6,22 @@
              settlement journal (Settings) and confirming the payout scope is
              granted. NOT gated by the Sync Payments toggle: payouts are a pull,
              not a queue drain. -->
-        <record id="ir_cron_shpfy_payout_import" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_payout_import" model="ir.cron">
             <field name="name">Shopify: Import Payouts</field>
-            <field name="model_id" ref="model_shpfy_payout"/>
+            <field name="model_id" ref="model_luumos_shopify_payout"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_import_payouts()</field>
+            <field name="code">model._luumos_shopify_import_payouts()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">days</field>
             <field name="active" eval="False"/>
             <field name="priority">40</field>
         </record>
 
-        <record id="ir_cron_shpfy_payout_reconcile" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_payout_reconcile" model="ir.cron">
             <field name="name">Shopify: Reconcile Payout Statements</field>
-            <field name="model_id" ref="model_shpfy_payout"/>
+            <field name="model_id" ref="model_luumos_shopify_payout"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_process_statements()</field>
+            <field name="code">model._luumos_shopify_cron_process_statements()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">days</field>
             <field name="active" eval="False"/>

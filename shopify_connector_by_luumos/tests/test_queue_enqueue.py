@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Unit tests for the queue-line enqueue dedup/collapse logic.
 
-Focus: ``_shpfy_enqueue`` on the shared ``shpfy.queue.line.mixin``. A single
+Focus: ``_luumos_shopify_enqueue`` on the shared ``luumos.shopify.queue.line.mixin``. A single
 Shopify order fires several webhooks in quick succession, each carrying a
 DISTINCT ``X-Shopify-Webhook-Id`` (source_event_id). Before the fix each
 delivery minted a brand-new queue line; now, when an UNPROCESSED (pending /
@@ -17,23 +17,23 @@ ORDER_GID = 'gid://shopify/Order/5009999999999'
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyQueueEnqueueCollapse(TransactionCase):
+class TestLuumosShopifyQueueEnqueueCollapse(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Enqueue Collapse Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'enqueue-collapse-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'enqueue-collapse-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        cls.Line = cls.env['shpfy.order.queue.line']
+        cls.Line = cls.env['luumos.shopify.order.queue.line']
 
     def _count_lines(self):
         return self.Line.search_count([
-            ('shpfy_instance_id', '=', self.instance.id),
+            ('luumos_shopify_instance_id', '=', self.instance.id),
             ('external_id', '=', ORDER_GID),
         ])
 
@@ -41,7 +41,7 @@ class TestShpfyQueueEnqueueCollapse(TransactionCase):
         """Two inbound enqueues (same entity+external_id, DIFFERENT source_event
         ids) with a pending first line → the second returns the SAME line id with
         the refreshed payload, and only ONE line exists."""
-        first = self.Line._shpfy_enqueue(
+        first = self.Line._luumos_shopify_enqueue(
             self.instance,
             direction='inbound',
             external_id=ORDER_GID,
@@ -52,7 +52,7 @@ class TestShpfyQueueEnqueueCollapse(TransactionCase):
         self.assertEqual(first.state, 'pending')
         self.assertEqual(self._count_lines(), 1)
 
-        second = self.Line._shpfy_enqueue(
+        second = self.Line._luumos_shopify_enqueue(
             self.instance,
             direction='inbound',
             external_id=ORDER_GID,
@@ -72,11 +72,11 @@ class TestShpfyQueueEnqueueCollapse(TransactionCase):
     def test_true_webhook_retry_still_dedups_to_same_line(self):
         """Re-delivery with the SAME source_event_id dedups via the idempotency
         key (unchanged pre-existing behaviour), not via the collapse path."""
-        first = self.Line._shpfy_enqueue(
+        first = self.Line._luumos_shopify_enqueue(
             self.instance, direction='inbound', external_id=ORDER_GID,
             payload={'rev': 1}, source_event_id='W1', trigger_source='webhook',
         )
-        again = self.Line._shpfy_enqueue(
+        again = self.Line._luumos_shopify_enqueue(
             self.instance, direction='inbound', external_id=ORDER_GID,
             payload={'rev': 1}, source_event_id='W1', trigger_source='webhook',
         )
@@ -85,13 +85,13 @@ class TestShpfyQueueEnqueueCollapse(TransactionCase):
 
     def test_collapse_raises_priority_but_never_demotes(self):
         """The reused line keeps at least its existing (most urgent) priority."""
-        first = self.Line._shpfy_enqueue(
+        first = self.Line._luumos_shopify_enqueue(
             self.instance, direction='inbound', external_id=ORDER_GID,
             payload={'rev': 1}, source_event_id='W1', priority=10,
             trigger_source='webhook',
         )
         # A later cron-priority (50) enqueue must NOT demote the webhook line.
-        second = self.Line._shpfy_enqueue(
+        second = self.Line._luumos_shopify_enqueue(
             self.instance, direction='inbound', external_id=ORDER_GID,
             payload={'rev': 2}, source_event_id='W2', priority=50,
             trigger_source='cron',
@@ -102,13 +102,13 @@ class TestShpfyQueueEnqueueCollapse(TransactionCase):
     def test_claimed_line_is_not_collapsed(self):
         """A line a worker already claimed is left untouched; a fresh line is
         created so the in-flight unit is not mutated under the worker."""
-        first = self.Line._shpfy_enqueue(
+        first = self.Line._luumos_shopify_enqueue(
             self.instance, direction='inbound', external_id=ORDER_GID,
             payload={'rev': 1}, source_event_id='W1', trigger_source='webhook',
         )
         first.write({'state': 'claimed'})
 
-        second = self.Line._shpfy_enqueue(
+        second = self.Line._luumos_shopify_enqueue(
             self.instance, direction='inbound', external_id=ORDER_GID,
             payload={'rev': 2}, source_event_id='W2', trigger_source='webhook',
         )
@@ -118,11 +118,11 @@ class TestShpfyQueueEnqueueCollapse(TransactionCase):
 
     def test_outbound_lines_do_not_collapse(self):
         """Collapse is inbound-only; outbound lines keep create-per-call."""
-        first = self.Line._shpfy_enqueue(
+        first = self.Line._luumos_shopify_enqueue(
             self.instance, direction='outbound', external_id=ORDER_GID,
             payload={'rev': 1}, source_event_id='E1', trigger_source='manual',
         )
-        second = self.Line._shpfy_enqueue(
+        second = self.Line._luumos_shopify_enqueue(
             self.instance, direction='outbound', external_id=ORDER_GID,
             payload={'rev': 2}, source_event_id='E2', trigger_source='manual',
         )
@@ -137,7 +137,7 @@ class TestShpfyQueueEnqueueCollapse(TransactionCase):
         """A manual/outbound export (no explicit source_event_id) that lands on a
         DONE line must NOT resurrect it: the done line stays done + unchanged and
         a FRESH line is created for the new work."""
-        first = self.Line._shpfy_enqueue(
+        first = self.Line._luumos_shopify_enqueue(
             self.instance, direction='outbound',
             res_model='product.template', res_id=42,
             external_id=ORDER_GID, trigger_source='manual',
@@ -150,7 +150,7 @@ class TestShpfyQueueEnqueueCollapse(TransactionCase):
 
         # A brand-new manual export of the SAME product (again no explicit
         # source_event_id → same deterministic key that hit the done line).
-        second = self.Line._shpfy_enqueue(
+        second = self.Line._luumos_shopify_enqueue(
             self.instance, direction='outbound',
             res_model='product.template', res_id=42,
             external_id=ORDER_GID, trigger_source='manual',
@@ -171,13 +171,13 @@ class TestShpfyQueueEnqueueCollapse(TransactionCase):
         """A genuine duplicate delivery (SAME explicit source_event_id) that lands
         on a DONE line dedups to that line — never reprocesses, never duplicates
         (a webhook redelivery of an already-handled event)."""
-        first = self.Line._shpfy_enqueue(
+        first = self.Line._luumos_shopify_enqueue(
             self.instance, direction='inbound', external_id=ORDER_GID,
             payload={'rev': 1}, source_event_id='W1', trigger_source='webhook',
         )
         first.write({'state': 'done'})
 
-        again = self.Line._shpfy_enqueue(
+        again = self.Line._luumos_shopify_enqueue(
             self.instance, direction='inbound', external_id=ORDER_GID,
             payload={'rev': 1}, source_event_id='W1', trigger_source='webhook',
         )
@@ -189,14 +189,14 @@ class TestShpfyQueueEnqueueCollapse(TransactionCase):
         """Non-done terminal lines (a FAILED attempt) are still reset + retried by
         a manual re-request — only DONE lines are treated as immutable history, so
         this rule does not regress dead-letter retry-on-re-request."""
-        first = self.Line._shpfy_enqueue(
+        first = self.Line._luumos_shopify_enqueue(
             self.instance, direction='outbound',
             res_model='product.template', res_id=7,
             external_id=ORDER_GID, trigger_source='manual',
         )
         first.write({'state': 'dead_letter', 'attempt': 5, 'last_error': 'boom'})
 
-        again = self.Line._shpfy_enqueue(
+        again = self.Line._luumos_shopify_enqueue(
             self.instance, direction='outbound',
             res_model='product.template', res_id=7,
             external_id=ORDER_GID, trigger_source='manual',
@@ -209,23 +209,23 @@ class TestShpfyQueueEnqueueCollapse(TransactionCase):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyProcessSelected(TransactionCase):
+class TestLuumosShopifyProcessSelected(TransactionCase):
     """Batch 'Process Selected' now runs failed (dead_letter) lines too."""
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Process Selected Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'process-selected-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'process-selected-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        cls.Line = cls.env['shpfy.order.queue.line']
+        cls.Line = cls.env['luumos.shopify.order.queue.line']
 
     def _make_line(self, state, attempt=0):
-        line = self.Line._shpfy_enqueue(
+        line = self.Line._luumos_shopify_enqueue(
             self.instance, direction='inbound', external_id=ORDER_GID,
             payload={'topic': 'orders/updated'}, source_event_id=state,
             trigger_source='webhook',
@@ -239,9 +239,9 @@ class TestShpfyProcessSelected(TransactionCase):
         retry and run through the single-line path."""
         dl = self._make_line('dead_letter', attempt=5)
         called = []
-        with patch.object(type(dl), 'action_shpfy_process_now',
+        with patch.object(type(dl), 'action_luumos_shopify_process_now',
                           lambda self: called.extend(self.ids)):
-            dl.action_shpfy_process_selected()
+            dl.action_luumos_shopify_process_selected()
         self.assertIn(dl.id, called, 'dead_letter line must be processed, not skipped')
         self.assertEqual(dl.attempt, 0, 'dead_letter attempt reset for a fair retry')
         self.assertFalse(dl.last_error)
@@ -250,8 +250,8 @@ class TestShpfyProcessSelected(TransactionCase):
         """A deliberately cancelled line stays skipped (use Replay to revive)."""
         c = self._make_line('cancelled')
         called = []
-        with patch.object(type(c), 'action_shpfy_process_now',
+        with patch.object(type(c), 'action_luumos_shopify_process_now',
                           lambda self: called.extend(self.ids)):
-            c.action_shpfy_process_selected()
+            c.action_luumos_shopify_process_selected()
         self.assertNotIn(c.id, called, 'cancelled line must be skipped')
         self.assertEqual(c.state, 'cancelled')

@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """Tests for the status fields behind Shopify > Records (18.0.2.41.0).
 
-* ``sale.order.shpfy_return_status`` — derived from the order's Shopify
+* ``sale.order.luumos_shopify_return_status`` — derived from the order's Shopify
   return transfers (incoming pickings with a Shopify Return ID).
-* ``stock.picking.shpfy_delivery_kind`` — replacement / exchange resolved at
+* ``stock.picking.luumos_shopify_delivery_kind`` — replacement / exchange resolved at
   runtime through satellite-module fields; here (satellites absent) every
   picking is ``standard`` and the search for the other kinds is empty.
 """
@@ -11,15 +11,15 @@ from odoo.tests import TransactionCase, tagged
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyRecordsStatus(TransactionCase):
+class TestLuumosShopifyRecordsStatus(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Records Status Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'records-status-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'records-status-test.myshopify.com',
             'state': 'active',
         })
         cls.partner = cls.env['res.partner'].create({'name': 'Records Customer'})
@@ -27,7 +27,7 @@ class TestShpfyRecordsStatus(TransactionCase):
             [('company_id', '=', cls.env.company.id)], limit=1)
         cls.order = cls.env['sale.order'].create({
             'partner_id': cls.partner.id,
-            'shpfy_instance_id': cls.instance.id,
+            'luumos_shopify_instance_id': cls.instance.id,
         })
         cls.group = cls.env['procurement.group'].create({
             'name': cls.order.name, 'sale_id': cls.order.id,
@@ -68,28 +68,28 @@ class TestShpfyRecordsStatus(TransactionCase):
     # ---- return status ------------------------------------------------- #
 
     def test_no_return_picking_means_no_return(self):
-        self.assertEqual(self.order.shpfy_return_status, 'NO_RETURN')
+        self.assertEqual(self.order.luumos_shopify_return_status, 'NO_RETURN')
         self._picking(incoming=False)  # a plain delivery does not count
-        self.assertEqual(self.order.shpfy_return_status, 'NO_RETURN')
+        self.assertEqual(self.order.luumos_shopify_return_status, 'NO_RETURN')
 
     def test_open_return_is_requested_then_returned_when_done(self):
-        ret = self._picking(shpfy_return_id='gid://shopify/Return/1')
+        ret = self._picking(luumos_shopify_return_id='gid://shopify/Return/1')
         self.assertIn(ret, self.order.picking_ids)
         self.assertEqual(ret.sale_id, self.order)
-        self.assertEqual(self.order.shpfy_return_status, 'RETURN_REQUESTED')
+        self.assertEqual(self.order.luumos_shopify_return_status, 'RETURN_REQUESTED')
         self._set_state(ret, 'done')
-        self.assertEqual(self.order.shpfy_return_status, 'RETURNED')
+        self.assertEqual(self.order.luumos_shopify_return_status, 'RETURNED')
 
     def test_mixed_returns_are_in_progress_and_cancelled_ignored(self):
-        first = self._picking(shpfy_return_id='gid://shopify/Return/2')
-        second = self._picking(shpfy_return_id='gid://shopify/Return/3')
+        first = self._picking(luumos_shopify_return_id='gid://shopify/Return/2')
+        second = self._picking(luumos_shopify_return_id='gid://shopify/Return/3')
         self._set_state(first, 'done')
-        self.assertEqual(self.order.shpfy_return_status, 'IN_PROGRESS')
+        self.assertEqual(self.order.luumos_shopify_return_status, 'IN_PROGRESS')
         self._set_state(second, 'cancel')
-        self.assertEqual(self.order.shpfy_return_status, 'RETURNED',
+        self.assertEqual(self.order.luumos_shopify_return_status, 'RETURNED',
                          'a cancelled return transfer must not count')
         self._set_state(first, 'cancel')
-        self.assertEqual(self.order.shpfy_return_status, 'NO_RETURN')
+        self.assertEqual(self.order.luumos_shopify_return_status, 'NO_RETURN')
 
     # ---- payment stamps ------------------------------------------------ #
 
@@ -101,28 +101,28 @@ class TestShpfyRecordsStatus(TransactionCase):
             'payment_type': 'inbound', 'partner_type': 'customer',
             'journal_id': journal.id,
         })
-        self.assertFalse(payment.shpfy_initial_sync_date)
-        payment._shpfy_stamp_sync()
-        initial = payment.shpfy_initial_sync_date
+        self.assertFalse(payment.luumos_shopify_initial_sync_date)
+        payment._luumos_shopify_stamp_sync()
+        initial = payment.luumos_shopify_initial_sync_date
         self.assertTrue(initial)
-        self.assertEqual(payment.shpfy_last_sync_date, initial)
-        payment._shpfy_stamp_sync()
-        self.assertEqual(payment.shpfy_initial_sync_date, initial, 'initial is set once')
+        self.assertEqual(payment.luumos_shopify_last_sync_date, initial)
+        payment._luumos_shopify_stamp_sync()
+        self.assertEqual(payment.luumos_shopify_initial_sync_date, initial, 'initial is set once')
 
     # ---- delivery kind ------------------------------------------------- #
 
     def test_delivery_kind_defaults_to_standard(self):
         picking = self._picking(incoming=False)
-        self.assertEqual(picking.shpfy_delivery_kind, 'standard')
+        self.assertEqual(picking.luumos_shopify_delivery_kind, 'standard')
 
     def test_delivery_kind_search_is_safe_without_satellites(self):
         picking = self._picking(incoming=False)
         Picking = self.env['stock.picking']
-        self.assertIn(picking, Picking.search([('shpfy_delivery_kind', '=', 'standard')]))
-        self.assertIn(picking, Picking.search([('shpfy_delivery_kind', '!=', 'exchange')]))
-        kinds = Picking._shpfy_delivery_kind_domains()
+        self.assertIn(picking, Picking.search([('luumos_shopify_delivery_kind', '=', 'standard')]))
+        self.assertIn(picking, Picking.search([('luumos_shopify_delivery_kind', '!=', 'exchange')]))
+        kinds = Picking._luumos_shopify_delivery_kind_domains()
         for kind in ('replacement', 'exchange'):
-            found = Picking.search([('shpfy_delivery_kind', '=', kind)])
+            found = Picking.search([('luumos_shopify_delivery_kind', '=', kind)])
             if kinds[kind] is None:
                 self.assertFalse(found, '%s must be empty when its module is absent' % kind)
             else:

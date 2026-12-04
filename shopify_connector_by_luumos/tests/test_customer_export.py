@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """Customer EXPORT (Odoo → Shopify) tests.
 
-Network-free: ``shpfy.instance._shpfy_get_client`` is monkeypatched to a fake
+Network-free: ``luumos.shopify.instance._luumos_shopify_get_client`` is monkeypatched to a fake
 recording client whose ``execute`` answers customerCreate / customerUpdate and
 the CUSTOMER_SEARCH_BY_EMAIL query from scripted data, so ``_process_outbound``
 runs end-to-end (create-vs-update-vs-search decision → input build → GID storage
 → stamp) without a live Shopify client.
 
-Every queue line is created against a real header (shpfy_queue_id is
-required=True) and passes shpfy_instance_id.
+Every queue line is created against a real header (luumos_shopify_queue_id is
+required=True) and passes luumos_shopify_instance_id.
 """
 from odoo.tests import TransactionCase, tagged
 
@@ -80,18 +80,18 @@ class _FakeClient:
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyCustomerExport(TransactionCase):
+class TestLuumosShopifyCustomerExport(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Customer Export Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'customer-export-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'customer-export-test.myshopify.com',
             'state': 'active',
         })
-        cls.ExternalId = cls.env['shpfy.external.id']
+        cls.ExternalId = cls.env['luumos.shopify.external.id']
         cls.country_ch = cls.env.ref('base.ch')
 
     # -- helpers ------------------------------------------------------- #
@@ -111,12 +111,12 @@ class TestShpfyCustomerExport(TransactionCase):
         return self.env['res.partner'].create(vals)
 
     def _make_line(self, partner, external_id=None):
-        queue = self.env['shpfy.customer.queue'].create({
-            'shpfy_instance_id': self.instance.id,
+        queue = self.env['luumos.shopify.customer.queue'].create({
+            'luumos_shopify_instance_id': self.instance.id,
         })
-        return self.env['shpfy.customer.queue.line'].create({
-            'shpfy_queue_id': queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.customer.queue.line'].create({
+            'luumos_shopify_queue_id': queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'customer',
             'direction': 'outbound',
             'res_model': 'res.partner',
@@ -134,7 +134,7 @@ class TestShpfyCustomerExport(TransactionCase):
         }
 
     def _patch_client(self, fake):
-        self.patch(type(self.instance), '_shpfy_get_client', lambda self: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda self: fake)
 
     # -- tests --------------------------------------------------------- #
 
@@ -171,20 +171,20 @@ class TestShpfyCustomerExport(TransactionCase):
 
         # Customer GID stored on partner + external.id mapping + stamped.
         partner.invalidate_recordset()
-        self.assertEqual(partner.shpfy_external_id, CUSTOMER_GID)
-        self.assertEqual(partner.shpfy_instance_id, self.instance)
-        self.assertTrue(partner.shpfy_initial_sync_date)
-        self.assertTrue(partner.shpfy_last_sync_date)
+        self.assertEqual(partner.luumos_shopify_external_id, CUSTOMER_GID)
+        self.assertEqual(partner.luumos_shopify_instance_id, self.instance)
+        self.assertTrue(partner.luumos_shopify_initial_sync_date)
+        self.assertTrue(partner.luumos_shopify_last_sync_date)
         self.assertEqual(
-            self.ExternalId._shpfy_resolve(self.instance, 'customer', CUSTOMER_GID),
+            self.ExternalId._luumos_shopify_resolve(self.instance, 'customer', CUSTOMER_GID),
             partner,
         )
 
     def test_export_update_existing_gid(self):
-        """partner.shpfy_external_id set → customerUpdate carrying that GID; no
+        """partner.luumos_shopify_external_id set → customerUpdate carrying that GID; no
         email search; no addresses on the update input."""
-        partner = self._make_partner(shpfy_external_id=CUSTOMER_GID)
-        self.ExternalId._shpfy_set(self.instance, partner, 'customer', CUSTOMER_GID)
+        partner = self._make_partner(luumos_shopify_external_id=CUSTOMER_GID)
+        self.ExternalId._luumos_shopify_set(self.instance, partner, 'customer', CUSTOMER_GID)
         fake = _FakeClient(customer=self._customer_node())
         self._patch_client(fake)
         line = self._make_line(partner, external_id=CUSTOMER_GID)
@@ -220,9 +220,9 @@ class TestShpfyCustomerExport(TransactionCase):
         self.assertEqual(update_calls[0][1]['input']['id'], FOUND_GID)
 
         partner.invalidate_recordset()
-        self.assertEqual(partner.shpfy_external_id, FOUND_GID)
+        self.assertEqual(partner.luumos_shopify_external_id, FOUND_GID)
         self.assertEqual(
-            self.ExternalId._shpfy_resolve(self.instance, 'customer', FOUND_GID),
+            self.ExternalId._luumos_shopify_resolve(self.instance, 'customer', FOUND_GID),
             partner,
         )
 
@@ -250,25 +250,25 @@ class TestShpfyCustomerExport(TransactionCase):
         customer_input = fake.op_calls('customerCreate')[0][1]['input']
         self.assertEqual(len(customer_input['addresses']), 2)  # own + child.
 
-        # On CREATE the main partner keeps the CUSTOMER GID in shpfy_external_id
-        # and its OWN (default) address GID lands in shpfy_address_gid; the child
-        # address GID lands in the child's shpfy_external_id.
+        # On CREATE the main partner keeps the CUSTOMER GID in luumos_shopify_external_id
+        # and its OWN (default) address GID lands in luumos_shopify_address_gid; the child
+        # address GID lands in the child's luumos_shopify_external_id.
         partner.invalidate_recordset()
         child.invalidate_recordset()
-        self.assertEqual(partner.shpfy_external_id, CUSTOMER_GID)
-        self.assertEqual(partner.shpfy_address_gid, ADDRESS_GIDS[0])
-        self.assertEqual(child.shpfy_external_id, ADDRESS_GIDS[1])
-        self.assertTrue(child.shpfy_last_sync_date)
+        self.assertEqual(partner.luumos_shopify_external_id, CUSTOMER_GID)
+        self.assertEqual(partner.luumos_shopify_address_gid, ADDRESS_GIDS[0])
+        self.assertEqual(child.luumos_shopify_external_id, ADDRESS_GIDS[1])
+        self.assertTrue(child.luumos_shopify_last_sync_date)
 
     # -- UPDATE-path per-address sync (dedicated mutations) ------------ #
 
     def test_export_update_syncs_existing_addresses(self):
-        """UPDATE path: main partner with shpfy_address_gid + a child with a
+        """UPDATE path: main partner with luumos_shopify_address_gid + a child with a
         MailingAddress GID → both go through customerAddressUpdate (never
         create), each carrying the parent customerId + its own addressId."""
         partner = self._make_partner(
-            shpfy_external_id=CUSTOMER_GID, shpfy_address_gid=ADDRESS_GIDS[0])
-        self.ExternalId._shpfy_set(self.instance, partner, 'customer', CUSTOMER_GID)
+            luumos_shopify_external_id=CUSTOMER_GID, luumos_shopify_address_gid=ADDRESS_GIDS[0])
+        self.ExternalId._luumos_shopify_set(self.instance, partner, 'customer', CUSTOMER_GID)
         child = self.env['res.partner'].create({
             'name': 'Ada Lovelace',
             'type': 'delivery',
@@ -277,7 +277,7 @@ class TestShpfyCustomerExport(TransactionCase):
             'city': 'Zurich',
             'zip': '8008',
             'country_id': self.country_ch.id,
-            'shpfy_external_id': ADDRESS_GIDS[1],
+            'luumos_shopify_external_id': ADDRESS_GIDS[1],
         })
         fake = _FakeClient(customer=self._customer_node())
         self._patch_client(fake)
@@ -304,10 +304,10 @@ class TestShpfyCustomerExport(TransactionCase):
         self.assertFalse(child_vars['setAsDefault'])
 
     def test_export_update_creates_new_addresses(self):
-        """UPDATE path: main partner without shpfy_address_gid + a new Odoo child
+        """UPDATE path: main partner without luumos_shopify_address_gid + a new Odoo child
         (no GID) → customerAddressCreate for both; returned GIDs get stored."""
-        partner = self._make_partner(shpfy_external_id=CUSTOMER_GID)
-        self.ExternalId._shpfy_set(self.instance, partner, 'customer', CUSTOMER_GID)
+        partner = self._make_partner(luumos_shopify_external_id=CUSTOMER_GID)
+        self.ExternalId._luumos_shopify_set(self.instance, partner, 'customer', CUSTOMER_GID)
         child = self.env['res.partner'].create({
             'name': 'Grace Hopper',
             'type': 'invoice',
@@ -332,19 +332,19 @@ class TestShpfyCustomerExport(TransactionCase):
         self.assertEqual(create_calls[0][1]['customerId'], CUSTOMER_GID)
         self.assertFalse(create_calls[1][1]['setAsDefault'])
 
-        # Returned GIDs stored: main → shpfy_address_gid, child → shpfy_external_id.
+        # Returned GIDs stored: main → luumos_shopify_address_gid, child → luumos_shopify_external_id.
         partner.invalidate_recordset()
         child.invalidate_recordset()
-        self.assertEqual(partner.shpfy_address_gid, NEW_ADDR_GID)
-        self.assertEqual(partner.shpfy_external_id, CUSTOMER_GID)  # unchanged.
-        self.assertEqual(child.shpfy_external_id, NEW_ADDR_GID)
-        self.assertTrue(child.shpfy_last_sync_date)
+        self.assertEqual(partner.luumos_shopify_address_gid, NEW_ADDR_GID)
+        self.assertEqual(partner.luumos_shopify_external_id, CUSTOMER_GID)  # unchanged.
+        self.assertEqual(child.luumos_shopify_external_id, NEW_ADDR_GID)
+        self.assertTrue(child.luumos_shopify_last_sync_date)
 
     def test_export_update_address_user_error_swallowed(self):
         """UPDATE path: a per-address userError is logged + skipped — the export
         still succeeds and the address GID is NOT stored."""
-        partner = self._make_partner(shpfy_external_id=CUSTOMER_GID)
-        self.ExternalId._shpfy_set(self.instance, partner, 'customer', CUSTOMER_GID)
+        partner = self._make_partner(luumos_shopify_external_id=CUSTOMER_GID)
+        self.ExternalId._luumos_shopify_set(self.instance, partner, 'customer', CUSTOMER_GID)
         fake = _FakeClient(
             customer=self._customer_node(),
             address_user_errors=[{'field': ['address', 'zip'], 'message': 'Zip is invalid'}],
@@ -360,11 +360,11 @@ class TestShpfyCustomerExport(TransactionCase):
 
         # Customer GID stored (export succeeded); no address GID captured.
         partner.invalidate_recordset()
-        self.assertEqual(partner.shpfy_external_id, CUSTOMER_GID)
-        self.assertFalse(partner.shpfy_address_gid)
-        # A shpfy.log warning was written for the skipped address.
-        log = self.env['shpfy.log'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
+        self.assertEqual(partner.luumos_shopify_external_id, CUSTOMER_GID)
+        self.assertFalse(partner.luumos_shopify_address_gid)
+        # A luumos.shopify.log warning was written for the skipped address.
+        log = self.env['luumos.shopify.log'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
             ('summary', '=', 'Customer address sync skipped'),
         ], limit=1)
         self.assertTrue(log)
@@ -383,4 +383,4 @@ class TestShpfyCustomerExport(TransactionCase):
             line._process_outbound()
         # Nothing stored when the mutation itself failed.
         partner.invalidate_recordset()
-        self.assertFalse(partner.shpfy_external_id)
+        self.assertFalse(partner.luumos_shopify_external_id)

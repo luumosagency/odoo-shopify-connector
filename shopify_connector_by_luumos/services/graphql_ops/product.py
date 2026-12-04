@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Product entity GraphQL operations.
 
-Fetch-by-GID used by shpfy.product.queue.line._shpfy_hydrate_query().
+Fetch-by-GID used by luumos.shopify.product.queue.line._luumos_shopify_hydrate_query().
 Captures inventoryItem.id per variant — the GID stock sync needs.
 Validated against the Shopify Admin GraphQL schema (2026-04).
 """
@@ -12,7 +12,7 @@ Validated against the Shopify Admin GraphQL schema (2026-04).
 # variants.nodes.inventoryItem.id is the GID stock sync needs;
 # media(first:1) per variant replaces the deprecated ProductVariant.image.
 PRODUCT_HYDRATE = """
-query shpfyProductById($id: ID!) {
+query luumosShopifyProductById($id: ID!) {
     product(id: $id) {
         id
         legacyResourceId
@@ -80,7 +80,7 @@ query shpfyProductById($id: ID!) {
 # product header + productOptions + variants + media in ONE idempotent call
 # (Admin API 2024-04+). CREATE = omit `input.id`; UPDATE = pass the stored
 # Product GID. `synchronous: true` returns the reconciled product (with its new
-# variant + media GIDs) inline so we can mirror them into shpfy.external.id the
+# variant + media GIDs) inline so we can mirror them into luumos.shopify.external.id the
 # same way the product import does.
 #
 # Validated against the live Admin GraphQL schema (2026-04) via shopify-dev-mcp
@@ -106,7 +106,7 @@ query shpfyProductById($id: ID!) {
 # write_products). Validated against the live Admin GraphQL schema (2026-04) via
 # shopify-dev-mcp `validate_graphql_codeblocks`.
 STAGED_UPLOADS_CREATE = """
-mutation shpfyStagedUploadsCreate($input: [StagedUploadInput!]!) {
+mutation luumosShopifyStagedUploadsCreate($input: [StagedUploadInput!]!) {
     stagedUploadsCreate(input: $input) {
         stagedTargets {
             url
@@ -119,7 +119,7 @@ mutation shpfyStagedUploadsCreate($input: [StagedUploadInput!]!) {
 """
 
 PRODUCT_SET = """
-mutation shpfyProductSet($input: ProductSetInput!, $synchronous: Boolean!) {
+mutation luumosShopifyProductSet($input: ProductSetInput!, $synchronous: Boolean!) {
     productSet(input: $input, synchronous: $synchronous) {
         product {
             id
@@ -149,7 +149,7 @@ mutation shpfyProductSet($input: ProductSetInput!, $synchronous: Boolean!) {
 # Publishing an already-published product is a server-side no-op (empty
 # userErrors), so this stays idempotent. Requires scope: write_publications.
 PRODUCT_PUBLISH = """
-mutation shpfyPublishablePublish($id: ID!, $input: [PublicationInput!]!) {
+mutation luumosShopifyPublishablePublish($id: ID!, $input: [PublicationInput!]!) {
     publishablePublish(id: $id, input: $input) {
         publishable {
             resourcePublicationsCount { count }
@@ -162,7 +162,7 @@ mutation shpfyPublishablePublish($id: ID!, $input: [PublicationInput!]!) {
 # Storefront link after a first publish: productSet answers before the publish,
 # so its own onlineStoreUrl is still null at that point.
 PRODUCT_ONLINE_STORE_URL = """
-query shpfyProductOnlineStoreUrl($id: ID!) {
+query luumosShopifyProductOnlineStoreUrl($id: ID!) {
     product(id: $id) { onlineStoreUrl }
 }
 """
@@ -173,7 +173,7 @@ query shpfyProductOnlineStoreUrl($id: ID!) {
 # it still resolves on 2026-04 and this keeps us forward-compatible. Requires
 # scope: read_publications.
 PUBLICATIONS_QUERY = """
-query shpfyPublications {
+query luumosShopifyPublications {
     publications(first: 25) {
         nodes { id name catalog { title } }
     }

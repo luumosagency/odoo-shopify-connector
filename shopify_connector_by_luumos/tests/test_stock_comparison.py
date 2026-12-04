@@ -60,34 +60,34 @@ class _FakeClient:
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyStockComparison(TransactionCase):
+class TestLuumosShopifyStockComparison(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Stock Compare Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'stock-compare.myshopify.com',
+            'luumos_shopify_shop_domain': 'stock-compare.myshopify.com',
             'state': 'active',
-            'shpfy_stock_field': 'qty_available',
+            'luumos_shopify_stock_field': 'qty_available',
         })
         cls.wh_a = cls.env['stock.warehouse'].create({
             'name': 'Compare A', 'code': 'CMPA', 'company_id': cls.env.company.id})
         cls.wh_b = cls.env['stock.warehouse'].create({
             'name': 'Compare B', 'code': 'CMPB', 'company_id': cls.env.company.id})
-        Mapping = cls.env['shpfy.location.mapping']
+        Mapping = cls.env['luumos.shopify.location.mapping']
         cls.map_a = Mapping.create({
-            'shpfy_instance_id': cls.instance.id, 'shpfy_location_id': LOC_A,
-            'shpfy_location_name': 'Shop A', 'warehouse_id': cls.wh_a.id})
+            'luumos_shopify_instance_id': cls.instance.id, 'luumos_shopify_location_id': LOC_A,
+            'luumos_shopify_location_name': 'Shop A', 'warehouse_id': cls.wh_a.id})
         cls.map_b = Mapping.create({
-            'shpfy_instance_id': cls.instance.id, 'shpfy_location_id': LOC_B,
-            'shpfy_location_name': 'Shop B', 'warehouse_id': cls.wh_b.id})
+            'luumos_shopify_instance_id': cls.instance.id, 'luumos_shopify_location_id': LOC_B,
+            'luumos_shopify_location_name': 'Shop B', 'warehouse_id': cls.wh_b.id})
         Variant = cls.env['product.product']
         cls.v_match, cls.v_more, cls.v_only, cls.v_untracked = (
             Variant.create({'name': name, 'type': 'consu', 'is_storable': True,
-                            'default_code': sku, 'shpfy_inventory_item_id': item})
+                            'default_code': sku, 'luumos_shopify_inventory_item_id': item})
             for name, sku, item in (
                 ('Match Shoe', 'CMP-MATCH', ITEM_MATCH),
                 ('More Shoe', 'CMP-MORE', ITEM_ODOO_MORE),
@@ -106,7 +106,7 @@ class TestShpfyStockComparison(TransactionCase):
         })._apply_inventory()
 
     def _patch(self, client):
-        self.patch(type(self.instance), '_shpfy_get_client', lambda _self: client)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda _self: client)
 
     def _shop_a(self):
         return [[
@@ -124,7 +124,7 @@ class TestShpfyStockComparison(TransactionCase):
 
     def test_each_difference_is_written_with_its_side(self):
         self._patch(_FakeClient({LOC_A: self._shop_a()}))
-        result = self.instance._shpfy_compare_location(self.map_a)
+        result = self.instance._luumos_shopify_compare_location(self.map_a)
 
         rows = self._ours(result)
         self.assertNotIn('CMP-MATCH', rows, 'a match is counted, not written')
@@ -145,13 +145,13 @@ class TestShpfyStockComparison(TransactionCase):
 
     def test_shopify_holding_more_is_its_own_status(self):
         self._patch(_FakeClient({LOC_A: [[_level(ITEM_MATCH, 10)]]}))
-        rows = self._ours(self.instance._shpfy_compare_location(self.map_a))
+        rows = self._ours(self.instance._luumos_shopify_compare_location(self.map_a))
         self.assertEqual(rows['CMP-MATCH']['status'], 'More in Shopify')
         self.assertEqual(rows['CMP-MATCH']['difference'], 6)
 
     def test_every_location_gets_its_own_csv(self):
         self._patch(_FakeClient({LOC_A: self._shop_a(), LOC_B: [[_level(ITEM_MATCH, 1)]]}))
-        self.instance._shpfy_stock_comparison_run()
+        self.instance._luumos_shopify_stock_comparison_run()
 
         message = self.instance.message_ids[:1]
         names = message.attachment_ids.mapped('name')
@@ -163,35 +163,35 @@ class TestShpfyStockComparison(TransactionCase):
         ours = [r for r in rows if r['sku'] == 'CMP-MATCH']
         self.assertEqual(ours[0]['status'], 'More in Shopify',
                          'Shop B has no Odoo stock for it')
-        self.assertTrue(self.instance.shpfy_last_stock_check_summary.startswith('DIFFERENCES'))
-        self.assertIn('Shop A', self.instance.shpfy_last_stock_check_summary)
-        self.assertTrue(self.map_a.shpfy_last_stock_check_summary.startswith('DIFFERENCES'))
-        self.assertTrue(self.map_a.shpfy_last_stock_check_at)
+        self.assertTrue(self.instance.luumos_shopify_last_stock_check_summary.startswith('DIFFERENCES'))
+        self.assertIn('Shop A', self.instance.luumos_shopify_last_stock_check_summary)
+        self.assertTrue(self.map_a.luumos_shopify_last_stock_check_summary.startswith('DIFFERENCES'))
+        self.assertTrue(self.map_a.luumos_shopify_last_stock_check_at)
 
     def test_a_failed_location_does_not_stop_the_others(self):
         self._patch(_FakeClient({LOC_B: [[_level(ITEM_MATCH, 1)]]}, fail=(LOC_A,)))
-        with self.assertLogs('odoo.addons.shopify_connector_by_luumos.models.shpfy_stock_comparison',
+        with self.assertLogs('odoo.addons.shopify_connector_by_luumos.models.luumos_shopify_stock_comparison',
                              level='ERROR'):
-            self.instance._shpfy_stock_comparison_run()
+            self.instance._luumos_shopify_stock_comparison_run()
 
-        self.assertTrue(self.map_a.shpfy_last_stock_check_summary.startswith('FAILED'))
-        self.assertIn('throttled', self.map_a.shpfy_last_stock_check_summary)
-        self.assertTrue(self.map_b.shpfy_last_stock_check_summary.startswith('DIFFERENCES'))
-        self.assertTrue(self.instance.shpfy_last_stock_check_summary.startswith('FAILED'))
+        self.assertTrue(self.map_a.luumos_shopify_last_stock_check_summary.startswith('FAILED'))
+        self.assertIn('throttled', self.map_a.luumos_shopify_last_stock_check_summary)
+        self.assertTrue(self.map_b.luumos_shopify_last_stock_check_summary.startswith('DIFFERENCES'))
+        self.assertTrue(self.instance.luumos_shopify_last_stock_check_summary.startswith('FAILED'))
 
     def test_the_button_queues_the_one_shot_cron(self):
-        cron = self.env.ref('shopify_connector_by_luumos.ir_cron_shpfy_stock_comparison')
+        cron = self.env.ref('shopify_connector_by_luumos.ir_cron_luumos_shopify_stock_comparison')
         self.assertFalse(cron.active)
-        self.instance.action_shpfy_compare_stock()
+        self.instance.action_luumos_shopify_compare_stock()
         self.assertTrue(cron.active)
 
     def test_the_cron_switches_itself_off(self):
-        cron = self.env.ref('shopify_connector_by_luumos.ir_cron_shpfy_stock_comparison')
+        cron = self.env.ref('shopify_connector_by_luumos.ir_cron_luumos_shopify_stock_comparison')
         notified = []
         self.patch(type(self.env['ir.cron']), '_notify_progress',
                    lambda _self, **kw: notified.append(kw))
         self._patch(_FakeClient({}))
-        self.env['shpfy.instance']._shpfy_cron_stock_comparison()
+        self.env['luumos.shopify.instance']._luumos_shopify_cron_stock_comparison()
         self.assertTrue(notified and notified[0]['deactivate'])
-        self.assertTrue(self.instance.shpfy_last_stock_check_summary)
+        self.assertTrue(self.instance.luumos_shopify_last_stock_check_summary)
         self.assertFalse(cron.active)

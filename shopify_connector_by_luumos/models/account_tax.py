@@ -7,7 +7,7 @@ only while the company has ONE sale tax per rate-and-inclusion pair. The moment
 two exist — the same 8.1% included posting to different accounts, say — the
 facts stop identifying anything and the importer is guessing.
 
-``shpfy_tax_code`` removes the guess: stamp the Shopify tax line's identity on
+``luumos_shopify_tax_code`` removes the guess: stamp the Shopify tax line's identity on
 the Odoo tax that should carry it, and the importer matches on that first.
 
 It is deliberately NOT the tax NAME. Matching on a generated name means
@@ -26,7 +26,7 @@ _WHITESPACE = re.compile(r'\s+')
 class AccountTax(models.Model):
     _inherit = 'account.tax'
 
-    shpfy_tax_code = fields.Char(
+    luumos_shopify_tax_code = fields.Char(
         string='Shopify Tax Code',
         index=True,
         copy=False,
@@ -42,16 +42,16 @@ class AccountTax(models.Model):
              'is safe.',
     )
 
-    shpfy_initial_sync_date = fields.Datetime(
+    luumos_shopify_initial_sync_date = fields.Datetime(
         string='Shopify Initial Sync', readonly=True, copy=False,
         help='When an imported Shopify order first resolved to this tax.')
-    shpfy_last_sync_date = fields.Datetime(
+    luumos_shopify_last_sync_date = fields.Datetime(
         string='Shopify Last Sync', readonly=True, copy=False,
         help='Most recent time an imported Shopify order resolved to this tax. '
              'A tax that Shopify orders no longer land on stops moving here, '
              'which is how you spot one that can be archived.')
 
-    def _shpfy_stamp_sync(self):
+    def _luumos_shopify_stamp_sync(self):
         """Record the initial (first time only) + last sync timestamps.
 
         Without them the tax mapping is invisible after the fact — nothing on
@@ -65,9 +65,9 @@ class AccountTax(models.Model):
         """
         now = fields.Datetime.now()
         for rec in self:
-            vals = {'shpfy_last_sync_date': now}
-            if not rec.shpfy_initial_sync_date:
-                vals['shpfy_initial_sync_date'] = now
+            vals = {'luumos_shopify_last_sync_date': now}
+            if not rec.luumos_shopify_initial_sync_date:
+                vals['luumos_shopify_initial_sync_date'] = now
             rec.sudo().write(vals)
         return True
 
@@ -76,7 +76,7 @@ class AccountTax(models.Model):
     # ------------------------------------------------------------------ #
 
     @staticmethod
-    def _shpfy_normalize_tax_code(code):
+    def _luumos_shopify_normalize_tax_code(code):
         """Canonical form of a tax code: trimmed, collapsed, lower-case.
 
         Stored normalised rather than matched with ``=ilike`` on purpose: an
@@ -88,7 +88,7 @@ class AccountTax(models.Model):
         return _WHITESPACE.sub(' ', str(code).strip()).lower() or False
 
     @api.model
-    def _shpfy_build_tax_code(self, title, rate, taxes_included):
+    def _luumos_shopify_build_tax_code(self, title, rate, taxes_included):
         """The code a Shopify tax line resolves to.
 
         ``rate`` is a percentage (8.1), not Shopify's fraction (0.081).
@@ -98,14 +98,14 @@ class AccountTax(models.Model):
         silently booking the wrong VAT instead of failing over to a new tax.
         """
         rate_text = ('%.4f' % float(rate or 0.0)).rstrip('0').rstrip('.') or '0'
-        return self._shpfy_normalize_tax_code('%s|%s|%s' % (
+        return self._luumos_shopify_normalize_tax_code('%s|%s|%s' % (
             title or 'Shopify Tax',
             rate_text,
             'incl' if taxes_included else 'excl',
         ))
 
     @api.model
-    def _shpfy_find_by_tax_code(self, code, company):
+    def _luumos_shopify_find_by_tax_code(self, code, company):
         """The company's active sale tax carrying ``code``, or an empty record.
 
         Archived taxes are excluded: an archived tax must not keep claiming
@@ -114,7 +114,7 @@ class AccountTax(models.Model):
         if not code:
             return self.browse()
         return self.search([
-            ('shpfy_tax_code', '=', self._shpfy_normalize_tax_code(code)),
+            ('luumos_shopify_tax_code', '=', self._luumos_shopify_normalize_tax_code(code)),
             ('company_id', '=', company.id),
         ], limit=1)
 
@@ -125,30 +125,30 @@ class AccountTax(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
-            if 'shpfy_tax_code' in vals:
-                vals['shpfy_tax_code'] = self._shpfy_normalize_tax_code(
-                    vals['shpfy_tax_code'])
+            if 'luumos_shopify_tax_code' in vals:
+                vals['luumos_shopify_tax_code'] = self._luumos_shopify_normalize_tax_code(
+                    vals['luumos_shopify_tax_code'])
         return super().create(vals_list)
 
     def write(self, vals):
-        if 'shpfy_tax_code' in vals:
-            vals = dict(vals, shpfy_tax_code=self._shpfy_normalize_tax_code(
-                vals['shpfy_tax_code']))
+        if 'luumos_shopify_tax_code' in vals:
+            vals = dict(vals, luumos_shopify_tax_code=self._luumos_shopify_normalize_tax_code(
+                vals['luumos_shopify_tax_code']))
         return super().write(vals)
 
-    @api.constrains('shpfy_tax_code', 'company_id')
-    def _shpfy_check_tax_code_unique(self):
+    @api.constrains('luumos_shopify_tax_code', 'company_id')
+    def _luumos_shopify_check_tax_code_unique(self):
         """One code, one tax — otherwise the mapping guesses again.
 
         Archived taxes count: an archived duplicate would surface the collision
         only later, when somebody unarchives it.
         """
         for tax in self:
-            if not tax.shpfy_tax_code:
+            if not tax.luumos_shopify_tax_code:
                 continue
             duplicate = self.with_context(active_test=False).search([
                 ('id', '!=', tax.id),
-                ('shpfy_tax_code', '=', tax.shpfy_tax_code),
+                ('luumos_shopify_tax_code', '=', tax.luumos_shopify_tax_code),
                 ('company_id', '=', tax.company_id.id),
             ], limit=1)
             if duplicate:
@@ -156,5 +156,5 @@ class AccountTax(models.Model):
                     'Shopify tax code "%(code)s" is already used by tax '
                     '"%(other)s". A code must identify exactly one tax, '
                     'otherwise imported orders would still have to guess.',
-                    code=tax.shpfy_tax_code, other=duplicate.display_name,
+                    code=tax.luumos_shopify_tax_code, other=duplicate.display_name,
                 ))

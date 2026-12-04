@@ -5,7 +5,7 @@ A warehouse bridge sends open deliveries to the warehouse. A Shopify order
 imported ALREADY FULFILLED has shipped outside it, so its delivery must never
 be sent.
 
-``_shpfy_flag_fulfilled_pickings`` stamps ``shpfy_fulfillment_id`` on the order's
+``_luumos_shopify_flag_fulfilled_pickings`` stamps ``luumos_shopify_fulfillment_id`` on the order's
 open outgoing delivery in the OUTER import transaction — before the (savepoint,
 may-fail) validation — and a warehouse bridge skips pickings carrying that
 id. Stamping in the outer transaction is what makes the guard survive a
@@ -25,19 +25,19 @@ class TestFulfilled3plGuard(TransactionCase):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Fulfilled Warehouse Guard Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'fulfilled-warehouse-guard.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'fulfilled-warehouse-guard.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        order_queue = cls.env['shpfy.order.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        order_queue = cls.env['luumos.shopify.order.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
         # The import helpers live on the queue LINE, not the header.
-        cls.queue = cls.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': order_queue.id,
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': order_queue.id,
+            'luumos_shopify_instance_id': cls.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': 'gid://shopify/Order/9900000001',
@@ -53,7 +53,7 @@ class TestFulfilled3plGuard(TransactionCase):
         """A confirmed SO whose delivery is linked via the procurement group."""
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'order_line': [(0, 0, {
                 'product_id': self.product.id,
                 'product_uom_qty': 1,
@@ -71,17 +71,17 @@ class TestFulfilled3plGuard(TransactionCase):
         order = self._confirmed_order()
         picking = self._delivery(order)
         self.assertTrue(picking, 'confirm must create an outgoing delivery')
-        self.assertFalse(picking.shpfy_fulfillment_id)
+        self.assertFalse(picking.luumos_shopify_fulfillment_id)
 
         body = {'displayFulfillmentStatus': 'FULFILLED',
                 'fulfillments': [{'id': FULFILLMENT_GID, 'status': 'success'}]}
-        self.queue._shpfy_flag_fulfilled_pickings(self.instance, order, body)
+        self.queue._luumos_shopify_flag_fulfilled_pickings(self.instance, order, body)
 
         self.assertEqual(
-            picking.shpfy_fulfillment_id, FULFILLMENT_GID,
+            picking.luumos_shopify_fulfillment_id, FULFILLMENT_GID,
             'delivery must be stamped fulfilled-on-Shopify so the warehouse skips it')
         # And it is discoverable by the external-id map (returns/tracking + echo).
-        mapped = self.env['shpfy.external.id']._shpfy_resolve(
+        mapped = self.env['luumos.shopify.external.id']._luumos_shopify_resolve(
             self.instance, 'fulfillment', FULFILLMENT_GID)
         self.assertEqual(mapped, picking)
 
@@ -93,11 +93,11 @@ class TestFulfilled3plGuard(TransactionCase):
         self.assertNotIn(picking.state, ('done', 'cancel'),
                          'picking is still open at flag time')
 
-        self.queue._shpfy_flag_fulfilled_pickings(
+        self.queue._luumos_shopify_flag_fulfilled_pickings(
             self.instance, order,
             {'fulfillments': [{'id': FULFILLMENT_GID, 'status': 'success'}]})
 
-        self.assertEqual(picking.shpfy_fulfillment_id, FULFILLMENT_GID)
+        self.assertEqual(picking.luumos_shopify_fulfillment_id, FULFILLMENT_GID)
         self.assertNotIn(picking.state, ('done', 'cancel'),
                          'flagging must not itself validate the delivery')
 
@@ -106,21 +106,21 @@ class TestFulfilled3plGuard(TransactionCase):
         order = self._confirmed_order()
         picking = self._delivery(order)
 
-        self.queue._shpfy_flag_fulfilled_pickings(
+        self.queue._luumos_shopify_flag_fulfilled_pickings(
             self.instance, order, {'fulfillments': []})
 
-        self.assertFalse(picking.shpfy_fulfillment_id)
+        self.assertFalse(picking.luumos_shopify_fulfillment_id)
 
     def test_cancelled_fulfillment_is_ignored(self):
         """A cancelled fulfillment is not a real ship — do not flag the delivery."""
         order = self._confirmed_order()
         picking = self._delivery(order)
 
-        self.queue._shpfy_flag_fulfilled_pickings(
+        self.queue._luumos_shopify_flag_fulfilled_pickings(
             self.instance, order,
             {'fulfillments': [{'id': FULFILLMENT_GID, 'status': 'cancelled'}]})
 
-        self.assertFalse(picking.shpfy_fulfillment_id)
+        self.assertFalse(picking.luumos_shopify_fulfillment_id)
 
 
 INSURANCE_FULFILLMENT_GID = 'gid://shopify/Fulfillment/9900445566'
@@ -137,7 +137,7 @@ class TestInsuranceFulfillmentLeaves3pl(TestFulfilled3plGuard):
 
     def _goods_order(self):
         order = self._confirmed_order()
-        order.order_line.shpfy_line_id = GOODS_LINE_GID
+        order.order_line.luumos_shopify_line_id = GOODS_LINE_GID
         return order
 
     @staticmethod
@@ -152,9 +152,9 @@ class TestInsuranceFulfillmentLeaves3pl(TestFulfilled3plGuard):
                 'fulfillments': [self._fulfillment(
                     INSURANCE_FULFILLMENT_GID, INSURANCE_LINE_GID)]}
 
-        self.queue._shpfy_flag_fulfilled_pickings(self.instance, order, body)
+        self.queue._luumos_shopify_flag_fulfilled_pickings(self.instance, order, body)
 
-        self.assertFalse(picking.shpfy_fulfillment_id,
+        self.assertFalse(picking.luumos_shopify_fulfillment_id,
                          'an insurance-only fulfillment must not block the warehouse')
 
     def test_goods_fulfillment_wins_over_earlier_insurance_one(self):
@@ -165,9 +165,9 @@ class TestInsuranceFulfillmentLeaves3pl(TestFulfilled3plGuard):
             self._fulfillment(FULFILLMENT_GID, GOODS_LINE_GID),
         ]}
 
-        self.queue._shpfy_flag_fulfilled_pickings(self.instance, order, body)
+        self.queue._luumos_shopify_flag_fulfilled_pickings(self.instance, order, body)
 
-        self.assertEqual(picking.shpfy_fulfillment_id, FULFILLMENT_GID)
+        self.assertEqual(picking.luumos_shopify_fulfillment_id, FULFILLMENT_GID)
 
     def test_webhook_numeric_line_id_matches(self):
         order = self._goods_order()
@@ -175,9 +175,9 @@ class TestInsuranceFulfillmentLeaves3pl(TestFulfilled3plGuard):
         body = {'fulfillments': [{'id': FULFILLMENT_GID, 'status': 'success',
                                   'line_items': [{'id': 7700112233, 'quantity': 1}]}]}
 
-        self.queue._shpfy_flag_fulfilled_pickings(self.instance, order, body)
+        self.queue._luumos_shopify_flag_fulfilled_pickings(self.instance, order, body)
 
-        self.assertEqual(picking.shpfy_fulfillment_id, FULFILLMENT_GID)
+        self.assertEqual(picking.luumos_shopify_fulfillment_id, FULFILLMENT_GID)
 
     def test_one_fulfillment_is_linked_to_one_delivery_only(self):
         """Two open deliveries and a fulfillment without line items: the first
@@ -187,10 +187,10 @@ class TestInsuranceFulfillmentLeaves3pl(TestFulfilled3plGuard):
         second = first.copy()
         self.assertEqual(len(self._delivery(order)), 2)
 
-        self.queue._shpfy_flag_fulfilled_pickings(
+        self.queue._luumos_shopify_flag_fulfilled_pickings(
             self.instance, order,
             {'fulfillments': [{'id': FULFILLMENT_GID, 'status': 'success'}]})
 
-        stamped = self._delivery(order).filtered('shpfy_fulfillment_id')
+        stamped = self._delivery(order).filtered('luumos_shopify_fulfillment_id')
         self.assertEqual(len(stamped), 1)
         self.assertIn(second, self._delivery(order))

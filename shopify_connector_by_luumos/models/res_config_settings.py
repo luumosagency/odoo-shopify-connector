@@ -2,11 +2,11 @@
 from odoo import Command, _, api, fields, models
 from odoo.exceptions import UserError
 
-from .mixins.shpfy_queue_constants import SHPFY_READY_SYNCS
+from .mixins.luumos_shopify_queue_constants import LUUMOS_SHOPIFY_READY_SYNCS
 
 # Ordered list of the nine per-entity syncs. The Settings toggle field is
-# `shpfy_sync_<entity>`; the drain cron is `ir_cron_shpfy_drain_<entity>`.
-SHPFY_SYNC_ENTITIES = [
+# `luumos_shopify_sync_<entity>`; the drain cron is `ir_cron_luumos_shopify_drain_<entity>`.
+LUUMOS_SHOPIFY_SYNC_ENTITIES = [
     'order', 'fulfillment', 'return', 'refund', 'payment',
     'stock', 'product', 'customer', 'metafield',
     'order_removal', 'order_replacement', 'order_cancel',
@@ -18,15 +18,15 @@ class ResConfigSettings(models.TransientModel):
 
     # OAuth app credentials (Partner Dashboard custom-distribution app).
     # System-wide; one app installs into many shops via OAuth.
-    shpfy_oauth_client_id = fields.Char(
+    luumos_shopify_oauth_client_id = fields.Char(
         string='Shopify Client ID',
         config_parameter='shopify_connector_by_luumos.oauth_client_id',
     )
-    shpfy_oauth_client_secret = fields.Char(
+    luumos_shopify_oauth_client_secret = fields.Char(
         string='Shopify Client Secret',
         config_parameter='shopify_connector_by_luumos.oauth_client_secret',
     )
-    shpfy_oauth_scopes = fields.Char(
+    luumos_shopify_oauth_scopes = fields.Char(
         string='Requested Scopes',
         config_parameter='shopify_connector_by_luumos.oauth_scopes',
     )
@@ -34,14 +34,14 @@ class ResConfigSettings(models.TransientModel):
     # ---- Global sync activation toggles (one per queue) ----------------- #
     # Each gates both the enqueue hooks/webhook AND the per-entity drain cron.
     # Off by default — enable a sync explicitly before it runs. Combined with
-    # the per-instance shpfy_auto_sync_* flags (a sync runs only if both allow).
-    shpfy_sync_order = fields.Boolean(
+    # the per-instance luumos_shopify_auto_sync_* flags (a sync runs only if both allow).
+    luumos_shopify_sync_order = fields.Boolean(
         string='Sync Orders', config_parameter='shopify_connector_by_luumos.sync_order',
     )
-    shpfy_sync_fulfillment = fields.Boolean(
+    luumos_shopify_sync_fulfillment = fields.Boolean(
         string='Sync Fulfillments', config_parameter='shopify_connector_by_luumos.sync_fulfillment',
     )
-    shpfy_sync_return = fields.Boolean(
+    luumos_shopify_sync_return = fields.Boolean(
         string='Sync Returns', config_parameter='shopify_connector_by_luumos.sync_return',
         # The import only. The push back is gated per instance by
         # its "Send Returns to Shopify" settings and runs whatever this says,
@@ -49,37 +49,37 @@ class ResConfigSettings(models.TransientModel):
         help='Import returns created in Shopify. Returns going to Shopify '
              'follow the shop\'s "Send Returns to Shopify" settings instead.',
     )
-    shpfy_sync_refund = fields.Boolean(
+    luumos_shopify_sync_refund = fields.Boolean(
         string='Sync Refunds', config_parameter='shopify_connector_by_luumos.sync_refund',
     )
-    shpfy_sync_payment = fields.Boolean(
+    luumos_shopify_sync_payment = fields.Boolean(
         string='Sync Payments', config_parameter='shopify_connector_by_luumos.sync_payment',
     )
-    shpfy_sync_stock = fields.Boolean(
+    luumos_shopify_sync_stock = fields.Boolean(
         string='Sync Stock', config_parameter='shopify_connector_by_luumos.sync_stock',
     )
-    shpfy_sync_product = fields.Boolean(
+    luumos_shopify_sync_product = fields.Boolean(
         string='Sync Products', config_parameter='shopify_connector_by_luumos.sync_product',
     )
-    shpfy_sync_customer = fields.Boolean(
+    luumos_shopify_sync_customer = fields.Boolean(
         string='Sync Customers', config_parameter='shopify_connector_by_luumos.sync_customer',
     )
-    shpfy_sync_metafield = fields.Boolean(
+    luumos_shopify_sync_metafield = fields.Boolean(
         string='Sync Metafields', config_parameter='shopify_connector_by_luumos.sync_metafield',
     )
-    shpfy_sync_order_removal = fields.Boolean(
+    luumos_shopify_sync_order_removal = fields.Boolean(
         string='Sync Order Removals',
         config_parameter='shopify_connector_by_luumos.sync_order_removal',
     )
-    shpfy_sync_order_replacement = fields.Boolean(
+    luumos_shopify_sync_order_replacement = fields.Boolean(
         string='Sync Order Replacements',
         config_parameter='shopify_connector_by_luumos.sync_order_replacement',
     )
-    shpfy_sync_order_cancel = fields.Boolean(
+    luumos_shopify_sync_order_cancel = fields.Boolean(
         string='Sync Order Cancels',
         config_parameter='shopify_connector_by_luumos.sync_order_cancel',
     )
-    shpfy_process_cancel_requests = fields.Boolean(
+    luumos_shopify_process_cancel_requests = fields.Boolean(
         string='Process Cancel Requests',
         config_parameter='shopify_connector_by_luumos.process_cancel_requests',
         help='Customers ask to cancel an order, or to remove items, in their '
@@ -91,33 +91,33 @@ class ResConfigSettings(models.TransientModel):
     # Several users: Many2many has no config_parameter support, so get_values /
     # set_values keep the ids comma-separated in the former one-user parameter
     # (an existing single id reads the same).
-    shpfy_cancel_activity_user_ids = fields.Many2many(
-        'res.users', 'shpfy_settings_cancel_todo_user_rel', 'config_id', 'user_id',
+    luumos_shopify_cancel_activity_user_ids = fields.Many2many(
+        'res.users', 'luumos_shopify_settings_cancel_todo_user_rel', 'config_id', 'user_id',
         string='Cancel To-Dos For',
         help='Each gets the To-Do when a cancellation or a lower quantity could not '
              'be applied because the warehouse is already picking the delivery (or '
              'could not be reached). Empty: the salesperson of the order.',
     )
 
-    # ---- Per-sync readiness (drives the UI lock; see SHPFY_READY_SYNCS) --- #
+    # ---- Per-sync readiness (drives the UI lock; see LUUMOS_SHOPIFY_READY_SYNCS) --- #
     # Readiness is STATIC (a code constant), so it's a `default` rather than a
     # compute: default_get populates it reliably every time the Settings form
     # opens. A context-only computed field did NOT reliably populate on the
     # transient settings record, so every toggle rendered locked as "not built".
     # A sync whose handler is not yet implemented cannot be enabled (its lines
     # would only dead-letter); the view binds each toggle's readonly state here.
-    shpfy_order_ready = fields.Boolean(default=lambda self: 'order' in SHPFY_READY_SYNCS)
-    shpfy_fulfillment_ready = fields.Boolean(default=lambda self: 'fulfillment' in SHPFY_READY_SYNCS)
-    shpfy_return_ready = fields.Boolean(default=lambda self: 'return' in SHPFY_READY_SYNCS)
-    shpfy_refund_ready = fields.Boolean(default=lambda self: 'refund' in SHPFY_READY_SYNCS)
-    shpfy_payment_ready = fields.Boolean(default=lambda self: 'payment' in SHPFY_READY_SYNCS)
-    shpfy_stock_ready = fields.Boolean(default=lambda self: 'stock' in SHPFY_READY_SYNCS)
-    shpfy_product_ready = fields.Boolean(default=lambda self: 'product' in SHPFY_READY_SYNCS)
-    shpfy_customer_ready = fields.Boolean(default=lambda self: 'customer' in SHPFY_READY_SYNCS)
-    shpfy_metafield_ready = fields.Boolean(default=lambda self: 'metafield' in SHPFY_READY_SYNCS)
-    shpfy_order_removal_ready = fields.Boolean(default=lambda self: 'order_removal' in SHPFY_READY_SYNCS)
-    shpfy_order_replacement_ready = fields.Boolean(default=lambda self: 'order_replacement' in SHPFY_READY_SYNCS)
-    shpfy_order_cancel_ready = fields.Boolean(default=lambda self: 'order_cancel' in SHPFY_READY_SYNCS)
+    luumos_shopify_order_ready = fields.Boolean(default=lambda self: 'order' in LUUMOS_SHOPIFY_READY_SYNCS)
+    luumos_shopify_fulfillment_ready = fields.Boolean(default=lambda self: 'fulfillment' in LUUMOS_SHOPIFY_READY_SYNCS)
+    luumos_shopify_return_ready = fields.Boolean(default=lambda self: 'return' in LUUMOS_SHOPIFY_READY_SYNCS)
+    luumos_shopify_refund_ready = fields.Boolean(default=lambda self: 'refund' in LUUMOS_SHOPIFY_READY_SYNCS)
+    luumos_shopify_payment_ready = fields.Boolean(default=lambda self: 'payment' in LUUMOS_SHOPIFY_READY_SYNCS)
+    luumos_shopify_stock_ready = fields.Boolean(default=lambda self: 'stock' in LUUMOS_SHOPIFY_READY_SYNCS)
+    luumos_shopify_product_ready = fields.Boolean(default=lambda self: 'product' in LUUMOS_SHOPIFY_READY_SYNCS)
+    luumos_shopify_customer_ready = fields.Boolean(default=lambda self: 'customer' in LUUMOS_SHOPIFY_READY_SYNCS)
+    luumos_shopify_metafield_ready = fields.Boolean(default=lambda self: 'metafield' in LUUMOS_SHOPIFY_READY_SYNCS)
+    luumos_shopify_order_removal_ready = fields.Boolean(default=lambda self: 'order_removal' in LUUMOS_SHOPIFY_READY_SYNCS)
+    luumos_shopify_order_replacement_ready = fields.Boolean(default=lambda self: 'order_replacement' in LUUMOS_SHOPIFY_READY_SYNCS)
+    luumos_shopify_order_cancel_ready = fields.Boolean(default=lambda self: 'order_cancel' in LUUMOS_SHOPIFY_READY_SYNCS)
 
     # ---- Order-import service products (make CREATE totals EXACT) ------- #
     # Instance-level "service" products the order-create handler uses to turn
@@ -125,7 +125,7 @@ class ResConfigSettings(models.TransientModel):
     # sale.order.line rows. Each is optional: when unset, the handler falls back to a note
     # line so nothing crashes. Stored as an ir.config_parameter (the Many2one
     # persists the product id as a string — expected for config_parameter).
-    shpfy_shipping_product_id = fields.Many2one(
+    luumos_shopify_shipping_product_id = fields.Many2one(
         'product.product',
         string='Shopify Shipping Product',
         config_parameter='shopify_connector_by_luumos.shipping_product_id',
@@ -135,7 +135,7 @@ class ResConfigSettings(models.TransientModel):
              'line on this product, with tax from the order fiscal position. '
              'When unset, shipping is recorded as a note line instead.',
     )
-    shpfy_giftcard_product_id = fields.Many2one(
+    luumos_shopify_giftcard_product_id = fields.Many2one(
         'product.product',
         string='Shopify Gift Card Product',
         config_parameter='shopify_connector_by_luumos.giftcard_product_id',
@@ -145,7 +145,7 @@ class ResConfigSettings(models.TransientModel):
              'order line on this product. When unset, the gift card is '
              'recorded as a note line instead.',
     )
-    shpfy_duty_product_id = fields.Many2one(
+    luumos_shopify_duty_product_id = fields.Many2one(
         'product.product',
         string='Shopify Duty Product',
         config_parameter='shopify_connector_by_luumos.duty_product_id',
@@ -154,7 +154,7 @@ class ResConfigSettings(models.TransientModel):
              'summed duty amount becomes a real order line on this product. '
              'When unset, duties are recorded as a note line instead.',
     )
-    shpfy_tip_product_id = fields.Many2one(
+    luumos_shopify_tip_product_id = fields.Many2one(
         'product.product',
         string='Shopify Tip Product',
         config_parameter='shopify_connector_by_luumos.tip_product_id',
@@ -163,7 +163,7 @@ class ResConfigSettings(models.TransientModel):
              'tip amount becomes a real order line on this product. When '
              'unset, a tip is recorded as a note line instead.',
     )
-    shpfy_rounding_product_id = fields.Many2one(
+    luumos_shopify_rounding_product_id = fields.Many2one(
         'product.product',
         string='Shopify Rounding Product',
         config_parameter='shopify_connector_by_luumos.rounding_product_id',
@@ -173,7 +173,7 @@ class ResConfigSettings(models.TransientModel):
              'Shopify charged. When unset, the drift is recorded as a note '
              'line instead.',
     )
-    shpfy_discount_product_id = fields.Many2one(
+    luumos_shopify_discount_product_id = fields.Many2one(
         'product.product',
         string='Shopify Discount Product',
         config_parameter='shopify_connector_by_luumos.discount_product_id',
@@ -190,7 +190,7 @@ class ResConfigSettings(models.TransientModel):
 
     # Payout / finance. Bank journal where imported Shopify payout
     # statements are posted; the payout importer raises if it's unset.
-    shpfy_settlement_journal_id = fields.Many2one(
+    luumos_shopify_settlement_journal_id = fields.Many2one(
         'account.journal',
         string='Payout Settlement Journal',
         config_parameter='shopify_connector_by_luumos.settlement_journal_id',
@@ -200,67 +200,67 @@ class ResConfigSettings(models.TransientModel):
     )
 
     # Auto-purge config.
-    is_shpfy_queue_delete = fields.Boolean(
+    is_luumos_shopify_queue_delete = fields.Boolean(
         string='Auto-Purge Done Queue Lines',
         config_parameter='shopify_connector_by_luumos.is_queue_delete',
     )
-    shpfy_product_queue_dlt = fields.Integer(
+    luumos_shopify_product_queue_dlt = fields.Integer(
         string='Product Queue Retention (days)',
         config_parameter='shopify_connector_by_luumos.shopify_product_queue_dlt',
         default=30,
     )
-    shpfy_order_queue_dlt = fields.Integer(
+    luumos_shopify_order_queue_dlt = fields.Integer(
         string='Order Queue Retention (days)',
         config_parameter='shopify_connector_by_luumos.shopify_order_queue_dlt',
         default=30,
     )
-    shpfy_inventory_queue_dlt = fields.Integer(
+    luumos_shopify_inventory_queue_dlt = fields.Integer(
         string='Inventory Queue Retention (days)',
         config_parameter='shopify_connector_by_luumos.shopify_inventory_queue_dlt',
         default=30,
     )
-    shpfy_fulfillment_queue_dlt = fields.Integer(
+    luumos_shopify_fulfillment_queue_dlt = fields.Integer(
         string='Fulfillment Queue Retention (days)',
         config_parameter='shopify_connector_by_luumos.shopify_fulfillment_queue_dlt',
         default=30,
     )
-    shpfy_return_queue_dlt = fields.Integer(
+    luumos_shopify_return_queue_dlt = fields.Integer(
         string='Return Queue Retention (days)',
         config_parameter='shopify_connector_by_luumos.shopify_return_queue_dlt',
         default=30,
     )
-    shpfy_metafield_queue_dlt = fields.Integer(
+    luumos_shopify_metafield_queue_dlt = fields.Integer(
         string='Metafield Queue Retention (days)',
         config_parameter='shopify_connector_by_luumos.shopify_metafield_queue_dlt',
         default=30,
     )
-    shpfy_customer_queue_dlt = fields.Integer(
+    luumos_shopify_customer_queue_dlt = fields.Integer(
         string='Customer Queue Retention (days)',
         config_parameter='shopify_connector_by_luumos.shopify_customer_queue_dlt',
         default=30,
     )
-    shpfy_refund_queue_dlt = fields.Integer(
+    luumos_shopify_refund_queue_dlt = fields.Integer(
         string='Refund Queue Retention (days)',
         config_parameter='shopify_connector_by_luumos.shopify_refund_queue_dlt',
         default=30,
     )
-    shpfy_payment_queue_dlt = fields.Integer(
+    luumos_shopify_payment_queue_dlt = fields.Integer(
         string='Payment Queue Retention (days)',
         config_parameter='shopify_connector_by_luumos.shopify_payment_queue_dlt',
         default=30,
     )
 
-    is_shpfy_logs_delete = fields.Boolean(
+    is_luumos_shopify_logs_delete = fields.Boolean(
         string='Auto-Purge Logs',
         config_parameter='shopify_connector_by_luumos.is_logs_delete',
     )
-    shpfy_logs_dlt = fields.Integer(
+    luumos_shopify_logs_dlt = fields.Integer(
         string='Logs Retention (days)',
         config_parameter='shopify_connector_by_luumos.shopify_logs_dlt',
         default=60,
     )
 
-    is_shpfy_changelog_delete = fields.Boolean(
+    is_luumos_shopify_changelog_delete = fields.Boolean(
         string='Auto-Purge Changelog Entries',
         config_parameter='shopify_connector_by_luumos.is_changelog_delete',
         help='When enabled, the daily purge cron deletes changelog entries '
@@ -268,20 +268,20 @@ class ResConfigSettings(models.TransientModel):
              'breaking-change, and entries affecting a pinned API version '
              'are never auto-deleted regardless of age.',
     )
-    shpfy_changelog_dlt = fields.Integer(
+    luumos_shopify_changelog_dlt = fields.Integer(
         string='Changelog Retention (days)',
         config_parameter='shopify_connector_by_luumos.shopify_changelog_dlt',
         default=90,
     )
 
-    is_shpfy_execution_log_delete = fields.Boolean(
+    is_luumos_shopify_execution_log_delete = fields.Boolean(
         string='Auto-Purge Execution Log',
         config_parameter='shopify_connector_by_luumos.is_execution_log_delete',
         help='When enabled, the daily purge cron deletes execution-log entries '
              '(per-API-call records) older than the configured retention. '
              'These accumulate fast — one row per Shopify call.',
     )
-    shpfy_execution_log_dlt = fields.Integer(
+    luumos_shopify_execution_log_dlt = fields.Integer(
         string='Execution Log Retention (days)',
         config_parameter='shopify_connector_by_luumos.shopify_execution_log_dlt',
         default=14,
@@ -294,8 +294,8 @@ class ResConfigSettings(models.TransientModel):
     @api.model
     def get_values(self):
         res = super().get_values()
-        users = self.env['sale.order']._shpfy_cancel_todo_users_setting()
-        res['shpfy_cancel_activity_user_ids'] = [Command.set(users.ids)]
+        users = self.env['sale.order']._luumos_shopify_cancel_todo_users_setting()
+        res['luumos_shopify_cancel_activity_user_ids'] = [Command.set(users.ids)]
         return res
 
     def set_values(self):
@@ -304,11 +304,11 @@ class ResConfigSettings(models.TransientModel):
         The per-entity Settings toggle is the single source of truth for that
         sync: enabling it activates the entity's drain cron, disabling it stops
         the cron. A sync whose handler is not implemented (not in
-        SHPFY_READY_SYNCS) cannot be turned on — its lines would only
+        LUUMOS_SHOPIFY_READY_SYNCS) cannot be turned on — its lines would only
         dead-letter — so we refuse it here as a backstop to the UI lock.
         """
-        for entity in SHPFY_SYNC_ENTITIES:
-            if self['shpfy_sync_%s' % entity] and entity not in SHPFY_READY_SYNCS:
+        for entity in LUUMOS_SHOPIFY_SYNC_ENTITIES:
+            if self['luumos_shopify_sync_%s' % entity] and entity not in LUUMOS_SHOPIFY_READY_SYNCS:
                 raise UserError(_(
                     "The '%s' sync can't be enabled yet — its queue handler "
                     "isn't implemented, so lines would dead-letter. It unlocks "
@@ -316,17 +316,17 @@ class ResConfigSettings(models.TransientModel):
                 ))
         res = super().set_values()
         self.env['ir.config_parameter'].sudo().set_param(
-            self.env['sale.order']._SHPFY_CANCEL_ACTIVITY_PARAM,
-            ','.join(str(i) for i in self.shpfy_cancel_activity_user_ids.ids) or False)
-        for entity in SHPFY_SYNC_ENTITIES:
+            self.env['sale.order']._LUUMOS_SHOPIFY_CANCEL_ACTIVITY_PARAM,
+            ','.join(str(i) for i in self.luumos_shopify_cancel_activity_user_ids.ids) or False)
+        for entity in LUUMOS_SHOPIFY_SYNC_ENTITIES:
             cron = self.env.ref(
-                'shopify_connector_by_luumos.ir_cron_shpfy_drain_%s' % entity,
+                'shopify_connector_by_luumos.ir_cron_luumos_shopify_drain_%s' % entity,
                 raise_if_not_found=False,
             )
             if not cron:
                 continue
-            desired = bool(self['shpfy_sync_%s' % entity]) or bool(
-                self.env[cron.model_id.model]._shpfy_toggle_gates_inbound_only)
+            desired = bool(self['luumos_shopify_sync_%s' % entity]) or bool(
+                self.env[cron.model_id.model]._luumos_shopify_toggle_gates_inbound_only)
             if cron.active != desired:
                 cron.sudo().write({'active': desired})
         return res

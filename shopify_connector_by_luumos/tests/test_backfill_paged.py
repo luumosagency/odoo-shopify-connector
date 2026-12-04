@@ -35,82 +35,82 @@ class _PagedShop:
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyBackfillPaged(TransactionCase):
+class TestLuumosShopifyBackfillPaged(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Paged Backfill Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'paged-backfill-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'paged-backfill-test.myshopify.com',
             'state': 'active',
         })
 
     def _shop(self, connection, nodes):
         shop = _PagedShop(connection, nodes)
-        self.patch(type(self.instance), '_shpfy_get_client', lambda _self: shop)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda _self: shop)
         return shop
 
     def _lines(self, model):
-        return self.env[model].search([('shpfy_instance_id', '=', self.instance.id)])
+        return self.env[model].search([('luumos_shopify_instance_id', '=', self.instance.id)])
 
     def test_the_default_limit_is_500(self):
-        self.assertEqual(self.instance.shpfy_backfill_limit, 500)
+        self.assertEqual(self.instance.luumos_shopify_backfill_limit, 500)
 
     def test_customers_are_enqueued_in_batches_and_resume(self):
         nodes = [{'id': f'gid://shopify/Customer/{n}', 'email': f'c{n}@example.ch'}
                  for n in range(1, 6)]
         shop = self._shop('customers', nodes)
-        self.instance.shpfy_backfill_limit = 3
+        self.instance.luumos_shopify_backfill_limit = 3
 
-        self.instance.action_shpfy_bulk_backfill_customers()
-        lines = self._lines('shpfy.customer.queue.line')
+        self.instance.action_luumos_shopify_bulk_backfill_customers()
+        lines = self._lines('luumos.shopify.customer.queue.line')
         self.assertEqual(len(lines), 3, 'one click stops at the limit')
         self.assertEqual(shop.calls[0]['first'], 3, 'never asks for more than the limit')
-        self.assertEqual(self.instance.shpfy_customer_backfill_cursor, '3')
+        self.assertEqual(self.instance.luumos_shopify_customer_backfill_cursor, '3')
         body = json.loads(lines.sorted('id')[0].payload)['body']
         self.assertEqual(body['email'], 'c1@example.ch',
                          'the page row is the import body — no re-fetch')
 
-        self.instance.action_shpfy_bulk_backfill_customers()
-        lines = self._lines('shpfy.customer.queue.line')
+        self.instance.action_luumos_shopify_bulk_backfill_customers()
+        lines = self._lines('luumos.shopify.customer.queue.line')
         self.assertEqual(len(lines), 5)
         self.assertEqual(shop.calls[-1]['after'], '3', 'the second click resumes')
-        self.assertFalse(self.instance.shpfy_customer_backfill_cursor,
+        self.assertFalse(self.instance.luumos_shopify_customer_backfill_cursor,
                          'the last page clears the cursor')
 
     def test_products_enqueue_ids_in_batches(self):
         nodes = [{'id': f'gid://shopify/Product/{n}'} for n in range(1, 4)]
         self._shop('products', nodes)
-        self.instance.shpfy_backfill_limit = 2
+        self.instance.luumos_shopify_backfill_limit = 2
 
-        self.instance.action_shpfy_bulk_backfill_products()
-        self.assertEqual(len(self._lines('shpfy.product.queue.line')), 2)
-        self.assertEqual(self.instance.shpfy_product_backfill_cursor, '2')
-        self.instance.action_shpfy_bulk_backfill_products()
-        lines = self._lines('shpfy.product.queue.line')
+        self.instance.action_luumos_shopify_bulk_backfill_products()
+        self.assertEqual(len(self._lines('luumos.shopify.product.queue.line')), 2)
+        self.assertEqual(self.instance.luumos_shopify_product_backfill_cursor, '2')
+        self.instance.action_luumos_shopify_bulk_backfill_products()
+        lines = self._lines('luumos.shopify.product.queue.line')
         self.assertEqual(set(lines.mapped('external_id')), {n['id'] for n in nodes})
-        self.assertEqual(len(lines.mapped('shpfy_queue_id')), 2, 'one header per click')
-        self.assertFalse(self.instance.shpfy_product_backfill_cursor)
+        self.assertEqual(len(lines.mapped('luumos_shopify_queue_id')), 2, 'one header per click')
+        self.assertFalse(self.instance.luumos_shopify_product_backfill_cursor)
 
     def test_each_click_is_logged(self):
         self._shop('customers', [{'id': 'gid://shopify/Customer/1'}])
-        self.instance.action_shpfy_bulk_backfill_customers()
-        log = self.env['shpfy.log'].search(
-            [('shpfy_instance_id', '=', self.instance.id)], order='id desc', limit=1)
+        self.instance.action_luumos_shopify_bulk_backfill_customers()
+        log = self.env['luumos.shopify.log'].search(
+            [('luumos_shopify_instance_id', '=', self.instance.id)], order='id desc', limit=1)
         self.assertIn('1 import line(s) enqueued', log.summary)
 
     def test_restart_clears_the_cursor(self):
-        self.instance.shpfy_customer_backfill_cursor = 'abc'
-        self.instance.action_shpfy_reset_customer_backfill_cursor()
-        self.assertFalse(self.instance.shpfy_customer_backfill_cursor)
+        self.instance.luumos_shopify_customer_backfill_cursor = 'abc'
+        self.instance.action_luumos_shopify_reset_customer_backfill_cursor()
+        self.assertFalse(self.instance.luumos_shopify_customer_backfill_cursor)
 
     def test_the_limit_must_be_positive(self):
         with self.assertRaises(ValidationError):
-            self.instance.shpfy_backfill_limit = 0
+            self.instance.luumos_shopify_backfill_limit = 0
 
     def test_inactive_instance_refuses(self):
         self.instance.state = 'paused'
         with self.assertRaises(UserError):
-            self.instance.action_shpfy_bulk_backfill_customers()
+            self.instance.action_luumos_shopify_bulk_backfill_customers()

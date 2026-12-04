@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Per-market price export tests (network-free).
 
-Monkeypatches ``shpfy.instance._shpfy_get_client`` with a fake recording client
+Monkeypatches ``luumos.shopify.instance._luumos_shopify_get_client`` with a fake recording client
 that returns canned GraphQL responses keyed on the operation name. Asserts:
 
   * first run find-or-creates the Catalog + PriceList, stores the GIDs, and
@@ -32,7 +32,7 @@ class FakeShopifyClient:
         self.calls = []  # list of (op_name, variables)
 
     def execute(self, query, variables=None, **kwargs):
-        if 'shpfyMarketCatalogs' in query:
+        if 'luumosShopifyMarketCatalogs' in query:
             self.calls.append(('marketRead', variables))
             return {'data': {'market': {
                 'id': MARKET_GID,
@@ -72,10 +72,10 @@ class TestMarketPricing(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Pricing Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'pricing-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'pricing-test.myshopify.com',
             'state': 'active',
         })
         cls.eur = cls.env.ref('base.EUR')
@@ -89,32 +89,32 @@ class TestMarketPricing(TransactionCase):
             'list_price': 42.0,
         })
         # Map the variant so the export has something to price.
-        cls.env['shpfy.external.id'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.env['luumos.shopify.external.id'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
             'res_model': 'product.product',
             'res_id': cls.product.id,
             'external_id': VARIANT_GID,
             'external_type': 'variant',
         })
-        cls.market = cls.env['shpfy.market'].create({
-            'shpfy_instance_id': cls.instance.id,
-            'shpfy_market_id': MARKET_GID,
+        cls.market = cls.env['luumos.shopify.market'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
+            'luumos_shopify_market_id': MARKET_GID,
             'name': 'Europe',
             'pricelist_id': cls.pricelist.id,
         })
 
     def _run(self, market, fake):
         InstanceModel = type(self.instance)
-        with patch.object(InstanceModel, '_shpfy_get_client', lambda self: fake):
-            market._shpfy_export_market_prices()
+        with patch.object(InstanceModel, '_luumos_shopify_get_client', lambda self: fake):
+            market._luumos_shopify_export_market_prices()
 
     def test_first_run_creates_and_stores_gids(self):
         fake = FakeShopifyClient()
         self._run(self.market, fake)
 
         # Catalog + PriceList created, GIDs stored on the record.
-        self.assertEqual(self.market.shpfy_catalog_id, CATALOG_GID)
-        self.assertEqual(self.market.shpfy_price_list_id, PRICE_LIST_GID)
+        self.assertEqual(self.market.luumos_shopify_catalog_id, CATALOG_GID)
+        self.assertEqual(self.market.luumos_shopify_price_list_id, PRICE_LIST_GID)
 
         ops = fake.op_names()
         self.assertEqual(ops.count('catalogCreate'), 1)
@@ -132,7 +132,7 @@ class TestMarketPricing(TransactionCase):
     def test_second_run_reuses_gids(self):
         # First run seeds the GIDs.
         self._run(self.market, FakeShopifyClient())
-        self.assertEqual(self.market.shpfy_catalog_id, CATALOG_GID)
+        self.assertEqual(self.market.luumos_shopify_catalog_id, CATALOG_GID)
 
         # Second run must not create a duplicate catalog / price list.
         fake2 = FakeShopifyClient()
@@ -144,13 +144,13 @@ class TestMarketPricing(TransactionCase):
         self.assertEqual(ops.count('fixedPricesAdd'), 1)
 
     def test_market_without_pricelist_is_skipped(self):
-        market = self.env['shpfy.market'].create({
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_market_id': 'gid://shopify/Market/771',
+        market = self.env['luumos.shopify.market'].create({
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_market_id': 'gid://shopify/Market/771',
             'name': 'No Pricelist Market',
         })
         fake = FakeShopifyClient()
         self._run(market, fake)
         self.assertEqual(fake.calls, [])
-        self.assertFalse(market.shpfy_catalog_id)
-        self.assertFalse(market.shpfy_price_list_id)
+        self.assertFalse(market.luumos_shopify_catalog_id)
+        self.assertFalse(market.luumos_shopify_price_list_id)

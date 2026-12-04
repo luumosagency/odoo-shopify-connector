@@ -7,7 +7,7 @@
 * A quantity raised or a product added in Shopify reaches the warehouse the
   same way.
 * A young Shopify order is held back from the warehouse for the edit window
-  (``_shpfy_order_edit_held``, 15 minutes by default).
+  (``_luumos_shopify_order_edit_held``, 15 minutes by default).
 
 The warehouse is the fake in ``fake_warehouse``.
 """
@@ -30,7 +30,7 @@ NEW_ADDRESS = {
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOrderEdits(_CancelCase):
+class TestLuumosShopifyOrderEdits(_CancelCase):
 
     @classmethod
     def setUpClass(cls):
@@ -39,7 +39,7 @@ class TestShpfyOrderEdits(_CancelCase):
             'name': 'CC order edits', 'login': 'cc_order_edits@example.com'})
         cls.env['ir.config_parameter'].sudo().set_param(
             'shopify_connector_by_luumos.cancel_activity_user_id', str(cls.cc_user.id))
-        cls.Line = cls.env['shpfy.order.queue.line']
+        cls.Line = cls.env['luumos.shopify.order.queue.line']
         cls.bag = cls.env['product.product'].create({
             'name': 'Edit Bag', 'type': 'consu', 'is_storable': True,
             'invoice_policy': 'order', 'list_price': 20.0,
@@ -58,7 +58,7 @@ class TestShpfyOrderEdits(_CancelCase):
         """A confirmed Shopify order; its delivery is at the warehouse with
         ``status`` (None: not sent yet)."""
         order, _invoice = self._make_order(invoice=False)
-        self.assertTrue(self.Line._shpfy_sync_shipping_address(
+        self.assertTrue(self.Line._luumos_shopify_sync_shipping_address(
             order, {'shippingAddress': OLD_ADDRESS}) is False)
         picking = order.picking_ids
         self.assertEqual(len(picking), 1)
@@ -74,16 +74,16 @@ class TestShpfyOrderEdits(_CancelCase):
     def test_first_update_only_stores_the_address(self):
         order, _invoice = self._make_order(invoice=False)
         shipping = order.partner_shipping_id
-        self.assertFalse(self.Line._shpfy_sync_shipping_address(
+        self.assertFalse(self.Line._luumos_shopify_sync_shipping_address(
             order, {'shippingAddress': NEW_ADDRESS}))
-        self.assertTrue(order.shpfy_shipping_address_key)
+        self.assertTrue(order.luumos_shopify_shipping_address_key)
         self.assertEqual(order.partner_shipping_id, shipping)
 
     def test_address_change_before_the_warehouse_moves_the_delivery(self):
         order, picking = self._order(status=None)
         fiscal_position = order.fiscal_position_id
         with self.wh.running(self.env):
-            self.assertTrue(self.Line._shpfy_sync_shipping_address(
+            self.assertTrue(self.Line._luumos_shopify_sync_shipping_address(
                 order, {'shippingAddress': NEW_ADDRESS}))
         self.assertFalse(self.wh.calls)
         self.assertEqual(order.partner_shipping_id.zip, '80802')
@@ -97,7 +97,7 @@ class TestShpfyOrderEdits(_CancelCase):
     def test_same_address_again_does_nothing(self):
         order, picking = self._order()
         with self.wh.running(self.env):
-            self.assertFalse(self.Line._shpfy_sync_shipping_address(
+            self.assertFalse(self.Line._luumos_shopify_sync_shipping_address(
                 order, {'shippingAddress': dict(OLD_ADDRESS, city=' zuerich ')}))
         self.assertFalse(self.wh.calls)
         self.assertTrue(self.wh.at_warehouse(picking))
@@ -109,14 +109,14 @@ class TestShpfyOrderEdits(_CancelCase):
             'street': 'Bahnhofstrasse 1a', 'zip': '8001', 'city': 'Zuerich'})
         fixed = order.partner_shipping_id
         with self.wh.running(self.env):
-            self.Line._shpfy_sync_shipping_address(order, {'shippingAddress': OLD_ADDRESS})
+            self.Line._luumos_shopify_sync_shipping_address(order, {'shippingAddress': OLD_ADDRESS})
         self.assertFalse(self.wh.calls)
         self.assertEqual(order.partner_shipping_id, fixed)
 
     def test_address_change_at_the_warehouse_resends(self):
         order, picking = self._order()
         with self.wh.running(self.env):
-            self.assertTrue(self.Line._shpfy_sync_shipping_address(
+            self.assertTrue(self.Line._luumos_shopify_sync_shipping_address(
                 order, {'shippingAddress': NEW_ADDRESS}))
         self.assertEqual(len(self.wh.cancels()), 1)
         self.assertEqual(picking.partner_id.zip, '80802')
@@ -128,10 +128,10 @@ class TestShpfyOrderEdits(_CancelCase):
         order, picking = self._order(status='picking')
         old_partner = picking.partner_id
         with self.wh.running(self.env):
-            self.assertFalse(self.Line._shpfy_sync_shipping_address(
+            self.assertFalse(self.Line._luumos_shopify_sync_shipping_address(
                 order, {'shippingAddress': NEW_ADDRESS}))
             # the same update arriving again does not stack To-Dos
-            self.assertFalse(self.Line._shpfy_sync_shipping_address(
+            self.assertFalse(self.Line._luumos_shopify_sync_shipping_address(
                 order, {'shippingAddress': NEW_ADDRESS}))
         self.assertFalse(self.wh.cancels())
         self.assertEqual(picking.partner_id, old_partner)
@@ -148,7 +148,7 @@ class TestShpfyOrderEdits(_CancelCase):
         order, picking = self._order()
         sol = order.order_line
         with self.wh.running(self.env):
-            self.assertTrue(order._shpfy_change_line_qty(
+            self.assertTrue(order._luumos_shopify_change_line_qty(
                 sol, {'product_uom_qty': 2.0, 'price_unit': sol.price_unit},
                 'An order edit'))
         self.assertEqual(len(self.wh.cancels()), 1)
@@ -160,7 +160,7 @@ class TestShpfyOrderEdits(_CancelCase):
         order, picking = self._order(status='picking')
         sol = order.order_line
         with self.wh.running(self.env):
-            self.assertFalse(order._shpfy_change_line_qty(
+            self.assertFalse(order._luumos_shopify_change_line_qty(
                 sol, {'product_uom_qty': 2.0}, 'An order edit'))
         self.assertFalse(self.wh.cancels())
         self.assertEqual(sol.product_uom_qty, 1.0)
@@ -172,7 +172,7 @@ class TestShpfyOrderEdits(_CancelCase):
     def test_added_line_at_the_warehouse_resends(self):
         order, picking = self._order()
         with self.wh.running(self.env):
-            self.assertTrue(order._shpfy_add_lines(
+            self.assertTrue(order._luumos_shopify_add_lines(
                 [(0, 0, {'product_id': self.bag.id, 'product_uom_qty': 1.0,
                          'price_unit': 20.0})], self.bag, 'An order edit'))
         self.assertEqual(len(self.wh.cancels()), 1)
@@ -183,7 +183,7 @@ class TestShpfyOrderEdits(_CancelCase):
     def test_added_line_too_late_is_not_added(self):
         order, picking = self._order(status='picking')
         with self.wh.running(self.env):
-            self.assertFalse(order._shpfy_add_lines(
+            self.assertFalse(order._luumos_shopify_add_lines(
                 [(0, 0, {'product_id': self.bag.id, 'product_uom_qty': 1.0,
                          'price_unit': 20.0})], self.bag, 'An order edit'))
         self.assertNotIn(self.bag, order.order_line.product_id)
@@ -198,21 +198,21 @@ class TestShpfyOrderEdits(_CancelCase):
         order, picking = self._order(status=None)
         now = fields.Datetime.now()
         order.date_order = now - timedelta(minutes=5)
-        self.assertTrue(picking._shpfy_order_edit_held(now))
+        self.assertTrue(picking._luumos_shopify_order_edit_held(now))
         order.date_order = now - timedelta(minutes=16)
-        self.assertFalse(picking._shpfy_order_edit_held(now))
+        self.assertFalse(picking._luumos_shopify_order_edit_held(now))
 
     def test_edit_hold_setting(self):
         order, picking = self._order(status=None)
         Param = self.env['ir.config_parameter'].sudo()
         param = 'shopify_connector_by_luumos.order_edit_hold_minutes'
-        self.assertEqual(picking._shpfy_order_edit_hold_minutes(), 15)
+        self.assertEqual(picking._luumos_shopify_order_edit_hold_minutes(), 15)
         Param.set_param(param, '0')
-        self.assertFalse(picking._shpfy_order_edit_held())
+        self.assertFalse(picking._luumos_shopify_order_edit_held())
         Param.set_param(param, 'garbage')
-        self.assertEqual(picking._shpfy_order_edit_hold_minutes(), 15)
+        self.assertEqual(picking._luumos_shopify_order_edit_hold_minutes(), 15)
 
     def test_order_not_from_shopify_is_never_held(self):
         order, picking = self._order(status=None)
-        order.shpfy_instance_id = False
-        self.assertFalse(picking._shpfy_order_edit_held(fields.Datetime.now(), 15))
+        order.luumos_shopify_instance_id = False
+        self.assertFalse(picking._luumos_shopify_order_edit_held(fields.Datetime.now(), 15))

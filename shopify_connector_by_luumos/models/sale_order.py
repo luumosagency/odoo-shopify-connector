@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """sale.order extensions for the Shopify connector.
 
-Note on field naming: fields on STANDARD Odoo models use the `shpfy_*` prefix
+Note on field naming: fields on STANDARD Odoo models use the `luumos_shopify_*` prefix
 so they never collide with the bare `shopify_*` columns other Shopify
 integrations commonly add to sale.order. Where such columns exist they are
-read (never written) by the migration backfills on shpfy.instance, always
+read (never written) by the migration backfills on luumos.shopify.instance, always
 behind a ``'shopify_order_id' in SaleOrder._fields`` guard because this module
 does not depend on any other Shopify module.
 """
@@ -20,134 +20,134 @@ from odoo.exceptions import UserError
 from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 from odoo.tools import float_compare, float_is_zero
 
-from .mixins.shpfy_queue_constants import PRIORITY_CRON
+from .mixins.luumos_shopify_queue_constants import PRIORITY_CRON
 
 _logger = logging.getLogger(__name__)
 
 # Shopify financial statuses, normalised to lowercase snake_case. GraphQL
 # (`displayFinancialStatus`) yields uppercase (PAID, PARTIALLY_PAID, …) while the
 # REST/webhook shape yields lowercase (paid, partially_paid, …) — both fold onto
-# these constants via `_shpfy_normalise_financial_status`.
-SHPFY_STATUS_PAID = 'paid'
-SHPFY_STATUS_PARTIALLY_PAID = 'partially_paid'
-SHPFY_STATUS_PENDING = 'pending'
-SHPFY_STATUS_AUTHORIZED = 'authorized'
-SHPFY_STATUS_REFUNDED = 'refunded'
-SHPFY_STATUS_PARTIALLY_REFUNDED = 'partially_refunded'
-SHPFY_STATUS_VOIDED = 'voided'
-SHPFY_STATUS_EXPIRED = 'expired'
+# these constants via `_luumos_shopify_normalise_financial_status`.
+LUUMOS_SHOPIFY_STATUS_PAID = 'paid'
+LUUMOS_SHOPIFY_STATUS_PARTIALLY_PAID = 'partially_paid'
+LUUMOS_SHOPIFY_STATUS_PENDING = 'pending'
+LUUMOS_SHOPIFY_STATUS_AUTHORIZED = 'authorized'
+LUUMOS_SHOPIFY_STATUS_REFUNDED = 'refunded'
+LUUMOS_SHOPIFY_STATUS_PARTIALLY_REFUNDED = 'partially_refunded'
+LUUMOS_SHOPIFY_STATUS_VOIDED = 'voided'
+LUUMOS_SHOPIFY_STATUS_EXPIRED = 'expired'
 
 # Statuses that may produce an invoice when the gateway asks for one.
-SHPFY_INVOICEABLE_STATUSES = (SHPFY_STATUS_PAID, SHPFY_STATUS_PARTIALLY_PAID)
+LUUMOS_SHOPIFY_INVOICEABLE_STATUSES = (LUUMOS_SHOPIFY_STATUS_PAID, LUUMOS_SHOPIFY_STATUS_PARTIALLY_PAID)
 
 # Shopify order risk levels (RiskAssessmentResult), folded to the four buckets we
 # store. Ranked so the most severe assessment wins when an order carries several.
-SHPFY_RISK_LEVELS = [('none', 'None'), ('low', 'Low'), ('medium', 'Medium'), ('high', 'High')]
-SHPFY_RISK_RANK = {'none': 0, 'low': 1, 'medium': 2, 'high': 3}
+LUUMOS_SHOPIFY_RISK_LEVELS = [('none', 'None'), ('low', 'Low'), ('medium', 'Medium'), ('high', 'High')]
+LUUMOS_SHOPIFY_RISK_RANK = {'none': 0, 'low': 1, 'medium': 2, 'high': 3}
 
 # A Shopify risk recommendation of ACCEPT (or an absent/NONE recommendation) means
 # "not risky" — everything else (INVESTIGATE / CANCEL) holds the order for review.
 # An order carrying no risks (the deprecated `order.risks` list was empty) is NOT
 # risky, which maps onto the modern `NONE` recommendation.
-SHPFY_RISK_ACCEPT_RECOMMENDATIONS = ('accept', 'none')
+LUUMOS_SHOPIFY_RISK_ACCEPT_RECOMMENDATIONS = ('accept', 'none')
 
 # AUTO order EXPORT on confirmation is intentionally OFF. The outbound handler
-# `shpfy.order.queue.line._process_outbound` now EXISTS (it pushes newly-added
+# `luumos.shopify.order.queue.line._process_outbound` now EXISTS (it pushes newly-added
 # order lines onto the Shopify order via an order edit), so an enqueued outbound
 # line no longer dead-letters. But firing it automatically from `action_confirm`
 # would try to export EVERY confirmed order — including orders we just imported
 # FROM Shopify — so order export stays an EXPLICIT operation: the gear-menu action
-# `action_shpfy_export_order` and the manual-operation wizard. Flip this to True
-# (and rely on `shpfy_auto_sync_orders` + the `shpfy_skip_outbound` import guard)
+# `action_luumos_shopify_export_order` and the manual-operation wizard. Flip this to True
+# (and rely on `luumos_shopify_auto_sync_orders` + the `luumos_shopify_skip_outbound` import guard)
 # only if auto-export-on-confirm is later desired.
-SHPFY_ORDER_EXPORT_ENABLED = False
+LUUMOS_SHOPIFY_ORDER_EXPORT_ENABLED = False
 # `payment_state` values that mean "nothing left to register".
-SHPFY_SETTLED_PAYMENT_STATES = ('paid', 'in_payment', 'reversed')
+LUUMOS_SHOPIFY_SETTLED_PAYMENT_STATES = ('paid', 'in_payment', 'reversed')
 
 
 class SaleOrder(models.Model):
     _inherit = 'sale.order'
 
-    shpfy_instance_id = fields.Many2one(
-        'shpfy.instance', string='Shopify Instance (Connector)', index=True, copy=False,
+    luumos_shopify_instance_id = fields.Many2one(
+        'luumos.shopify.instance', string='Shopify Instance (Connector)', index=True, copy=False,
     )
-    shpfy_external_id = fields.Char(string='Shopify Order GID', index=True, copy=False)
-    shpfy_order_number = fields.Char(string='Shopify Order Number (Connector)', copy=False)
-    shpfy_show_open_in_shopify = fields.Boolean(
-        compute='_compute_shpfy_show_open_in_shopify',
+    luumos_shopify_external_id = fields.Char(string='Shopify Order GID', index=True, copy=False)
+    luumos_shopify_order_number = fields.Char(string='Shopify Order Number (Connector)', copy=False)
+    luumos_shopify_show_open_in_shopify = fields.Boolean(
+        compute='_compute_luumos_shopify_show_open_in_shopify',
         help='Show the "Shopify" smart button. Only orders linked to Shopify '
              'through this connector carry it.',
     )
-    shpfy_financial_status = fields.Char(copy=False)
-    shpfy_fulfillment_status = fields.Char(copy=False)
-    shpfy_tags = fields.Char(copy=False)
-    shpfy_payment_gateway = fields.Char(copy=False)
-    shpfy_pay_later = fields.Boolean(
+    luumos_shopify_financial_status = fields.Char(copy=False)
+    luumos_shopify_fulfillment_status = fields.Char(copy=False)
+    luumos_shopify_tags = fields.Char(copy=False)
+    luumos_shopify_payment_gateway = fields.Char(copy=False)
+    luumos_shopify_pay_later = fields.Boolean(
         string='Pay Later', copy=False, readonly=True,
         help='Created in Shopify with payment terms: no payment and no payment '
              'method at import. The customer pays by bank transfer.',
     )
-    shpfy_transaction_ids = fields.One2many(
-        'shpfy.order.transaction', 'order_id', string='Shopify Payments',
+    luumos_shopify_transaction_ids = fields.One2many(
+        'luumos.shopify.order.transaction', 'order_id', string='Shopify Payments',
         readonly=True, copy=False,
         help="Shopify's own money movements on this order — what it says was "
              'taken, refunded or merely authorised, and whether each has gone '
              'through.',
     )
-    shpfy_fulfillment_order_ids = fields.One2many(
-        'shpfy.order.fulfillment.order', 'order_id',
+    luumos_shopify_fulfillment_order_ids = fields.One2many(
+        'luumos.shopify.order.fulfillment.order', 'order_id',
         string='Shopify Deliveries', readonly=True, copy=False,
         help="Shopify's own account of what it expects to be shipped and from "
              'where — one operation per location, from checkout to close.',
     )
-    shpfy_fulfillment_ids = fields.One2many(
-        'shpfy.order.fulfillment', 'order_id', string='Shopify Shipments',
+    luumos_shopify_fulfillment_ids = fields.One2many(
+        'luumos.shopify.order.fulfillment', 'order_id', string='Shopify Shipments',
         readonly=True, copy=False,
         help="Shopify's own shipments for this order — what it says left, from "
              'where, with which tracking, and where the parcel has got to.',
     )
-    shpfy_return_ids = fields.One2many(
-        'shpfy.order.return', 'order_id', string='Shopify Returns',
+    luumos_shopify_return_ids = fields.One2many(
+        'luumos.shopify.order.return', 'order_id', string='Shopify Returns',
         readonly=True, copy=False,
         help="Shopify's own returns on this order, and where each one stands: "
              'requested, open, closed, declined or cancelled.',
     )
-    shpfy_risk_level = fields.Selection(
-        SHPFY_RISK_LEVELS, string='Shopify Risk Level', copy=False,
+    luumos_shopify_risk_level = fields.Selection(
+        LUUMOS_SHOPIFY_RISK_LEVELS, string='Shopify Risk Level', copy=False,
         help="Shopify's fraud risk level for this order (most severe assessment), "
              'imported from the order risk assessment. Informational only.',
     )
-    shpfy_risk_recommendation = fields.Char(
+    luumos_shopify_risk_recommendation = fields.Char(
         string='Shopify Risk Recommendation', copy=False,
         help="Shopify's order risk recommendation (accept / investigate / cancel / "
              'none). Anything other than accept/none holds the order out of the auto '
              'invoice/payment workflow for manual review.',
     )
-    shpfy_is_locked = fields.Boolean(
-        compute='_shpfy_compute_is_locked', store=True,
-        help='True if the order date falls inside an active shpfy.lock.period for '
+    luumos_shopify_is_locked = fields.Boolean(
+        compute='_luumos_shopify_compute_is_locked', store=True,
+        help='True if the order date falls inside an active luumos.shopify.lock.period for '
              'this instance, or the order is cancelled / fully returned and the '
              'instance locks such orders.',
     )
-    shpfy_lock_reason = fields.Selection(
+    luumos_shopify_lock_reason = fields.Selection(
         [('period', 'Lock Period'),
          ('cancelled', 'Cancelled'),
          ('returned', 'Fully Returned')],
-        string='Lock Reason', compute='_shpfy_compute_is_locked', store=True,
+        string='Lock Reason', compute='_luumos_shopify_compute_is_locked', store=True,
     )
-    shpfy_initial_sync_date = fields.Datetime(
+    luumos_shopify_initial_sync_date = fields.Datetime(
         string='Shopify Initial Sync', readonly=True, copy=False,
         help='When this order was first synced with Shopify (import or export).')
-    shpfy_last_sync_date = fields.Datetime(
+    luumos_shopify_last_sync_date = fields.Datetime(
         string='Shopify Last Sync', readonly=True, copy=False,
         help='Most recent successful sync of this order with Shopify.')
     # Badge keys / colours for the Records > Orders list.
-    shpfy_return_status = fields.Selection([
+    luumos_shopify_return_status = fields.Selection([
         ('NO_RETURN', 'No Return'),
         ('RETURN_REQUESTED', 'Return Requested'),
         ('IN_PROGRESS', 'In Progress'),
         ('RETURNED', 'Returned'),
-    ], string='Shopify Return Status', compute='_shpfy_compute_return_status',
+    ], string='Shopify Return Status', compute='_luumos_shopify_compute_return_status',
         store=True, copy=False,
         help='Derived from the Shopify return transfers of this order '
              '(incoming pickings carrying a Shopify Return ID, cancelled ones '
@@ -158,7 +158,7 @@ class SaleOrder(models.Model):
     # tax Shopify charged the customer. A Selection rather than a boolean so the
     # Records > Orders list can tell "checked and fine" apart from "never
     # checked" — an order imported before this shipped is not a silent pass.
-    shpfy_tax_status = fields.Selection([
+    luumos_shopify_tax_status = fields.Selection([
         ('not_checked', 'Not Checked'),
         ('match', 'Tax OK'),
         ('mismatch', 'Tax Mismatch'),
@@ -166,22 +166,22 @@ class SaleOrder(models.Model):
         help='Result of comparing the tax Odoo computed on this order against '
              'the tax lines Shopify sent. Mismatch holds the order out of the '
              'automatic invoice/payment workflow.')
-    shpfy_shipping_address_key = fields.Char(
+    luumos_shopify_shipping_address_key = fields.Char(
         string='Shopify Delivery Address Key', readonly=True, copy=False,
         help='The delivery address Shopify last sent for this order, in a '
              'comparable form. An order edit that changes it moves the open '
              'deliveries to the new address; an address customer care changed '
              'in Odoo is not touched by later Shopify updates.')
-    shpfy_tax_mismatch_note = fields.Text(
+    luumos_shopify_tax_mismatch_note = fields.Text(
         string='Shopify Tax Mismatch', readonly=True, copy=False,
         help='What differs between Odoo and Shopify, line by line. Empty when '
              'the check passed.')
 
-    @api.depends('picking_ids.state', 'picking_ids.shpfy_return_id')
-    def _shpfy_compute_return_status(self):
+    @api.depends('picking_ids.state', 'picking_ids.luumos_shopify_return_id')
+    def _luumos_shopify_compute_return_status(self):
         for order in self:
             returns = order.picking_ids.filtered(
-                lambda p: p.shpfy_return_id and p.state != 'cancel')
+                lambda p: p.luumos_shopify_return_id and p.state != 'cancel')
             if not returns:
                 status = 'NO_RETURN'
             elif all(p.state == 'done' for p in returns):
@@ -190,59 +190,59 @@ class SaleOrder(models.Model):
                 status = 'IN_PROGRESS'
             else:
                 status = 'RETURN_REQUESTED'
-            order.shpfy_return_status = status
+            order.luumos_shopify_return_status = status
 
     _sql_constraints = [
-        ('shpfy_external_id_uniq',
-         'unique(shpfy_instance_id, shpfy_external_id)',
+        ('luumos_shopify_external_id_uniq',
+         'unique(luumos_shopify_instance_id, luumos_shopify_external_id)',
          'A sale order with this Shopify external ID already exists for this instance.'),
     ]
 
     @api.depends(
-        'shpfy_instance_id', 'date_order', 'state',
+        'luumos_shopify_instance_id', 'date_order', 'state',
         # A period added, moved or switched off after the order was
         # saved must reach it — before, only orders written later saw it.
-        'shpfy_instance_id.lock_period_ids.active',
-        'shpfy_instance_id.lock_period_ids.date_from',
-        'shpfy_instance_id.lock_period_ids.date_to',
-        'shpfy_instance_id.shpfy_lock_cancelled_orders',
-        'shpfy_instance_id.shpfy_lock_returned_orders',
+        'luumos_shopify_instance_id.lock_period_ids.active',
+        'luumos_shopify_instance_id.lock_period_ids.date_from',
+        'luumos_shopify_instance_id.lock_period_ids.date_to',
+        'luumos_shopify_instance_id.luumos_shopify_lock_cancelled_orders',
+        'luumos_shopify_instance_id.luumos_shopify_lock_returned_orders',
         'order_line.product_uom_qty', 'order_line.product_id',
         'order_line.display_type', 'picking_ids.state',
     )
-    def _shpfy_compute_is_locked(self):
-        Period = self.env['shpfy.lock.period']
+    def _luumos_shopify_compute_is_locked(self):
+        Period = self.env['luumos.shopify.lock.period']
         periods_by_instance = {}
-        for instance in self.shpfy_instance_id:
+        for instance in self.luumos_shopify_instance_id:
             periods_by_instance[instance.id] = [
                 (p.date_from, p.date_to)
-                for p in Period.search([('shpfy_instance_id', '=', instance.id),
+                for p in Period.search([('luumos_shopify_instance_id', '=', instance.id),
                                         ('active', '=', True)])]
         for order in self:
-            order.shpfy_lock_reason = order._shpfy_lock_reason(
-                periods_by_instance.get(order.shpfy_instance_id.id, []))
-            order.shpfy_is_locked = bool(order.shpfy_lock_reason)
+            order.luumos_shopify_lock_reason = order._luumos_shopify_lock_reason(
+                periods_by_instance.get(order.luumos_shopify_instance_id.id, []))
+            order.luumos_shopify_is_locked = bool(order.luumos_shopify_lock_reason)
 
-    def _shpfy_lock_reason(self, periods):
+    def _luumos_shopify_lock_reason(self, periods):
         """Why this order is locked, or False. A lock period wins."""
         self.ensure_one()
-        instance = self.shpfy_instance_id
+        instance = self.luumos_shopify_instance_id
         if not instance:
             return False
         if self.date_order:
             day = self.date_order.date()
             if any(date_from <= day <= date_to for date_from, date_to in periods):
                 return 'period'
-        if instance.shpfy_lock_cancelled_orders and self.state == 'cancel':
+        if instance.luumos_shopify_lock_cancelled_orders and self.state == 'cancel':
             return 'cancelled'
-        if instance.shpfy_lock_returned_orders and self._shpfy_is_fully_returned():
+        if instance.luumos_shopify_lock_returned_orders and self._luumos_shopify_is_fully_returned():
             return 'returned'
         return False
 
-    def _shpfy_is_fully_returned(self):
+    def _luumos_shopify_is_fully_returned(self):
         """Every product line is offset by return lines and no transfer is open.
 
-        Counted the way the return flow counts it (`_shpfy_returnable_by_line`):
+        Counted the way the return flow counts it (`_luumos_shopify_returnable_by_line`):
         a qty-2 line returned one unit at a time is returned only once
         both negative lines exist. Service lines (shipping, discounts) are not
         goods and never block it. An open transfer — the return receipt not yet
@@ -260,37 +260,37 @@ class SaleOrder(models.Model):
         positive = goods.filtered(lambda l: l.product_uom_qty > 0)
         if not positive:
             return False
-        remaining = self._shpfy_returnable_by_line(goods)
+        remaining = self._luumos_shopify_returnable_by_line(goods)
         if any(remaining.get(l.id, 0.0) > 0 for l in positive):
             return False
         return all(p.state in ('done', 'cancel') for p in self.picking_ids)
 
-    def _shpfy_stamp_sync(self):
+    def _luumos_shopify_stamp_sync(self):
         """Record the initial (first time only) + last sync timestamps."""
         now = fields.Datetime.now()
         for rec in self:
-            vals = {'shpfy_last_sync_date': now}
-            if not rec.shpfy_initial_sync_date:
-                vals['shpfy_initial_sync_date'] = now
-            rec.with_context(shpfy_bypass_lock=True).write(vals)
+            vals = {'luumos_shopify_last_sync_date': now}
+            if not rec.luumos_shopify_initial_sync_date:
+                vals['luumos_shopify_initial_sync_date'] = now
+            rec.with_context(luumos_shopify_bypass_lock=True).write(vals)
 
     def write(self, vals):
         protected_fields = {
             'order_line', 'amount_total', 'partner_id',
             'pricelist_id', 'currency_id', 'date_order',
         }
-        if not self.env.context.get('shpfy_bypass_lock') and protected_fields & set(vals.keys()):
+        if not self.env.context.get('luumos_shopify_bypass_lock') and protected_fields & set(vals.keys()):
             blocked = ', '.join(sorted(protected_fields & set(vals.keys())))
             for order in self:
-                if not order.shpfy_is_locked:
+                if not order.luumos_shopify_is_locked:
                     continue
-                if order.shpfy_lock_reason == 'cancelled':
+                if order.luumos_shopify_lock_reason == 'cancelled':
                     raise UserError(_(
                         'Order %(order)s is cancelled and locked. Edits to %(fields)s '
                         'are blocked. Set it to Quotation, or switch off "Lock '
                         'Cancelled Orders" (Shopify instance → Lock Periods).',
                         order=order.name, fields=blocked))
-                if order.shpfy_lock_reason == 'returned':
+                if order.luumos_shopify_lock_reason == 'returned':
                     raise UserError(_(
                         'Order %(order)s is fully returned and locked. Edits to '
                         '%(fields)s are blocked. Switch off "Lock Returned Orders" '
@@ -302,71 +302,71 @@ class SaleOrder(models.Model):
                 ) % (order.name, blocked))
         return super().write(vals)
 
-    shpfy_pending_queue_count = fields.Integer(
+    luumos_shopify_pending_queue_count = fields.Integer(
         string='Pending Shopify Queue Lines',
-        compute='_shpfy_compute_pending_queue_count',
+        compute='_luumos_shopify_compute_pending_queue_count',
         help='Non-terminal Shopify order queue lines for this order '
              '(pending / claimed / retrying / paused).')
 
-    @api.depends('shpfy_external_id', 'shpfy_instance_id')
-    def _shpfy_compute_pending_queue_count(self):
-        Line = self.env['shpfy.order.queue.line'].sudo()
+    @api.depends('luumos_shopify_external_id', 'luumos_shopify_instance_id')
+    def _luumos_shopify_compute_pending_queue_count(self):
+        Line = self.env['luumos.shopify.order.queue.line'].sudo()
         for order in self:
             count = 0
-            if order.shpfy_external_id and order.shpfy_instance_id:
+            if order.luumos_shopify_external_id and order.luumos_shopify_instance_id:
                 count = Line.search_count([
-                    ('shpfy_instance_id', '=', order.shpfy_instance_id.id),
-                    ('external_id', '=', order.shpfy_external_id),
+                    ('luumos_shopify_instance_id', '=', order.luumos_shopify_instance_id.id),
+                    ('external_id', '=', order.luumos_shopify_external_id),
                     ('state', 'in', ('pending', 'claimed', 'retrying', 'paused')),
                 ])
-            order.shpfy_pending_queue_count = count
+            order.luumos_shopify_pending_queue_count = count
 
-    def _shpfy_pending_queue_lines(self):
+    def _luumos_shopify_pending_queue_lines(self):
         """Non-terminal order queue line(s) for the selected order(s)."""
-        Line = self.env['shpfy.order.queue.line'].sudo()
-        gids = [g for g in self.mapped('shpfy_external_id') if g]
-        instances = self.mapped('shpfy_instance_id').ids
+        Line = self.env['luumos.shopify.order.queue.line'].sudo()
+        gids = [g for g in self.mapped('luumos_shopify_external_id') if g]
+        instances = self.mapped('luumos_shopify_instance_id').ids
         if not gids or not instances:
             return Line.browse()
         return Line.search([
-            ('shpfy_instance_id', 'in', instances),
+            ('luumos_shopify_instance_id', 'in', instances),
             ('external_id', 'in', gids),
             ('state', 'in', ('pending', 'claimed', 'retrying', 'paused')),
         ])
 
-    def action_shpfy_process_queue(self):
+    def action_luumos_shopify_process_queue(self):
         """Process this order's draft (non-terminal) Shopify queue line(s) now.
 
         Button shown on the order only while such lines exist
-        (`shpfy_pending_queue_count`). Runs them on demand via the queue line's
+        (`luumos_shopify_pending_queue_count`). Runs them on demand via the queue line's
         own Process-Now path, then reloads so the result (and the button's
         disappearance) is reflected.
         """
-        lines = self._shpfy_pending_queue_lines()
+        lines = self._luumos_shopify_pending_queue_lines()
         if not lines:
             raise UserError(_('No draft Shopify queue line to process for this order.'))
-        lines.action_shpfy_process_now()
+        lines.action_luumos_shopify_process_now()
         return {'type': 'ir.actions.client', 'tag': 'reload'}
 
-    def action_shpfy_sync_order(self):
+    def action_luumos_shopify_sync_order(self):
         """Gear-menu action — manually re-import each order from Shopify.
 
         Enqueues a fresh inbound order queue line per selected order (the same
         work unit a webhook / the Manual Operation wizard would create), then
         opens the created line(s): one in its form, several in a scoped list.
         """
-        Line = self.env['shpfy.order.queue.line'].sudo()
-        Queue = self.env['shpfy.order.queue'].sudo()
+        Line = self.env['luumos.shopify.order.queue.line'].sudo()
+        Queue = self.env['luumos.shopify.order.queue'].sudo()
         lines = Line.browse()
         for order in self:
-            instance = order._shpfy_resolve_instance()
-            if not instance or not order.shpfy_external_id:
+            instance = order._luumos_shopify_resolve_instance()
+            if not instance or not order.luumos_shopify_external_id:
                 continue
             header = Queue.create({
-                'shpfy_instance_id': instance.id, 'trigger_source': 'manual',
+                'luumos_shopify_instance_id': instance.id, 'trigger_source': 'manual',
             })
-            line = Line._shpfy_enqueue(
-                instance, direction='inbound', external_id=order.shpfy_external_id,
+            line = Line._luumos_shopify_enqueue(
+                instance, direction='inbound', external_id=order.luumos_shopify_external_id,
                 trigger_source='manual', queue=header,
             )
             if not header.line_ids:
@@ -389,7 +389,7 @@ class SaleOrder(models.Model):
             action.update({'domain': [('id', 'in', lines.ids)], 'view_mode': 'list,form'})
         return action
 
-    def action_shpfy_export_order(self):
+    def action_luumos_shopify_export_order(self):
         """Gear-menu action — export newly-added order lines to Shopify.
 
         Enqueues a fresh OUTBOUND order queue line per selected order. Its
@@ -399,7 +399,7 @@ class SaleOrder(models.Model):
 
         A DISTINCT ``source_event_id`` is minted per click so a repeat export does
         not collapse onto a prior (done) line — each press is genuinely new work
-        (``_shpfy_enqueue`` treats a truthy event id as one specific delivery).
+        (``_luumos_shopify_enqueue`` treats a truthy event id as one specific delivery).
         Opens the created line(s): one in its form, several in a scoped list.
 
         An order that already has an export WAITING is not queued again.
@@ -410,13 +410,13 @@ class SaleOrder(models.Model):
         a second press is almost always impatience rather than new work, and the
         honest answer is to say the export is already queued.
         """
-        Line = self.env['shpfy.order.queue.line'].sudo()
-        Queue = self.env['shpfy.order.queue'].sudo()
+        Line = self.env['luumos.shopify.order.queue.line'].sudo()
+        Queue = self.env['luumos.shopify.order.queue'].sudo()
         lines = Line.browse()
         waiting = []
         for order in self:
-            instance = order._shpfy_resolve_instance()
-            if not instance or not order.shpfy_external_id:
+            instance = order._luumos_shopify_resolve_instance()
+            if not instance or not order.luumos_shopify_external_id:
                 continue
             if Line.search_count([
                 ('res_model', '=', 'sale.order'), ('res_id', '=', order.id),
@@ -426,11 +426,11 @@ class SaleOrder(models.Model):
                 waiting.append(order.name)
                 continue
             header = Queue.create({
-                'shpfy_instance_id': instance.id, 'trigger_source': 'manual',
+                'luumos_shopify_instance_id': instance.id, 'trigger_source': 'manual',
             })
-            line = Line._shpfy_enqueue(
+            line = Line._luumos_shopify_enqueue(
                 instance, direction='outbound', res_model='sale.order',
-                res_id=order.id, external_id=order.shpfy_external_id,
+                res_id=order.id, external_id=order.luumos_shopify_external_id,
                 source_event_id='order-export:%s:%s' % (order.id, uuid.uuid4().hex),
                 trigger_source='manual', queue=header,
             )
@@ -460,75 +460,75 @@ class SaleOrder(models.Model):
             action.update({'domain': [('id', 'in', lines.ids)], 'view_mode': 'list,form'})
         return action
 
-    @api.depends('shpfy_external_id')
-    def _compute_shpfy_show_open_in_shopify(self):
+    @api.depends('luumos_shopify_external_id')
+    def _compute_luumos_shopify_show_open_in_shopify(self):
         for order in self:
-            order.shpfy_show_open_in_shopify = bool(
-                order.shpfy_external_id)
+            order.luumos_shopify_show_open_in_shopify = bool(
+                order.luumos_shopify_external_id)
 
-    def action_shpfy_open_in_shopify(self):
+    def action_luumos_shopify_open_in_shopify(self):
         """Smart button — open this order in the Shopify admin, new tab.
 
-        The numeric order id is the last part of the `shpfy_external_id` GID
+        The numeric order id is the last part of the `luumos_shopify_external_id` GID
         ("gid://shopify/Order/1234567890" → "1234567890").
         """
         self.ensure_one()
-        if not self.shpfy_external_id:
+        if not self.luumos_shopify_external_id:
             raise UserError(_(
                 'Order "%s" is not linked to Shopify (no Shopify Order GID).')
                 % self.display_name)
-        instance = self._shpfy_resolve_instance()
-        if not instance or not instance.shpfy_shop_domain:
+        instance = self._luumos_shopify_resolve_instance()
+        if not instance or not instance.luumos_shopify_shop_domain:
             raise UserError(_(
                 'Cannot resolve a Shopify shop domain for "%s". Set its Shopify '
                 'Instance (with a shop domain).') % self.display_name)
-        numeric_id = self.shpfy_external_id.split('/')[-1]
-        url = 'https://%s/admin/orders/%s' % (instance.shpfy_shop_domain, numeric_id)
+        numeric_id = self.luumos_shopify_external_id.split('/')[-1]
+        url = 'https://%s/admin/orders/%s' % (instance.luumos_shopify_shop_domain, numeric_id)
         return {'type': 'ir.actions.act_url', 'url': url, 'target': 'new'}
 
-    def _shpfy_resolve_instance(self):
-        """Find the active shpfy.instance an order should sync to.
+    def _luumos_shopify_resolve_instance(self):
+        """Find the active luumos.shopify.instance an order should sync to.
 
         Returns a singleton instance recordset, or empty if the order is not
         Shopify-bound. Order is considered bound when:
-        - It already has a shpfy_instance_id, OR
-        - It has a shpfy_external_id, OR
+        - It already has a luumos_shopify_instance_id, OR
+        - It has a luumos_shopify_external_id, OR
         - It matches an instance's order-name prefix.
         """
-        Instance = self.env['shpfy.instance']
-        if self.shpfy_instance_id and self.shpfy_instance_id.state == 'active':
-            return self.shpfy_instance_id
+        Instance = self.env['luumos.shopify.instance']
+        if self.luumos_shopify_instance_id and self.luumos_shopify_instance_id.state == 'active':
+            return self.luumos_shopify_instance_id
         candidates = Instance.search([
             ('state', '=', 'active'),
             ('company_id', '=', self.company_id.id),
         ])
         if not candidates:
             return Instance.browse()
-        if self.shpfy_external_id:
+        if self.luumos_shopify_external_id:
             for inst in candidates:
-                if self.env['shpfy.external.id']._shpfy_resolve(
-                    inst, 'order', self.shpfy_external_id,
+                if self.env['luumos.shopify.external.id']._luumos_shopify_resolve(
+                    inst, 'order', self.luumos_shopify_external_id,
                 ) == self:
                     return inst
         for inst in candidates:
-            prefix = inst.shpfy_order_name_prefix
+            prefix = inst.luumos_shopify_order_name_prefix
             if prefix and self.name and self.name.startswith(prefix):
                 return inst
         return Instance.browse()
 
-    def _shpfy_mark_cancelled_in_shopify(self):
+    def _luumos_shopify_mark_cancelled_in_shopify(self):
         """Record that SHOPIFY has cancelled these orders.
 
         Call this only where Shopify's cancellation is confirmed: the inbound
         handler reading ``cancelledAt``, and the outbound cancel job once
         Shopify has stamped it. Deliberately NOT called from
-        ``_shpfy_cancel_to_credit_note`` — the Cancel in Shopify wizard runs
+        ``_luumos_shopify_cancel_to_credit_note`` — the Cancel in Shopify wizard runs
         that FIRST and enqueues the Shopify call afterwards, so at that moment
         the Shopify order is still open while the job is pending or has failed.
         """
         for order in self:
-            if order.shpfy_financial_status != 'Cancelled':
-                order.sudo().write({'shpfy_financial_status': 'Cancelled'})
+            if order.luumos_shopify_financial_status != 'Cancelled':
+                order.sudo().write({'luumos_shopify_financial_status': 'Cancelled'})
 
     # ------------------------------------------------------------------ #
     #  Releasing the delivery's Shopify links                    #
@@ -547,9 +547,9 @@ class SaleOrder(models.Model):
     # picking is NOT re-created by an order reimport, so dropping it would
     # destroy the only record of which Shopify return that picking answers.
 
-    _SHPFY_DELIVERY_LINKS_RELEASED_ON_EXIT = ('fulfillment', 'fulfillment_order')
+    _LUUMOS_SHOPIFY_DELIVERY_LINKS_RELEASED_ON_EXIT = ('fulfillment', 'fulfillment_order')
 
-    def _shpfy_release_delivery_links(self, reason):
+    def _luumos_shopify_release_delivery_links(self, reason):
         """Hand the Shopify fulfillment links on these orders' deliveries back.
 
         Clears the stamp fields and drops the mapper rows, so the Shopify
@@ -557,7 +557,7 @@ class SaleOrder(models.Model):
         creates. Never raises: an order has to stay cancellable (and deletable)
         even when the Shopify bookkeeping cannot be tidied.
         """
-        Mapper = self.env['shpfy.external.id'].sudo()
+        Mapper = self.env['luumos.shopify.external.id'].sudo()
         for order in self:
             pickings = order.picking_ids
             if not pickings:
@@ -568,21 +568,21 @@ class SaleOrder(models.Model):
                         ('res_model', '=', 'stock.picking'),
                         ('res_id', 'in', pickings.ids),
                         ('external_type', 'in',
-                         list(self._SHPFY_DELIVERY_LINKS_RELEASED_ON_EXIT)),
+                         list(self._LUUMOS_SHOPIFY_DELIVERY_LINKS_RELEASED_ON_EXIT)),
                     ])
                     stamped = pickings.filtered(
-                        lambda p: p.shpfy_fulfillment_id or p.shpfy_fulfillment_order_id)
+                        lambda p: p.luumos_shopify_fulfillment_id or p.luumos_shopify_fulfillment_order_id)
                     if not rows and not stamped:
                         continue
                     released = sorted(
                         set(rows.mapped('external_id'))
-                        | {gid for gid in stamped.mapped('shpfy_fulfillment_id') if gid}
+                        | {gid for gid in stamped.mapped('luumos_shopify_fulfillment_id') if gid}
                     )
                     rows.unlink()
                     if stamped:
                         stamped.sudo().write({
-                            'shpfy_fulfillment_id': False,
-                            'shpfy_fulfillment_order_id': False,
+                            'luumos_shopify_fulfillment_id': False,
+                            'luumos_shopify_fulfillment_order_id': False,
                         })
                     _logger.info(
                         'shopify_connector_by_luumos: released Shopify fulfillment link(s) %s from '
@@ -600,13 +600,13 @@ class SaleOrder(models.Model):
         """Odoo's documented post-cancel hook (``action_cancel`` may first open
         the mail wizard, so overriding that one would miss half the callers)."""
         result = super()._action_cancel()
-        self._shpfy_release_delivery_links('order cancelled')
+        self._luumos_shopify_release_delivery_links('order cancelled')
         return result
 
     def unlink(self):
         # BEFORE the orders go — ``picking_ids`` walks the order lines, and the
         # deliveries themselves stay behind.
-        self._shpfy_release_delivery_links('order deleted')
+        self._luumos_shopify_release_delivery_links('order deleted')
         return super().unlink()
 
     # ------------------------------------------------------------------ #
@@ -616,16 +616,16 @@ class SaleOrder(models.Model):
     # A delivery already sent to a warehouse (3PL) is cancelled there before
     # Odoo cancels or changes it; the warehouse may refuse once it is picking.
     # The warehouse side is a set of extension points on stock.picking
-    # (``_shpfy_3pl_*``), no-ops unless a bridge module implements them.
+    # (``_luumos_shopify_3pl_*``), no-ops unless a bridge module implements them.
 
-    _SHPFY_CANCEL_ACTIVITY_PARAM = 'shopify_connector_by_luumos.cancel_activity_user_id'
+    _LUUMOS_SHOPIFY_CANCEL_ACTIVITY_PARAM = 'shopify_connector_by_luumos.cancel_activity_user_id'
 
-    def _shpfy_3pl_pickings(self, pickings):
+    def _luumos_shopify_3pl_pickings(self, pickings):
         """The deliveries in ``pickings`` that are at an external warehouse."""
         return pickings.filtered(
-            lambda p: p.state not in ('done', 'cancel') and p._shpfy_3pl_applies())
+            lambda p: p.state not in ('done', 'cancel') and p._luumos_shopify_3pl_applies())
 
-    def _shpfy_cancel_deliveries_first(self):
+    def _luumos_shopify_cancel_deliveries_first(self):
         """Cancel this order's open deliveries before the order itself.
 
         The deliveries at a warehouse are checked there before anything
@@ -643,35 +643,35 @@ class SaleOrder(models.Model):
         pickings = self.picking_ids.filtered(lambda p: p.state not in ('done', 'cancel'))
         if not pickings:
             return 'ok', {}
-        status, blocked, _released = self._shpfy_3pl_release_pickings(
+        status, blocked, _released = self._luumos_shopify_3pl_release_pickings(
             pickings, reason='Customer cancellation, Odoo %s' % self.name)
         if status == 'blocked':
             return 'blocked', blocked
         to_cancel = pickings - pickings.browse([p.id for p in blocked])
         if to_cancel:
             to_cancel.with_context(
-                skip_cancel_activity=True, **to_cancel._shpfy_3pl_skip_cancel_context(),
+                skip_cancel_activity=True, **to_cancel._luumos_shopify_3pl_skip_cancel_context(),
             ).action_cancel()
         return ('partial', blocked) if blocked else ('ok', {})
 
-    def _shpfy_3pl_release_pickings(self, pickings, reason=None):
+    def _luumos_shopify_3pl_release_pickings(self, pickings, reason=None):
         """Cancel ``pickings`` at their warehouse before Odoo changes them.
 
         All of them are checked first, so a refusal changes nothing. Returns
         ``(status, blocked, released)`` with status as in
-        ``_shpfy_cancel_deliveries_first``. ``released`` are the deliveries
+        ``_luumos_shopify_cancel_deliveries_first``. ``released`` are the deliveries
         the warehouse cancelled: after a change that keeps them, hand them to
-        ``_shpfy_3pl_resend``.
+        ``_luumos_shopify_3pl_resend``.
         """
-        at_3pl = self._shpfy_3pl_pickings(pickings)
+        at_3pl = self._luumos_shopify_3pl_pickings(pickings)
         released = self.env['stock.picking']
         if not at_3pl:
             return 'ok', {}, released
-        blocked = at_3pl._shpfy_3pl_cancel_blockers()
+        blocked = at_3pl._luumos_shopify_3pl_cancel_blockers()
         if blocked:
             return 'blocked', blocked, released
         for picking in at_3pl:
-            result = picking._shpfy_3pl_try_cancel(reason=reason or (
+            result = picking._luumos_shopify_3pl_try_cancel(reason=reason or (
                 'Order changed, Odoo %s: the delivery is sent again with the '
                 'remaining lines' % (picking.sale_id.name or picking.name)))
             if result in ('too_late', 'error'):
@@ -682,7 +682,7 @@ class SaleOrder(models.Model):
             return ('partial' if released else 'blocked'), blocked, released
         return 'ok', {}, released
 
-    def _shpfy_3pl_apply_change(self, pickings, apply):
+    def _luumos_shopify_3pl_apply_change(self, pickings, apply):
         """Change this order while its deliveries in ``pickings`` are released.
 
         ``apply(context)`` makes the change, with ``context`` holding the
@@ -691,12 +691,12 @@ class SaleOrder(models.Model):
         blocked deliveries (nothing changed).
         """
         self.ensure_one()
-        status, blocked, released = self._shpfy_3pl_release_pickings(pickings)
+        status, blocked, released = self._luumos_shopify_3pl_release_pickings(pickings)
         if status == 'blocked':
             return blocked
-        apply(pickings._shpfy_3pl_skip_cancel_context())
+        apply(pickings._luumos_shopify_3pl_skip_cancel_context())
         if released:
-            released._shpfy_3pl_resend()
+            released._luumos_shopify_3pl_resend()
         for picking in blocked:
             # Only after a status change between the check and the cancel:
             # the warehouse still has this delivery's old content.
@@ -708,12 +708,12 @@ class SaleOrder(models.Model):
         return {}
 
     @api.model
-    def _shpfy_3pl_blocked_message(self, blocked):
+    def _luumos_shopify_3pl_blocked_message(self, blocked):
         pickings = self.env['stock.picking'].browse([p.id for p in blocked])
-        return pickings._shpfy_3pl_blocked_message(blocked)
+        return pickings._luumos_shopify_3pl_blocked_message(blocked)
 
     @api.model
-    def _shpfy_cancel_todo_users_setting(self):
+    def _luumos_shopify_cancel_todo_users_setting(self):
         """The users set in Settings › Shopify › Cancel To-Dos For.
 
         Stored as comma-separated user ids in one parameter; a single id (the
@@ -721,20 +721,20 @@ class SaleOrder(models.Model):
         out.
         """
         raw = self.env['ir.config_parameter'].sudo().get_param(
-            self._SHPFY_CANCEL_ACTIVITY_PARAM) or ''
+            self._LUUMOS_SHOPIFY_CANCEL_ACTIVITY_PARAM) or ''
         ids = [int(part) for part in raw.split(',') if part.strip().isdigit()]
         return self.env['res.users'].browse(ids).exists().filtered('active')
 
-    def _shpfy_cancel_activity_users(self):
+    def _luumos_shopify_cancel_activity_users(self):
         """Who gets the To-Do when the warehouse is too late: every user set in Settings ›
         Shopify › Cancel To-Dos For, else the salesperson, else the current user."""
-        return (self._shpfy_cancel_todo_users_setting()
+        return (self._luumos_shopify_cancel_todo_users_setting()
                 or self.user_id or self.env.user)
 
-    def _shpfy_schedule_cancel_todo(self, summary, note):
+    def _luumos_shopify_schedule_cancel_todo(self, summary, note):
         """One To-Do per Cancel To-Dos For user on this order."""
         activities = self.env['mail.activity']
-        for user in self._shpfy_cancel_activity_users():
+        for user in self._luumos_shopify_cancel_activity_users():
             activities |= self.activity_schedule(
                 'mail.mail_activity_data_todo',
                 summary=summary,
@@ -743,14 +743,14 @@ class SaleOrder(models.Model):
             )
         return activities
 
-    def _shpfy_report_3pl_block(self, blocked, cancelling=False, summary=None, detail=None):
+    def _luumos_shopify_report_3pl_block(self, blocked, cancelling=False, summary=None, detail=None):
         """Chatter note + one open To-Do on the order when the warehouse kept a delivery.
 
         A repeated import of the same order must not stack notes and To-Dos:
         while one with the same summary is open, nothing is added.
         """
         self.ensure_one()
-        message = self._shpfy_3pl_blocked_message(blocked)
+        message = self._luumos_shopify_3pl_blocked_message(blocked)
         too_late = any(result == 'too_late' for result in blocked.values())
         if summary is None:
             summary = (_('Not cancelled: the warehouse is already picking, use the return process')
@@ -765,9 +765,9 @@ class SaleOrder(models.Model):
             message)
         self.message_post(body=body, message_type='comment',
                           subtype_xmlid='mail.mt_note')
-        return self._shpfy_schedule_cancel_todo(summary, body)
+        return self._luumos_shopify_schedule_cancel_todo(summary, body)
 
-    def _shpfy_cc_todo(self, summary, detail):
+    def _luumos_shopify_cc_todo(self, summary, detail):
         """Chatter note + one open To-Do for CC on the order.
 
         Deduplicated on the summary: while a To-Do with the same summary is
@@ -781,13 +781,13 @@ class SaleOrder(models.Model):
         body = Markup('<p>%s</p>') % detail
         self.message_post(body=body, message_type='comment',
                           subtype_xmlid='mail.mt_note')
-        return self._shpfy_schedule_cancel_todo(summary, body)
+        return self._luumos_shopify_schedule_cancel_todo(summary, body)
 
-    def _shpfy_lower_line_qty(self, line, vals, source):
+    def _luumos_shopify_lower_line_qty(self, line, vals, source):
         """Write a lower quantity coming from Shopify on ``line``."""
-        return self._shpfy_change_line_qty(line, vals, source)
+        return self._luumos_shopify_change_line_qty(line, vals, source)
 
-    def _shpfy_change_line_qty(self, line, vals, source):
+    def _luumos_shopify_change_line_qty(self, line, vals, source):
         """Write a quantity coming from Shopify on ``line``, lower or higher.
 
         A delivery already at a warehouse is cancelled there and sent again
@@ -796,7 +796,7 @@ class SaleOrder(models.Model):
         gets a To-Do, and False is returned.
         """
         self.ensure_one()
-        writer = line.with_context(shpfy_bypass_lock=True)
+        writer = line.with_context(luumos_shopify_bypass_lock=True)
         old_qty = line.product_uom_qty
         new_qty = vals.get('product_uom_qty')
         pickings = line.move_ids.picking_id
@@ -804,12 +804,12 @@ class SaleOrder(models.Model):
                 and line.product_id.type == 'consu'):
             # Odoo adds the extra units to the open delivery.
             pickings |= self.picking_ids
-        blocked = self._shpfy_3pl_apply_change(
+        blocked = self._luumos_shopify_3pl_apply_change(
             pickings, lambda ctx: writer.with_context(**ctx).write(vals))
         if not blocked:
             return True
         lower = new_qty is not None and new_qty < old_qty
-        message = self._shpfy_3pl_blocked_message(blocked)
+        message = self._luumos_shopify_3pl_blocked_message(blocked)
         _logger.info('shopify_connector_by_luumos: %s of %s on %s kept: %s',
                      source, line.product_id.display_name, self.name, message)
         text = (_('%(source)s lowers %(product)s to %(qty)s in Shopify, but Odoo '
@@ -827,26 +827,26 @@ class SaleOrder(models.Model):
         summary = (_('Shopify lowered a quantity that the warehouse still ships') if lower
                    else _('Shopify raised a quantity that the warehouse no longer takes'))
         if not self.activity_ids.filtered(lambda a: a.summary == summary):
-            self._shpfy_schedule_cancel_todo(summary, body)
+            self._luumos_shopify_schedule_cancel_todo(summary, body)
         return False
 
-    def _shpfy_add_lines(self, commands, products, source):
+    def _luumos_shopify_add_lines(self, commands, products, source):
         """Add order lines coming from Shopify (``commands``: ``(0, 0, vals)``).
 
-        Like ``_shpfy_change_line_qty``: a delivery already at a warehouse is
+        Like ``_luumos_shopify_change_line_qty``: a delivery already at a warehouse is
         sent again with the new lines; when the warehouse refuses, nothing is
         added and CC gets a To-Do.
         """
         self.ensure_one()
-        writer = self.with_context(shpfy_bypass_lock=True)
+        writer = self.with_context(luumos_shopify_bypass_lock=True)
         pickings = (self.picking_ids if any(p.type == 'consu' for p in products)
                     else self.env['stock.picking'])
-        blocked = self._shpfy_3pl_apply_change(
+        blocked = self._luumos_shopify_3pl_apply_change(
             pickings, lambda ctx: writer.with_context(**ctx).write({'order_line': commands}))
         if not blocked:
             return True
         names = ', '.join(products.mapped('display_name'))
-        message = self._shpfy_3pl_blocked_message(blocked)
+        message = self._luumos_shopify_3pl_blocked_message(blocked)
         _logger.info('shopify_connector_by_luumos: %s adding %s on %s refused: %s',
                      source, names, self.name, message)
         body = Markup('<p>%s</p><p>%s</p>') % (
@@ -858,10 +858,10 @@ class SaleOrder(models.Model):
                           subtype_xmlid='mail.mt_note')
         summary = _('Shopify added items that the warehouse no longer takes')
         if not self.activity_ids.filtered(lambda a: a.summary == summary):
-            self._shpfy_schedule_cancel_todo(summary, body)
+            self._luumos_shopify_schedule_cancel_todo(summary, body)
         return False
 
-    def _shpfy_cancel_to_credit_note(self, reason=None, message=None):
+    def _luumos_shopify_cancel_to_credit_note(self, reason=None, message=None):
         """Cancel a Shopify order in Odoo, reversing posted invoices to credit notes.
 
         When a Shopify order is cancelled, we mirror it in Odoo by
@@ -906,23 +906,23 @@ class SaleOrder(models.Model):
         # Deliveries at a warehouse go first: it may already be picking them.
         # Callers that cannot take a UserError run this step themselves first;
         # here it is a no-op for them (no open delivery left).
-        status, blocked = self._shpfy_cancel_deliveries_first()
+        status, blocked = self._luumos_shopify_cancel_deliveries_first()
         if status == 'blocked':
-            raise UserError(self._shpfy_3pl_blocked_message(blocked))
+            raise UserError(self._luumos_shopify_3pl_blocked_message(blocked))
         if status == 'partial':
-            self._shpfy_report_3pl_block(blocked, cancelling=True)
+            self._luumos_shopify_report_3pl_block(blocked, cancelling=True)
             return False
 
         # Cancel the order (bypass the interactive cancel warning).
         if self.state != 'cancel':
-            self.with_context(disable_cancel_warning=True, shpfy_bypass_lock=True).action_cancel()
+            self.with_context(disable_cancel_warning=True, luumos_shopify_bypass_lock=True).action_cancel()
 
         # Zero out shipping / delivery-service lines so no residual charge remains.
         delivery_lines = self.order_line.filtered(
             lambda l: l.product_id and l.product_id.type == 'service' and l.is_delivery
         ) if 'is_delivery' in self.order_line._fields else self.order_line.browse()
         if delivery_lines:
-            delivery_lines.with_context(shpfy_bypass_lock=True).write({'product_uom_qty': 0})
+            delivery_lines.with_context(luumos_shopify_bypass_lock=True).write({'product_uom_qty': 0})
 
         # Draft invoices → cancel; posted invoices → reverse into posted credit notes.
         for invoice in self.invoice_ids.filtered(lambda i: i.state == 'draft'):
@@ -958,7 +958,7 @@ class SaleOrder(models.Model):
                 refund.action_post()
             reversed_count += 1
 
-        self.write({'shpfy_financial_status': 'Cancelled'})
+        self.write({'luumos_shopify_financial_status': 'Cancelled'})
         _logger.info('shopify_connector_by_luumos: order %s cancelled + invoices reversed (%d credit notes).',
                      self.name, reversed_count)
         return True
@@ -967,26 +967,26 @@ class SaleOrder(models.Model):
     #  Order risk / fraud gate                                            #
     # ------------------------------------------------------------------ #
 
-    def _shpfy_is_risky(self):
+    def _luumos_shopify_is_risky(self):
         """True when Shopify's risk recommendation holds the order for review.
 
         A risky order is still imported + confirmed, but EXCLUDED from the auto
         invoice/payment workflow. The 2024-04+ Admin API collapsed that list into a single
         ``order.risk.recommendation`` enum (``ACCEPT`` / ``INVESTIGATE`` /
-        ``CANCEL`` / ``NONE``); ``shpfy_risk_recommendation`` stores it lowercased.
+        ``CANCEL`` / ``NONE``); ``luumos_shopify_risk_recommendation`` stores it lowercased.
 
         ``accept`` — and the ``none`` / empty case, meaning "order carries no
         risks" — are the ONLY non-risky recommendations; anything else is risky.
         """
         self.ensure_one()
-        recommendation = (self.shpfy_risk_recommendation or '').strip().lower()
-        return bool(recommendation) and recommendation not in SHPFY_RISK_ACCEPT_RECOMMENDATIONS
+        recommendation = (self.luumos_shopify_risk_recommendation or '').strip().lower()
+        return bool(recommendation) and recommendation not in LUUMOS_SHOPIFY_RISK_ACCEPT_RECOMMENDATIONS
 
-    def _shpfy_hold_risky_for_review(self):
+    def _luumos_shopify_hold_risky_for_review(self):
         """Risky-order path: CONFIRM the order but HOLD it out of invoice/payment.
 
-        The gate the order queue calls instead of ``_shpfy_apply_payment_workflow``
-        when ``_shpfy_is_risky()``. A risky order behaves exactly like a non-risky
+        The gate the order queue calls instead of ``_luumos_shopify_apply_payment_workflow``
+        when ``_luumos_shopify_is_risky()``. A risky order behaves exactly like a non-risky
         one UP TO confirmation — so it still imports + confirms — but
         the invoice/payment steps are skipped for manual fraud review. Reuses the
         workflow's own confirm step (``date_order`` preservation, outbound-skip,
@@ -1004,12 +1004,12 @@ class SaleOrder(models.Model):
             'skipped': ['risky-hold-for-review'],
             'errors': [],
         }
-        # Confirm only — no picking / invoice / payment. `_shpfy_workflow_confirm`
+        # Confirm only — no picking / invoice / payment. `_luumos_shopify_workflow_confirm`
         # is self-guarded (per-step savepoint), so a confirm failure can't roll
         # back or dead-letter the freshly imported order — except a Postgres
         # concurrency error, which re-raises so the queue line retries.
-        self._shpfy_workflow_confirm(summary)
-        confirmed = self._shpfy_workflow_is_confirmed(summary)
+        self._luumos_shopify_workflow_confirm(summary)
+        confirmed = self._luumos_shopify_workflow_is_confirmed(summary)
         if confirmed:
             log_text = _('Order %s flagged RISKY by Shopify (risk_level=%s, '
                          'recommendation=%s) — confirmed and HELD OUT of the auto '
@@ -1019,21 +1019,21 @@ class SaleOrder(models.Model):
                          'recommendation=%s) — the confirm FAILED, so it is still a '
                          'draft: confirm it by hand. HELD OUT of the auto '
                          'invoice/payment workflow for manual review.')
-        self._shpfy_workflow_log(
-            log_text % (self.name, self.shpfy_risk_level or 'n/a',
-                        self.shpfy_risk_recommendation or 'n/a'),
+        self._luumos_shopify_workflow_log(
+            log_text % (self.name, self.luumos_shopify_risk_level or 'n/a',
+                        self.luumos_shopify_risk_recommendation or 'n/a'),
             level='warning' if confirmed else 'error',
         )
-        self._shpfy_post_risky_review_note(confirmed=confirmed)
+        self._luumos_shopify_post_risky_review_note(confirmed=confirmed)
         _logger.info(
             'shopify_connector_by_luumos: order %s held for manual review — risky '
             '(risk_level=%s, recommendation=%s); auto invoice/payment skipped.',
-            self.name, self.shpfy_risk_level or 'n/a',
-            self.shpfy_risk_recommendation or 'n/a',
+            self.name, self.luumos_shopify_risk_level or 'n/a',
+            self.luumos_shopify_risk_recommendation or 'n/a',
         )
         return summary
 
-    def _shpfy_post_risky_review_note(self, confirmed=True):
+    def _luumos_shopify_post_risky_review_note(self, confirmed=True):
         """Best-effort chatter note flagging the order for manual fraud review.
 
         ``confirmed`` False means the confirm step failed: the note then says the
@@ -1055,8 +1055,8 @@ class SaleOrder(models.Model):
         try:
             with self.env.cr.savepoint():
                 self.message_post(
-                    body=body % (self.shpfy_risk_level or 'n/a',
-                                 self.shpfy_risk_recommendation or 'n/a'),
+                    body=body % (self.luumos_shopify_risk_level or 'n/a',
+                                 self.luumos_shopify_risk_recommendation or 'n/a'),
                 )
         except Exception:  # noqa: BLE001 — a review note must never break import.
             _logger.exception(
@@ -1069,10 +1069,10 @@ class SaleOrder(models.Model):
     #  Tax verification gate                                     #
     # ------------------------------------------------------------------ #
 
-    def _shpfy_hold_tax_mismatch_for_review(self):
+    def _luumos_shopify_hold_tax_mismatch_for_review(self):
         """Tax-mismatch path: CONFIRM the order but HOLD it out of invoice/payment.
 
-        Same shape as ``_shpfy_hold_risky_for_review`` and for the same reason:
+        Same shape as ``_luumos_shopify_hold_risky_for_review`` and for the same reason:
         the goods still have to ship, so the order imports and confirms, but an
         invoice is a tax document and must not be raised automatically from
         figures we have just proven do not agree with what the customer was
@@ -1091,8 +1091,8 @@ class SaleOrder(models.Model):
             'skipped': ['tax-mismatch-hold-for-review'],
             'errors': [],
         }
-        self._shpfy_workflow_confirm(summary)
-        confirmed = self._shpfy_workflow_is_confirmed(summary)
+        self._luumos_shopify_workflow_confirm(summary)
+        confirmed = self._luumos_shopify_workflow_is_confirmed(summary)
         if confirmed:
             log_text = _('Order %s: Odoo tax does not match what Shopify charged — '
                          'confirmed and HELD OUT of the auto invoice/payment '
@@ -1101,18 +1101,18 @@ class SaleOrder(models.Model):
             log_text = _('Order %s: Odoo tax does not match what Shopify charged — '
                          'the confirm FAILED, so it is still a draft: confirm it by '
                          'hand. HELD OUT of the auto invoice/payment workflow. %s')
-        self._shpfy_workflow_log(
-            log_text % (self.name, self.shpfy_tax_mismatch_note or ''),
+        self._luumos_shopify_workflow_log(
+            log_text % (self.name, self.luumos_shopify_tax_mismatch_note or ''),
             level='warning' if confirmed else 'error',
         )
-        self._shpfy_post_tax_mismatch_note(confirmed=confirmed)
+        self._luumos_shopify_post_tax_mismatch_note(confirmed=confirmed)
         _logger.warning(
             'shopify_connector_by_luumos: order %s held for tax review; auto invoice/payment '
-            'skipped. %s', self.name, self.shpfy_tax_mismatch_note or '',
+            'skipped. %s', self.name, self.luumos_shopify_tax_mismatch_note or '',
         )
         return summary
 
-    def _shpfy_is_tax_held(self):
+    def _luumos_shopify_is_tax_held(self):
         """True while the order is flagged as a tax mismatch and the hold is on.
 
         The UPDATE path asks this before re-running the payment workflow: the
@@ -1120,10 +1120,10 @@ class SaleOrder(models.Model):
         fulfilled, edited) must not invoice it behind the hold.
         """
         self.ensure_one()
-        return (self.shpfy_tax_status == 'mismatch'
-                and bool(self.shpfy_instance_id.shpfy_hold_on_tax_mismatch))
+        return (self.luumos_shopify_tax_status == 'mismatch'
+                and bool(self.luumos_shopify_instance_id.luumos_shopify_hold_on_tax_mismatch))
 
-    def _shpfy_keep_tax_hold(self):
+    def _luumos_shopify_keep_tax_hold(self):
         """UPDATE path for a tax-held order: confirm a draft, never invoice.
 
         No repeat chatter note — the hold note was posted when the order was
@@ -1139,14 +1139,14 @@ class SaleOrder(models.Model):
             'skipped': ['tax-mismatch-hold-for-review'],
             'errors': [],
         }
-        self._shpfy_workflow_confirm(summary)
+        self._luumos_shopify_workflow_confirm(summary)
         _logger.info(
             'shopify_connector_by_luumos: order %s update — still held for tax review; '
             'auto invoice/payment skipped.', self.name,
         )
         return summary
 
-    def _shpfy_post_tax_mismatch_note(self, confirmed=True):
+    def _luumos_shopify_post_tax_mismatch_note(self, confirmed=True):
         """Best-effort chatter note describing the tax mismatch.
 
         ``confirmed`` False means the confirm step failed: the note then says the
@@ -1168,7 +1168,7 @@ class SaleOrder(models.Model):
         try:
             with self.env.cr.savepoint():
                 self.message_post(
-                    body=body % (self.shpfy_tax_mismatch_note or ''),
+                    body=body % (self.luumos_shopify_tax_mismatch_note or ''),
                 )
         except Exception:  # noqa: BLE001 — a review note must never break import.
             _logger.exception(
@@ -1182,7 +1182,7 @@ class SaleOrder(models.Model):
     # ------------------------------------------------------------------ #
 
     @staticmethod
-    def _shpfy_normalise_financial_status(financial_status):
+    def _luumos_shopify_normalise_financial_status(financial_status):
         """Fold a Shopify financial status onto the lowercase snake_case form.
 
         Accepts the GraphQL enum shape (``PAID``, ``PARTIALLY_PAID``) and the
@@ -1192,15 +1192,15 @@ class SaleOrder(models.Model):
         return (financial_status or '').strip().lower().replace('-', '_')
 
     @staticmethod
-    def _shpfy_workflow_is_confirmed(summary):
+    def _luumos_shopify_workflow_is_confirmed(summary):
         """True when the workflow confirmed the order, or found it confirmed."""
         return bool(summary.get('confirmed')) or 'already-confirmed' in summary.get('skipped', [])
 
     @contextmanager
-    def _shpfy_workflow_step(self, summary, step):
+    def _luumos_shopify_workflow_step(self, summary, step):
         """Run one workflow step inside its own savepoint, never propagating.
 
-        Each step of ``_shpfy_apply_payment_workflow`` is individually guarded:
+        Each step of ``_luumos_shopify_apply_payment_workflow`` is individually guarded:
         a failure to (say) validate the picking must not prevent the invoice from
         being created, and must never roll back the successfully imported order.
         Failures are recorded on ``summary['errors']`` and logged.
@@ -1229,36 +1229,36 @@ class SaleOrder(models.Model):
                 'shopify_connector_by_luumos: payment workflow step "%s" failed on order %s.',
                 step, self.name,
             )
-            self._shpfy_workflow_log(
+            self._luumos_shopify_workflow_log(
                 _('Payment workflow step "%s" failed on %s') % (step, self.name),
                 level='error', message=str(exc),
             )
 
-    def _shpfy_workflow_log(self, summary_text, level='info', message=None):
-        """Best-effort ``shpfy.log`` entry; silent when the order has no instance.
+    def _luumos_shopify_workflow_log(self, summary_text, level='info', message=None):
+        """Best-effort ``luumos.shopify.log`` entry; silent when the order has no instance.
 
-        ``shpfy.log.shpfy_instance_id`` is required, so an order without an
+        ``luumos.shopify.log.luumos_shopify_instance_id`` is required, so an order without an
         instance (a manual order, or a test fixture) simply skips the log rather
         than raising inside an error handler.
         """
         self.ensure_one()
-        instance = self.shpfy_instance_id
+        instance = self.luumos_shopify_instance_id
         if not instance:
             return False
         try:
             with self.env.cr.savepoint():
-                return self.env['shpfy.log'].sudo()._shpfy_log(
+                return self.env['luumos.shopify.log'].sudo()._luumos_shopify_log(
                     instance, summary_text, level=level,
                     direction='inbound', message=message,
                 )
         except Exception:  # noqa: BLE001 — logging must never break the flow.
-            _logger.exception('shopify_connector_by_luumos: could not write shpfy.log entry.')
+            _logger.exception('shopify_connector_by_luumos: could not write luumos.shopify.log entry.')
             return False
 
-    def _shpfy_apply_payment_workflow(self, gateway, financial_status, transactions=None):
+    def _luumos_shopify_apply_payment_workflow(self, gateway, financial_status, transactions=None):
         """Drive confirm → picking → invoice → payment from the gateway mapping.
 
-        This is the consumer the ``shpfy.payment.gateway`` mapping was built for:
+        This is the consumer the ``luumos.shopify.payment.gateway`` mapping was built for:
         ``auto_validate_picking``, ``auto_create_invoice``, ``journal_id`` and
         ``payment_method_line_id`` finally do something. Called from the order
         CREATE path right after the rounding reconciliation.
@@ -1283,7 +1283,7 @@ class SaleOrder(models.Model):
         exception (each step additionally inside its own nested savepoint). A
         payment or accounting failure must NEVER roll back — or dead-letter — an
         order that was otherwise imported cleanly; the failure is recorded on
-        ``shpfy.log`` and the order is left for manual follow-up.
+        ``luumos.shopify.log`` and the order is left for manual follow-up.
 
         IDEMPOTENCY: re-running is safe. Confirm is skipped unless the order is
         draft/sent, done/cancelled pickings are skipped, an order that already has
@@ -1298,7 +1298,7 @@ class SaleOrder(models.Model):
              'skipped': [...], 'errors': [...]}
         """
         self.ensure_one()
-        status = self._shpfy_normalise_financial_status(financial_status)
+        status = self._luumos_shopify_normalise_financial_status(financial_status)
         summary = {
             'status': status,
             'confirmed': False,
@@ -1313,14 +1313,14 @@ class SaleOrder(models.Model):
         # so a confirm failure can't roll back the freshly imported order.
         try:
             with self.env.cr.savepoint():
-                self._shpfy_workflow_confirm(summary)
+                self._luumos_shopify_workflow_confirm(summary)
         except PG_CONCURRENCY_EXCEPTIONS_TO_RETRY:
             raise  # transient — the queue line retries the import.
         except Exception as exc:  # noqa: BLE001 — deliberate: never re-raise.
             summary['errors'].append(str(exc))
             _logger.exception('shopify_connector_by_luumos: order confirm failed on %s.', self.name)
 
-        if not gateway and self._shpfy_is_free_order(status):
+        if not gateway and self._luumos_shopify_is_free_order(status):
             # A fully discounted order is never charged, so Shopify reports no
             # payment gateway for it and never will — there was no tender. The
             # order was therefore confirmed and left un-invoiced forever
@@ -1329,14 +1329,14 @@ class SaleOrder(models.Model):
             summary['skipped'].append('free-order-no-gateway')
             try:
                 with self.env.cr.savepoint():
-                    self._shpfy_workflow_invoice(gateway, status, summary)
+                    self._luumos_shopify_workflow_invoice(gateway, status, summary)
             except PG_CONCURRENCY_EXCEPTIONS_TO_RETRY:
                 raise  # transient — the queue line retries the import.
             except Exception as exc:  # noqa: BLE001 — deliberate: never re-raise.
                 summary['errors'].append(str(exc))
                 _logger.exception(
                     'shopify_connector_by_luumos: free-order invoicing failed on %s.', self.name)
-                self._shpfy_workflow_log(
+                self._luumos_shopify_workflow_log(
                     _('Invoicing the fully discounted order %s failed') % self.name,
                     level='error', message=str(exc),
                 )
@@ -1348,21 +1348,21 @@ class SaleOrder(models.Model):
                 )
             return summary
 
-        if not gateway and self._shpfy_pay_later_applies(status):
+        if not gateway and self._luumos_shopify_pay_later_applies(status):
             # A pay-later order has no gateway until it is paid, so there is
             # no mapping to route it. It is invoiced now; the bank transfer is
             # reconciled in Odoo and marks the order paid in Shopify.
             summary['skipped'].append('pay-later-no-gateway')
             try:
                 with self.env.cr.savepoint():
-                    self._shpfy_workflow_invoice(gateway, status, summary, pay_later=True)
+                    self._luumos_shopify_workflow_invoice(gateway, status, summary, pay_later=True)
             except PG_CONCURRENCY_EXCEPTIONS_TO_RETRY:
                 raise  # transient — the queue line retries the import.
             except Exception as exc:  # noqa: BLE001 — deliberate: never re-raise.
                 summary['errors'].append(str(exc))
                 _logger.exception(
                     'shopify_connector_by_luumos: pay-later invoicing failed on %s.', self.name)
-                self._shpfy_workflow_log(
+                self._luumos_shopify_workflow_log(
                     _('Invoicing the pay-later order %s failed') % self.name,
                     level='error', message=str(exc),
                 )
@@ -1377,7 +1377,7 @@ class SaleOrder(models.Model):
                 'payment-gateway mapping (financial status=%s).',
                 self.name, status or 'unknown',
             )
-            self._shpfy_workflow_log(
+            self._luumos_shopify_workflow_log(
                 _('Order %s confirmed, but NOT invoiced: no payment-gateway '
                   'mapping for its Shopify gateway. Add one under Shopify → '
                   'Mappings → Payment Gateways (with a journal + "Auto-create '
@@ -1389,9 +1389,9 @@ class SaleOrder(models.Model):
         # Gateway present → picking / invoice / payment.
         try:
             with self.env.cr.savepoint():
-                self._shpfy_workflow_validate_picking(gateway, summary)
-                moves = self._shpfy_workflow_invoice(gateway, status, summary)
-                self._shpfy_workflow_register_payment(
+                self._luumos_shopify_workflow_validate_picking(gateway, summary)
+                moves = self._luumos_shopify_workflow_invoice(gateway, status, summary)
+                self._luumos_shopify_workflow_register_payment(
                     gateway, status, moves, summary, transactions=transactions)
         except PG_CONCURRENCY_EXCEPTIONS_TO_RETRY:
             raise  # transient — the queue line retries the import.
@@ -1400,9 +1400,9 @@ class SaleOrder(models.Model):
             _logger.exception(
                 'shopify_connector_by_luumos: payment workflow failed on order %s '
                 '(gateway=%s, status=%s) — order import kept.',
-                self.name, gateway.shpfy_gateway_code, status,
+                self.name, gateway.luumos_shopify_gateway_code, status,
             )
-            self._shpfy_workflow_log(
+            self._luumos_shopify_workflow_log(
                 _('Payment workflow failed on %s') % self.name,
                 level='error', message=str(exc),
             )
@@ -1410,74 +1410,74 @@ class SaleOrder(models.Model):
 
         _logger.info(
             'shopify_connector_by_luumos: payment workflow on %s (gateway=%s, status=%s) → %s',
-            self.name, gateway.shpfy_gateway_code, status or 'unknown', summary,
+            self.name, gateway.luumos_shopify_gateway_code, status or 'unknown', summary,
         )
         return summary
 
-    def _shpfy_pay_later_applies(self, status):
+    def _luumos_shopify_pay_later_applies(self, status):
         """True for a pay-later order still pending, on an instance that invoices
         them."""
         self.ensure_one()
         return bool(
-            self.shpfy_pay_later
-            and status == SHPFY_STATUS_PENDING
-            and self.shpfy_instance_id.shpfy_pay_later_sync)
+            self.luumos_shopify_pay_later
+            and status == LUUMOS_SHOPIFY_STATUS_PENDING
+            and self.luumos_shopify_instance_id.luumos_shopify_pay_later_sync)
 
-    def _shpfy_pay_later_paid_in_odoo(self, gateway):
+    def _luumos_shopify_pay_later_paid_in_odoo(self, gateway):
         """True when a pay-later order's Shopify payment is the manual record
         of a payment Odoo books itself."""
         self.ensure_one()
         return bool(
-            self.shpfy_pay_later
-            and self.shpfy_instance_id.shpfy_pay_later_sync
-            and (gateway.shpfy_gateway_code or '').strip().lower() == 'manual')
+            self.luumos_shopify_pay_later
+            and self.luumos_shopify_instance_id.luumos_shopify_pay_later_sync
+            and (gateway.luumos_shopify_gateway_code or '').strip().lower() == 'manual')
 
-    def _shpfy_mark_paid_due(self):
+    def _luumos_shopify_mark_paid_due(self):
         """True when this pay-later order is paid in Odoo but not in Shopify.
 
         Every customer invoice must be settled: a partial payment leaves the
         Shopify order pending.
         """
         self.ensure_one()
-        if not (self.shpfy_pay_later and self.shpfy_external_id
-                and self.shpfy_instance_id.shpfy_pay_later_sync):
+        if not (self.luumos_shopify_pay_later and self.luumos_shopify_external_id
+                and self.luumos_shopify_instance_id.luumos_shopify_pay_later_sync):
             return False
-        if (self.shpfy_financial_status or '').lower() not in (
-                SHPFY_STATUS_PENDING, SHPFY_STATUS_PARTIALLY_PAID):
+        if (self.luumos_shopify_financial_status or '').lower() not in (
+                LUUMOS_SHOPIFY_STATUS_PENDING, LUUMOS_SHOPIFY_STATUS_PARTIALLY_PAID):
             return False
         invoices = self.invoice_ids.filtered(
             lambda m: m.move_type == 'out_invoice' and m.state == 'posted')
         return bool(invoices) and all(
-            m.payment_state in SHPFY_SETTLED_PAYMENT_STATES for m in invoices)
+            m.payment_state in LUUMOS_SHOPIFY_SETTLED_PAYMENT_STATES for m in invoices)
 
-    def _shpfy_settlement_partial_ids(self):
+    def _luumos_shopify_settlement_partial_ids(self):
         """Ids of the reconciliations that settle this order's invoices."""
         self.ensure_one()
         lines = self.invoice_ids.filtered(
             lambda m: m.move_type == 'out_invoice' and m.state == 'posted').line_ids
         return (lines.matched_credit_ids | lines.matched_debit_ids).ids
 
-    def _shpfy_enqueue_mark_paid(self):
+    def _luumos_shopify_enqueue_mark_paid(self):
         """Queue the Shopify mark-as-paid of each order that is due."""
-        Line = self.env['shpfy.order.queue.line'].sudo()
+        Line = self.env['luumos.shopify.order.queue.line'].sudo()
         lines = Line.browse()
-        for order in self.filtered(lambda o: o._shpfy_mark_paid_due()):
-            lines |= Line._shpfy_enqueue(
-                order.shpfy_instance_id,
+        for order in self.filtered(lambda o: o._luumos_shopify_mark_paid_due()):
+            lines |= Line._luumos_shopify_enqueue(
+                order.luumos_shopify_instance_id,
                 direction='outbound',
                 res_model='sale.order',
                 res_id=order.id,
-                external_id=order.shpfy_external_id,
+                external_id=order.luumos_shopify_external_id,
                 payload={'operation': 'mark_paid'},
                 trigger_source='hook',
                 # One line per settlement: a later re-reconciliation has new
                 # partials, so it is new work, not a repeat of a done line.
                 source_event_id='op:mark_paid:%s:%s' % (
-                    order.id, max(order._shpfy_settlement_partial_ids() or [0])),
+                    order.id, max(order._luumos_shopify_settlement_partial_ids() or [0])),
             )
         return lines
 
-    def _shpfy_is_free_order(self, status):
+    def _luumos_shopify_is_free_order(self, status):
         """True for a PAID order with nothing to charge — a 100% discount.
 
         Shopify reports no payment gateway on an order it never charged: a
@@ -1493,37 +1493,37 @@ class SaleOrder(models.Model):
         beside a `paid` status is a genuinely free order.
         """
         self.ensure_one()
-        if status != SHPFY_STATUS_PAID:
+        if status != LUUMOS_SHOPIFY_STATUS_PAID:
             return False
         currency = self.currency_id or self.company_id.currency_id
         return bool(currency) and currency.is_zero(self.amount_total)
 
-    def _shpfy_workflow_confirm(self, summary):
+    def _luumos_shopify_workflow_confirm(self, summary):
         """Step a — confirm a draft/sent order.
 
-        ``shpfy_skip_outbound`` stops ``action_confirm`` from enqueuing an
+        ``luumos_shopify_skip_outbound`` stops ``action_confirm`` from enqueuing an
         outbound order line (there is no outbound handler yet, so those lines
-        dead-letter); ``shpfy_bypass_lock`` keeps a lock period from blocking the
+        dead-letter); ``luumos_shopify_bypass_lock`` keeps a lock period from blocking the
         confirmation writes.
         """
         if self.state not in ('draft', 'sent'):
             summary['skipped'].append('already-confirmed')
             return
-        with self._shpfy_workflow_step(summary, 'confirm'):
+        with self._luumos_shopify_workflow_step(summary, 'confirm'):
             # Odoo's _prepare_confirmation_values() stamps date_order = now() on
             # confirmation, which would overwrite the real Shopify order date on
             # an imported (possibly historical) order. Snapshot and restore it.
             original_date_order = self.date_order
             self.with_context(
-                shpfy_skip_outbound=True, shpfy_bypass_lock=True,
+                luumos_shopify_skip_outbound=True, luumos_shopify_bypass_lock=True,
             ).action_confirm()
             if original_date_order and self.date_order != original_date_order:
-                self.with_context(shpfy_bypass_lock=True).write({
+                self.with_context(luumos_shopify_bypass_lock=True).write({
                     'date_order': original_date_order,
                 })
             summary['confirmed'] = True
 
-    def _shpfy_workflow_validate_picking(self, gateway, summary):
+    def _luumos_shopify_workflow_validate_picking(self, gateway, summary):
         """Step b — validate outgoing pickings when the gateway asks for it.
 
         Conservative on purpose: only outgoing pickings that are neither ``done``
@@ -1543,7 +1543,7 @@ class SaleOrder(models.Model):
             summary['skipped'].append('no-open-outgoing-picking')
             return
         for picking in pickings:
-            with self._shpfy_workflow_step(summary, 'picking:%s' % picking.name):
+            with self._luumos_shopify_workflow_step(summary, 'picking:%s' % picking.name):
                 picking.action_assign()
                 for move in picking.move_ids:
                     if move.state in ('done', 'cancel'):
@@ -1564,7 +1564,7 @@ class SaleOrder(models.Model):
                 if picking.state == 'done':
                     summary['pickings_validated'] += 1
 
-    def _shpfy_workflow_invoice(self, gateway, status, summary, pay_later=False):
+    def _luumos_shopify_workflow_invoice(self, gateway, status, summary, pay_later=False):
         """Step c — create + post the customer invoice.
 
         Only for ``paid`` / ``partially_paid`` and only when the gateway enables
@@ -1582,12 +1582,12 @@ class SaleOrder(models.Model):
         # A free order has NO gateway, so there is no mapping flag to honour and
         # the caller's free-order branch is the authority. A mapping
         # that exists and says no still means no.
-        free_order = not gateway and self._shpfy_is_free_order(status)
+        free_order = not gateway and self._luumos_shopify_is_free_order(status)
         if not gateway.auto_create_invoice and not free_order and not pay_later:
             summary['skipped'].append('auto_create_invoice-off')
             return Move.browse()
         # A pay-later order is invoiced while still pending.
-        if status not in SHPFY_INVOICEABLE_STATUSES and not pay_later:
+        if status not in LUUMOS_SHOPIFY_INVOICEABLE_STATUSES and not pay_later:
             summary['skipped'].append('status-not-invoiceable:%s' % (status or 'unknown'))
             return Move.browse()
 
@@ -1597,15 +1597,15 @@ class SaleOrder(models.Model):
         # `invoice_status` guard both prevents a "nothing to invoice" error and
         # lets a Way-b quantity increase book its delta invoice.
         if (self.invoice_status == 'to invoice' and existing
-                and self._shpfy_reinvoice_is_credit_note_echo()):
+                and self._luumos_shopify_reinvoice_is_credit_note_echo()):
             # A credit note took the quantity back and Shopify took no more
             # money: billing it again doubles the revenue and books a payment
             # that never happened.
             summary['skipped'].append('reinvoice-after-credit-note')
-            self._shpfy_report_reinvoice_blocked()
+            self._luumos_shopify_report_reinvoice_blocked()
             new_moves = Move.browse()
         elif self.invoice_status == 'to invoice':
-            with self._shpfy_workflow_step(summary, 'create-invoice'):
+            with self._luumos_shopify_workflow_step(summary, 'create-invoice'):
                 new_moves = self._create_invoices()
         else:
             if existing:
@@ -1614,12 +1614,12 @@ class SaleOrder(models.Model):
 
         moves = existing | new_moves
         for move in moves.filtered(lambda m: m.state == 'draft'):
-            with self._shpfy_workflow_step(summary, 'post-invoice:%s' % (move.name or move.id)):
+            with self._luumos_shopify_workflow_step(summary, 'post-invoice:%s' % (move.name or move.id)):
                 move.action_post()
                 summary['invoices_posted'] += 1
         return moves.filtered(lambda m: m.state == 'posted')
 
-    def _shpfy_reinvoice_is_credit_note_echo(self):
+    def _luumos_shopify_reinvoice_is_credit_note_echo(self):
         """True when the order is "to invoice" only because of a credit note.
 
         A credit note written on an order line lowers its invoiced quantity,
@@ -1646,7 +1646,7 @@ class SaleOrder(models.Model):
                 return False
             if line.product_uom_qty:
                 to_bill += line.price_total * line.qty_to_invoice / line.product_uom_qty
-        received = self._shpfy_net_received()
+        received = self._luumos_shopify_net_received()
         if received is None:
             return True
         posted = self.invoice_ids.filtered(lambda m: m.state == 'posted')
@@ -1656,21 +1656,21 @@ class SaleOrder(models.Model):
         return float_compare(invoiced + to_bill, received,
                              precision_rounding=rounding) > 0
 
-    def _shpfy_net_received(self):
+    def _luumos_shopify_net_received(self):
         """What Shopify took minus what it gave back, in the order currency.
 
         None when Shopify's transactions are not on the order, or are in
         another currency: then the money says nothing.
         """
         self.ensure_one()
-        rows = self.shpfy_transaction_ids.filtered(lambda t: t.status == 'success')
+        rows = self.luumos_shopify_transaction_ids.filtered(lambda t: t.status == 'success')
         if not rows or any(row.currency_id != self.currency_id for row in rows):
             return None
         taken = sum(rows.filtered(lambda t: t.kind in ('sale', 'capture')).mapped('amount'))
         returned = sum(rows.filtered(lambda t: t.kind == 'refund').mapped('amount'))
         return taken - returned
 
-    def _shpfy_report_reinvoice_blocked(self):
+    def _luumos_shopify_report_reinvoice_blocked(self):
         """Log + one open To-Do: the order was not invoiced a second time."""
         self.ensure_one()
         summary = _('Not invoiced again: check the credit note on this order')
@@ -1680,13 +1680,13 @@ class SaleOrder(models.Model):
             'payment. It was not invoiced again. If the credit note is a '
             'price reduction, remove the order line from the credit note '
             'line so the order reads invoiced.')
-        self._shpfy_workflow_log(
+        self._luumos_shopify_workflow_log(
             _('Order %s was not invoiced a second time: a credit note reopened '
               'an invoiced line and Shopify took no further payment.') % self.name,
             level='warning')
-        return self._shpfy_cc_todo(summary, detail)
+        return self._luumos_shopify_cc_todo(summary, detail)
 
-    def _shpfy_workflow_register_payment(self, gateway, status, moves, summary,
+    def _luumos_shopify_workflow_register_payment(self, gateway, status, moves, summary,
                                          transactions=None):
         """Step d — register payment on the posted invoice(s).
 
@@ -1701,7 +1701,7 @@ class SaleOrder(models.Model):
           money-in transaction (a gift card drawn down first, then TWINT / PayPal
           / Stripe / invoice for the remainder). We register ONE
           ``account.payment`` per tender on ITS OWN gateway journal.
-          All-or-nothing (see ``_shpfy_register_split_tender_payments``): if any
+          All-or-nothing (see ``_luumos_shopify_register_split_tender_payments``): if any
           tender's gateway is unmapped, or the tender amounts do not reconcile the
           invoice to zero, the split rolls back and we fall through to —
         * **Single payment** — one full-residual payment on the order-level
@@ -1710,18 +1710,18 @@ class SaleOrder(models.Model):
         Idempotent: invoices already fully paid (settled ``payment_state`` or zero
         residual) are filtered out before either path runs.
         """
-        if status == SHPFY_STATUS_PARTIALLY_PAID:
+        if status == LUUMOS_SHOPIFY_STATUS_PARTIALLY_PAID:
             summary['skipped'].append('partially_paid-manual-payment-required')
-            self._shpfy_workflow_log(
+            self._luumos_shopify_workflow_log(
                 _('Order %s is PARTIALLY PAID in Shopify — invoice created, '
                   'payment must be registered manually.') % self.name,
                 level='warning',
             )
             return
-        if status != SHPFY_STATUS_PAID:
+        if status != LUUMOS_SHOPIFY_STATUS_PAID:
             summary['skipped'].append('status-not-payable:%s' % (status or 'unknown'))
             return
-        if self._shpfy_pay_later_paid_in_odoo(gateway):
+        if self._luumos_shopify_pay_later_paid_in_odoo(gateway):
             # The money of a pay-later order is the bank transfer reconciled in
             # Odoo. A "manual" payment in Shopify only records that, so it must
             # not book a second payment on a guessed journal.
@@ -1731,13 +1731,13 @@ class SaleOrder(models.Model):
             summary['skipped'].append('no-journal-on-gateway')
             _logger.info(
                 'shopify_connector_by_luumos: gateway "%s" has no journal — order %s invoiced '
-                'but payment not registered.', gateway.shpfy_gateway_code, self.name,
+                'but payment not registered.', gateway.luumos_shopify_gateway_code, self.name,
             )
             return
 
         payable = moves.filtered(
             lambda m: m.state == 'posted'
-            and m.payment_state not in SHPFY_SETTLED_PAYMENT_STATES
+            and m.payment_state not in LUUMOS_SHOPIFY_SETTLED_PAYMENT_STATES
             and m.amount_residual
         )
         if not payable:
@@ -1748,16 +1748,16 @@ class SaleOrder(models.Model):
         # SPLIT TENDER first. Only bites when >1 successful money-in tender is
         # present; single-tender orders (the overwhelming majority) fall straight
         # through to the single-payment path below with no behaviour change.
-        if self._shpfy_register_split_tender_payments(payable, transactions, summary):
+        if self._luumos_shopify_register_split_tender_payments(payable, transactions, summary):
             return
 
-        with self._shpfy_workflow_step(summary, 'register-payment'):
+        with self._luumos_shopify_workflow_step(summary, 'register-payment'):
             wizard_vals = {
                 'journal_id': gateway.journal_id.id,
                 # The payment memo carries the Shopify order reference so the payment traces
                 # back to the store order, and the payment is dated to the
                 # invoice rather than "today".
-                'communication': self.shpfy_order_number or self.name,
+                'communication': self.luumos_shopify_order_number or self.name,
                 'payment_date': (payable[:1].invoice_date
                                  or fields.Date.context_today(self)),
             }
@@ -1771,7 +1771,7 @@ class SaleOrder(models.Model):
             # reconciliation. Odoo accepts a foreign-currency payment on a pinned
             # journal, so pinning the figure is safe.
             wizard_vals.update(
-                self._shpfy_payment_currency_vals(payable, gateway.journal_id))
+                self._luumos_shopify_payment_currency_vals(payable, gateway.journal_id))
             # Only pass a payment method line that actually belongs to this
             # journal. A line tied to a different journal — or an orphaned line
             # that renders as "… (False)" — makes the register wizard raise,
@@ -1786,7 +1786,7 @@ class SaleOrder(models.Model):
                 _logger.warning(
                     'shopify_connector_by_luumos: gateway "%s" payment method line "%s" is '
                     'not on journal "%s" — ignoring it for order %s (using the '
-                    'journal default inbound line).', gateway.shpfy_gateway_code,
+                    'journal default inbound line).', gateway.luumos_shopify_gateway_code,
                     pml.display_name, gateway.journal_id.name, self.name,
                 )
             wizard = self.env['account.payment.register'].with_context(
@@ -1799,7 +1799,7 @@ class SaleOrder(models.Model):
     #  Split tender (gift card + a second gateway, etc.)                  #
     # ------------------------------------------------------------------ #
 
-    def _shpfy_register_split_tender_payments(self, payable, transactions, summary):
+    def _luumos_shopify_register_split_tender_payments(self, payable, transactions, summary):
         """Register one payment per successful money-in tender, or decline.
 
         Each Shopify tender (a gift card drawn down first, then TWINT / PayPal / Stripe
@@ -1818,7 +1818,7 @@ class SaleOrder(models.Model):
         otherwise (including the common single-tender case, which is not a split).
         """
         self.ensure_one()
-        tenders = self._shpfy_success_money_in_tenders(transactions)
+        tenders = self._luumos_shopify_success_money_in_tenders(transactions)
         if len(tenders) < 2:
             return False  # not a split — let the single-payment path run.
 
@@ -1830,7 +1830,7 @@ class SaleOrder(models.Model):
             return False
         invoice = payable
 
-        instance = self.shpfy_instance_id
+        instance = self.luumos_shopify_instance_id
         if not instance:
             return False
 
@@ -1840,7 +1840,7 @@ class SaleOrder(models.Model):
         resolved = []  # [(txn, gateway_mapping)]
         for txn in tenders:
             code = (txn.get('gateway') or '').strip()
-            gateway_map = self._shpfy_resolve_tender_gateway(instance, code)
+            gateway_map = self._luumos_shopify_resolve_tender_gateway(instance, code)
             if not gateway_map or not gateway_map.journal_id:
                 summary['skipped'].append(
                     'split-tender-unmapped-gateway:%s' % (code or 'unknown'))
@@ -1857,7 +1857,7 @@ class SaleOrder(models.Model):
 
         currency = invoice.currency_id
         try:
-            # Own savepoint (NOT _shpfy_workflow_step, which swallows): a mismatch
+            # Own savepoint (NOT _luumos_shopify_workflow_step, which swallows): a mismatch
             # anywhere must leave the ledger untouched for the fallback.
             with self.env.cr.savepoint():
                 created = self.env['account.payment']
@@ -1865,7 +1865,7 @@ class SaleOrder(models.Model):
                     residual = invoice.amount_residual
                     if float_is_zero(residual, precision_rounding=currency.rounding):
                         break
-                    amount = self._shpfy_tender_amount(txn, currency)
+                    amount = self._luumos_shopify_tender_amount(txn, currency)
                     if amount is None:
                         raise ValueError(
                             'tender amount unavailable in %s' % currency.name)
@@ -1874,9 +1874,9 @@ class SaleOrder(models.Model):
                     pay_amount = min(amount, residual)
                     if float_is_zero(pay_amount, precision_rounding=currency.rounding):
                         continue
-                    payment = self._shpfy_register_one_tender_payment(
+                    payment = self._luumos_shopify_register_one_tender_payment(
                         invoice, gateway_map, pay_amount)
-                    self._shpfy_stamp_tender_payment(payment, txn, gateway_map, instance)
+                    self._luumos_shopify_stamp_tender_payment(payment, txn, gateway_map, instance)
                     created |= payment
                     invoice.invalidate_recordset(
                         ['amount_residual', 'payment_state', 'matched_payment_ids'])
@@ -1889,7 +1889,7 @@ class SaleOrder(models.Model):
                         % (invoice.name, invoice.amount_residual, currency.name))
                 summary['payments_registered'] += len(created)
                 summary['split_tender'] = len(created)
-            self._shpfy_workflow_log(
+            self._luumos_shopify_workflow_log(
                 _('Order %(order)s paid via %(n)s split tenders — one payment per '
                   'gateway registered.') % {'order': self.name, 'n': len(created)},
             )
@@ -1909,7 +1909,7 @@ class SaleOrder(models.Model):
             )
             return False
 
-    def _shpfy_payment_currency_vals(self, moves, journal):
+    def _luumos_shopify_payment_currency_vals(self, moves, journal):
         """Register-wizard values pinning the payment to the invoice currency.
 
         The wizard's own `_compute_currency_id` is
@@ -1934,7 +1934,7 @@ class SaleOrder(models.Model):
             )
         return {'currency_id': currency.id}
 
-    def _shpfy_register_one_tender_payment(self, invoice, gateway_map, amount):
+    def _luumos_shopify_register_one_tender_payment(self, invoice, gateway_map, amount):
         """Register ONE partial payment of ``amount`` on ``invoice``.
 
         Posts on the tender gateway's own journal and reconciles against the
@@ -1949,15 +1949,15 @@ class SaleOrder(models.Model):
         wizard_vals = {
             'journal_id': gateway_map.journal_id.id,
             'amount': amount,
-            'communication': self.shpfy_order_number or self.name,
+            'communication': self.luumos_shopify_order_number or self.name,
             'payment_date': invoice.invoice_date or fields.Date.context_today(self),
         }
         # Same currency pin as the single-payment path. It matters more
         # here: `amount` is already expressed in the INVOICE currency by
-        # `_shpfy_tender_amount`, so letting the journal decide the currency would
+        # `_luumos_shopify_tender_amount`, so letting the journal decide the currency would
         # read a EUR figure as CHF and settle the wrong amount.
         wizard_vals.update(
-            self._shpfy_payment_currency_vals(invoice, gateway_map.journal_id))
+            self._luumos_shopify_payment_currency_vals(invoice, gateway_map.journal_id))
         pml = gateway_map.payment_method_line_id
         if pml and pml.journal_id == gateway_map.journal_id:
             wizard_vals['payment_method_line_id'] = pml.id
@@ -1969,32 +1969,32 @@ class SaleOrder(models.Model):
         invoice.invalidate_recordset(['matched_payment_ids'])
         return invoice.matched_payment_ids - before
 
-    def _shpfy_stamp_tender_payment(self, payment, txn, gateway_map, instance):
+    def _luumos_shopify_stamp_tender_payment(self, payment, txn, gateway_map, instance):
         """Stamp a per-tender payment with ITS OWN Shopify transaction identity.
 
-        Same fields the post-import ``_shpfy_apply_payment_details`` writes, but
+        Same fields the post-import ``_luumos_shopify_apply_payment_details`` writes, but
         from this tender's transaction rather than the order's single primary — so
         each payment traces back to the exact Shopify tender it settled. Because we
-        stamp ``shpfy_payment_id`` here, that later best-effort pass finds nothing
+        stamp ``luumos_shopify_payment_id`` here, that later best-effort pass finds nothing
         to overwrite and leaves these payments alone.
         """
         if not payment:
             return
         payment.sudo().write({
-            'shpfy_instance_id': instance.id,
-            'shpfy_order_id': self.id,
-            'shpfy_order_number': self.shpfy_order_number or self.name,
-            'shpfy_payment_id': txn.get('id'),
-            'shpfy_gateway': txn.get('gateway'),
-            'shpfy_authorization_key': txn.get('authorizationCode'),
-            'shpfy_gateway_payment_id': self._shpfy_tender_receipt_charge_id(txn),
-            'shpfy_initial_payment_id': (txn.get('parentTransaction') or {}).get('id')
+            'luumos_shopify_instance_id': instance.id,
+            'luumos_shopify_order_id': self.id,
+            'luumos_shopify_order_number': self.luumos_shopify_order_number or self.name,
+            'luumos_shopify_payment_id': txn.get('id'),
+            'luumos_shopify_gateway': txn.get('gateway'),
+            'luumos_shopify_authorization_key': txn.get('authorizationCode'),
+            'luumos_shopify_gateway_payment_id': self._luumos_shopify_tender_receipt_charge_id(txn),
+            'luumos_shopify_initial_payment_id': (txn.get('parentTransaction') or {}).get('id')
             or txn.get('id'),
         })
-        payment.sudo()._shpfy_stamp_sync()
+        payment.sudo()._luumos_shopify_stamp_sync()
 
     @staticmethod
-    def _shpfy_success_money_in_tenders(transactions):
+    def _luumos_shopify_success_money_in_tenders(transactions):
         """Successful money-IN tenders (SALE / CAPTURE, status SUCCESS).
 
         FAILURE tenders (a declined attempt before the paid one) and REFUND
@@ -2010,7 +2010,7 @@ class SaleOrder(models.Model):
         return out
 
     @staticmethod
-    def _shpfy_tender_amount(txn, currency):
+    def _luumos_shopify_tender_amount(txn, currency):
         """This tender's amount in ``currency`` (the invoice currency), or None.
 
         Prefers ``presentmentMoney`` (the currency the customer was charged in,
@@ -2029,16 +2029,16 @@ class SaleOrder(models.Model):
                     return None
         return None
 
-    def _shpfy_resolve_tender_gateway(self, instance, code):
-        """The active ``shpfy.payment.gateway`` mapping for ``code`` on this order.
+    def _luumos_shopify_resolve_tender_gateway(self, instance, code):
+        """The active ``luumos.shopify.payment.gateway`` mapping for ``code`` on this order.
 
         Routed by the order's Shopify tags, like the order import.
         """
-        return self.env['shpfy.payment.gateway']._shpfy_match(
-            instance, code, self[:1].shpfy_tags)
+        return self.env['luumos.shopify.payment.gateway']._luumos_shopify_match(
+            instance, code, self[:1].luumos_shopify_tags)
 
     @staticmethod
-    def _shpfy_tender_receipt_charge_id(txn):
+    def _luumos_shopify_tender_receipt_charge_id(txn):
         """Gateway charge id from ``receiptJson`` — best-effort, never raises."""
         receipt = txn.get('receiptJson')
         if isinstance(receipt, str) and receipt:
@@ -2050,37 +2050,37 @@ class SaleOrder(models.Model):
             receipt = txn.get('receipt') if isinstance(txn.get('receipt'), dict) else {}
         return receipt.get('id') or False
 
-    def action_shpfy_open_removal_wizard(self):
+    def action_luumos_shopify_open_removal_wizard(self):
         """Open the Shopify Remove Items wizard for this order."""
         self.ensure_one()
         return {
             'type': 'ir.actions.act_window',
             'name': _('Remove Items'),
-            'res_model': 'shpfy.order.removal.wizard',
+            'res_model': 'luumos.shopify.order.removal.wizard',
             'view_mode': 'form',
             'target': 'new',
             'context': {'active_id': self.id, 'active_model': 'sale.order'},
         }
 
-    def action_shpfy_open_replacement_wizard(self):
+    def action_luumos_shopify_open_replacement_wizard(self):
         """Open the Shopify Replace Items wizard for this order."""
         self.ensure_one()
         return {
             'type': 'ir.actions.act_window',
             'name': _('Replace Items'),
-            'res_model': 'shpfy.order.replacement.wizard',
+            'res_model': 'luumos.shopify.order.replacement.wizard',
             'view_mode': 'form',
             'target': 'new',
             'context': {'active_id': self.id, 'active_model': 'sale.order'},
         }
 
-    def action_shpfy_open_cancel_wizard(self):
+    def action_luumos_shopify_open_cancel_wizard(self):
         """Open the Cancel in Shopify wizard for this order."""
         self.ensure_one()
         return {
             'type': 'ir.actions.act_window',
             'name': _('Cancel in Shopify'),
-            'res_model': 'shpfy.order.cancel.wizard',
+            'res_model': 'luumos.shopify.order.cancel.wizard',
             'view_mode': 'form',
             'target': 'new',
             'context': {'active_id': self.id, 'active_model': 'sale.order'},
@@ -2088,12 +2088,12 @@ class SaleOrder(models.Model):
 
     def action_confirm(self):
         result = super().action_confirm()
-        if not SHPFY_ORDER_EXPORT_ENABLED:
+        if not LUUMOS_SHOPIFY_ORDER_EXPORT_ENABLED:
             # Order EXPORT is not built (see the constant's comment): enqueuing
             # here would dead-letter every confirmed order. Dormant until the
             # export handler lands.
             return result
-        if self.env.context.get('shpfy_skip_outbound'):
+        if self.env.context.get('luumos_shopify_skip_outbound'):
             # Import-time confirmation (payment workflow): do NOT enqueue an
             # outbound order line — re-exporting an order we just imported is
             # nonsense even once the export handler exists.
@@ -2101,14 +2101,14 @@ class SaleOrder(models.Model):
         if not self.env['ir.config_parameter'].sudo().get_param('shopify_connector_by_luumos.sync_order'):
             return result
         for order in self:
-            instance = order._shpfy_resolve_instance()
-            if instance and instance.shpfy_auto_sync_orders:
-                self.env['shpfy.order.queue.line']._shpfy_enqueue(
+            instance = order._luumos_shopify_resolve_instance()
+            if instance and instance.luumos_shopify_auto_sync_orders:
+                self.env['luumos.shopify.order.queue.line']._luumos_shopify_enqueue(
                     instance,
                     direction='outbound',
                     res_model='sale.order',
                     res_id=order.id,
-                    external_id=order.shpfy_external_id,
+                    external_id=order.luumos_shopify_external_id,
                     priority=PRIORITY_CRON,
                     trigger_source='hook',
                 )
@@ -2126,14 +2126,14 @@ class SaleOrder(models.Model):
     #
     # Two deliberate design choices:
     #
-    # * the origin line is a real FK (``shpfy_return_origin_line_id``) instead of
+    # * the origin line is a real FK (``luumos_shopify_return_origin_line_id``) instead of
     #   COPYING the positive line's Shopify LineItem GID onto the negative line.
     #   A copy would leave two rows claiming the same LineItem id, and neither
     #   could be trusted.
     # * replay is idempotent on the ReturnLineItem GID, so re-importing a return
     #   never mints a second set of credit lines.
 
-    def _shpfy_adjacent_service_lines(self, all_order_lines, order_line):
+    def _luumos_shopify_adjacent_service_lines(self, all_order_lines, order_line):
         """The service lines that belong to ``order_line``, by position.
 
         A Shopify order carries per-item service lines — above all the discount
@@ -2160,7 +2160,7 @@ class SaleOrder(models.Model):
         services = []
         if order_line not in all_order_lines:
             return services
-        if order_line.shpfy_is_replacement:
+        if order_line.luumos_shopify_is_replacement:
             return services
         line_index = all_order_lines.index(order_line)
         svc_index = line_index
@@ -2169,7 +2169,7 @@ class SaleOrder(models.Model):
             if svc_index >= len(all_order_lines):
                 break
             svc_line = all_order_lines[svc_index]
-            if svc_line.shpfy_is_replacement:
+            if svc_line.luumos_shopify_is_replacement:
                 continue
             code = (svc_line.product_id.default_code or '').strip().lower()
             blocked = code.startswith('shopify') and code != 'shopifydiscountproduct'
@@ -2184,7 +2184,7 @@ class SaleOrder(models.Model):
             services.append(svc_line)
         return services
 
-    def _shpfy_returnable_by_line(self, all_order_lines):
+    def _luumos_shopify_returnable_by_line(self, all_order_lines):
         """Units still returnable per positive line, oldest line first.
 
         Counting "is this line already returned" as a boolean is wrong the moment
@@ -2211,7 +2211,7 @@ class SaleOrder(models.Model):
                 to_consume -= take
         return remaining
 
-    def _shpfy_create_return_lines(self, return_items):
+    def _luumos_shopify_create_return_lines(self, return_items):
         """Mint the negative sale lines a return's credit note is raised from.
 
         ``return_items`` is a list of dicts:
@@ -2225,12 +2225,12 @@ class SaleOrder(models.Model):
         SaleLine = self.env['sale.order.line']
         all_order_lines = list(self.order_line)
         max_seq = max((l.sequence for l in all_order_lines), default=10)
-        remaining = self._shpfy_returnable_by_line(all_order_lines)
+        remaining = self._luumos_shopify_returnable_by_line(all_order_lines)
         # Idempotent replay: a ReturnLineItem already credited is never credited
         # twice, however the line got there (this handler, or a returns-app
         # bridge that ran first).
-        already = {l.shpfy_return_line_id for l in all_order_lines
-                   if l.shpfy_return_line_id}
+        already = {l.luumos_shopify_return_line_id for l in all_order_lines
+                   if l.luumos_shopify_return_line_id}
 
         all_vals = []
         for item in return_items:
@@ -2277,13 +2277,13 @@ class SaleOrder(models.Model):
                 'tax_id': origin.tax_id.ids,
                 'analytic_distribution': origin.analytic_distribution,
                 'sequence': max_seq,
-                'shpfy_return_origin_line_id': origin.id,
-                'shpfy_return_line_id': return_line_gid,
-                'shpfy_return_id': item.get('return_gid') or '',
-                'shpfy_return_reason': item.get('reason') or '',
+                'luumos_shopify_return_origin_line_id': origin.id,
+                'luumos_shopify_return_line_id': return_line_gid,
+                'luumos_shopify_return_id': item.get('return_gid') or '',
+                'luumos_shopify_return_reason': item.get('reason') or '',
             })
 
-            for svc in self._shpfy_adjacent_service_lines(all_order_lines, origin):
+            for svc in self._luumos_shopify_adjacent_service_lines(all_order_lines, origin):
                 scaled = (svc.price_unit / orig_qty * quantity) if orig_qty else 0.0
                 max_seq += 1
                 all_vals.append({
@@ -2296,9 +2296,9 @@ class SaleOrder(models.Model):
                     'tax_id': svc.tax_id.ids,
                     'analytic_distribution': svc.analytic_distribution,
                     'sequence': max_seq,
-                    'shpfy_return_origin_line_id': svc.id,
-                    'shpfy_return_id': item.get('return_gid') or '',
-                    'shpfy_return_reason': item.get('reason') or '',
+                    'luumos_shopify_return_origin_line_id': svc.id,
+                    'luumos_shopify_return_id': item.get('return_gid') or '',
+                    'luumos_shopify_return_reason': item.get('reason') or '',
                 })
 
         if not all_vals:
@@ -2319,17 +2319,17 @@ class SaleOrderLine(models.Model):
     # refund handler correlate a refunded Shopify line back to the exact
     # order/invoice line — for line-accurate credit-note pruning AND for reducing
     # the SO line quantity when an item is refunded/removed.
-    shpfy_line_id = fields.Char(string='Shopify Line Item GID', index=True, copy=False)
+    luumos_shopify_line_id = fields.Char(string='Shopify Line Item GID', index=True, copy=False)
     # Gift cards have no sellable product.product on Shopify, so the import books
     # them against the configured gift-card product (or a note line when none is
     # set) — which makes them indistinguishable from an ordinary service line
     # afterwards. This flag keeps them apart.
-    shpfy_is_gift_card = fields.Boolean(
+    luumos_shopify_is_gift_card = fields.Boolean(
         string='Gift Card Line', copy=False,
         help='This line was imported from a Shopify gift-card line item, not '
              'from a regular product variant.')
     # Zero-price line added by the Replace Items wizard.
-    shpfy_is_replacement = fields.Boolean(
+    luumos_shopify_is_replacement = fields.Boolean(
         string='Replacement Line', copy=False,
         help='Zero-price line added by the Shopify Replace Items wizard; maps to '
              'the Shopify order-edit line item.')
@@ -2338,21 +2338,21 @@ class SaleOrderLine(models.Model):
     # Set on the NEGATIVE line the return import mints. The credit note is
     # raised from this line, so this is where the outbound close payload's walk
     # (credit note line -> sale_line_ids -> ReturnLineItem GID) has to land.
-    shpfy_return_line_id = fields.Char(
+    luumos_shopify_return_line_id = fields.Char(
         string='Shopify Return Line Item GID', index='btree_not_null', copy=False,
         help='ReturnLineItem this credit line settles. Also the replay guard: a '
              'return line already carrying a credit line is never credited twice.')
-    shpfy_return_id = fields.Char(
+    luumos_shopify_return_id = fields.Char(
         string='Shopify Return GID', index='btree_not_null', copy=False,
         help='Return this credit line belongs to.')
-    shpfy_return_origin_line_id = fields.Many2one(
+    luumos_shopify_return_origin_line_id = fields.Many2one(
         'sale.order.line', string='Returned Line', index='btree_not_null',
         copy=False, ondelete='set null',
         help='The positive line these goods were sold on. A real foreign key ON '
              'PURPOSE: copying the positive line\'s Shopify LineItem GID onto '
              'the negative line instead would leave two rows claiming the same '
              'LineItem id.')
-    shpfy_return_reason = fields.Char(
+    luumos_shopify_return_reason = fields.Char(
         string='Return Reason', copy=False,
         help='Shopify return reason this line was returned under.')
     # The free-text note that rides along with the reason on an
@@ -2363,7 +2363,7 @@ class SaleOrderLine(models.Model):
     # payload builder sends '' when this is empty: no note is the honest
     # payload, and inventing one would put a made-up reason in front of the
     # customer.
-    shpfy_return_note = fields.Char(
+    luumos_shopify_return_note = fields.Char(
         string='Return Reason Note', copy=False,
         help='Free-text note sent to Shopify alongside the return reason when '
              'the return is created from Odoo (the portal reason the customer '
@@ -2377,8 +2377,8 @@ class SaleOrderLine(models.Model):
     # is no other link between the two halves.
     #
     # A returns-app bridge that links exchanges its own way extends
-    # ``shpfy.return.queue.line._shpfy_exchange_replacement_lines``.
-    shpfy_exchange_return_picking_id = fields.Many2one(
+    # ``luumos.shopify.return.queue.line._luumos_shopify_exchange_replacement_lines``.
+    luumos_shopify_exchange_return_picking_id = fields.Many2one(
         'stock.picking', string='Exchange For Return', index='btree_not_null',
         copy=False, ondelete='set null',
         help='The return transfer this replacement line is the exchange for. '
@@ -2391,7 +2391,7 @@ class SaleOrderLine(models.Model):
     # NOTE the field of the same name on `sale.order` is a DIFFERENT thing: that
     # one is computed from Odoo's own return transfers. This one is Shopify's
     # verdict on the Return this credit line belongs to.
-    shpfy_return_status = fields.Char(
+    luumos_shopify_return_status = fields.Char(
         string='Shopify Return Status', copy=False, index='btree_not_null',
         help="Shopify's own status for the Return this credit line belongs to "
              '(OPEN / CLOSED / CANCELED), written back when the return is '
@@ -2407,8 +2407,8 @@ class SaleOrderLine(models.Model):
     # a migrated database may contain both:
     #
     # * native — the inbound return queue stamps the GID on the return
-    #   ``stock.move`` (``shpfy_return_line_id``) and points the move back here
-    #   via ``shpfy_return_sale_line_id``;
+    #   ``stock.move`` (``luumos_shopify_return_line_id``) and points the move back here
+    #   via ``luumos_shopify_return_sale_line_id``;
     # * migrated — another integration may have written a BARE NUMERIC
     #   ReturnLineItem id onto the negative return line as
     #   ``shopify_return_line_id``, and the Return header as
@@ -2421,11 +2421,11 @@ class SaleOrderLine(models.Model):
     # historical return lines would risk pairing the wrong ReturnLineItem with
     # the wrong move, and "a wrong id is worse than a blank one".
 
-    _SHPFY_RETURN_LINE_GID_PREFIX = 'gid://shopify/ReturnLineItem/'
-    _SHPFY_RETURN_GID_PREFIX = 'gid://shopify/Return/'
+    _LUUMOS_SHOPIFY_RETURN_LINE_GID_PREFIX = 'gid://shopify/ReturnLineItem/'
+    _LUUMOS_SHOPIFY_RETURN_GID_PREFIX = 'gid://shopify/Return/'
 
     @api.model
-    def _shpfy_as_return_gid(self, value, prefix):
+    def _luumos_shopify_as_return_gid(self, value, prefix):
         """Normalise a bare numeric id to a full Admin GID."""
         raw = str(value or '').strip()
         if not raw:
@@ -2434,7 +2434,7 @@ class SaleOrderLine(models.Model):
             return raw
         return prefix + raw
 
-    def _shpfy_return_line_gid(self):
+    def _luumos_shopify_return_line_gid(self):
         """ReturnLineItem GID for this sale line, native id first.
 
         Returns '' when the line was never returned (or the return predates the
@@ -2443,35 +2443,35 @@ class SaleOrderLine(models.Model):
         some other line's id.
         """
         self.ensure_one()
-        if self.shpfy_return_line_id:
-            return self.shpfy_return_line_id
+        if self.luumos_shopify_return_line_id:
+            return self.luumos_shopify_return_line_id
         move = self.env['stock.move'].sudo().search([
-            ('shpfy_return_sale_line_id', '=', self.id),
-            ('shpfy_return_line_id', '!=', False),
+            ('luumos_shopify_return_sale_line_id', '=', self.id),
+            ('luumos_shopify_return_line_id', '!=', False),
             ('state', '!=', 'cancel'),
         ], limit=1)
         if move:
-            return move.shpfy_return_line_id
+            return move.luumos_shopify_return_line_id
         legacy = self._fields.get('shopify_return_line_id') and self.shopify_return_line_id
-        return self._shpfy_as_return_gid(legacy, self._SHPFY_RETURN_LINE_GID_PREFIX)
+        return self._luumos_shopify_as_return_gid(legacy, self._LUUMOS_SHOPIFY_RETURN_LINE_GID_PREFIX)
 
-    def _shpfy_return_gid(self):
+    def _luumos_shopify_return_gid(self):
         """Return (header) GID this sale line was returned under, native id first."""
         self.ensure_one()
-        if self.shpfy_return_id:
-            return self.shpfy_return_id
+        if self.luumos_shopify_return_id:
+            return self.luumos_shopify_return_id
         move = self.env['stock.move'].sudo().search([
-            ('shpfy_return_sale_line_id', '=', self.id),
-            ('picking_id.shpfy_return_id', '!=', False),
+            ('luumos_shopify_return_sale_line_id', '=', self.id),
+            ('picking_id.luumos_shopify_return_id', '!=', False),
             ('state', '!=', 'cancel'),
         ], limit=1)
         if move:
-            return move.picking_id.shpfy_return_id
+            return move.picking_id.luumos_shopify_return_id
         legacy = (self._fields.get('shopify_return_id')
                   and self['shopify_return_id'])
-        return self._shpfy_as_return_gid(legacy, self._SHPFY_RETURN_GID_PREFIX)
+        return self._luumos_shopify_as_return_gid(legacy, self._LUUMOS_SHOPIFY_RETURN_GID_PREFIX)
 
-    def _shpfy_return_origin(self):
+    def _luumos_shopify_return_origin(self):
         """The positive line these goods were sold on — the FK, then a copied id.
 
         This module links a credit line to its origin with a real foreign key.
@@ -2483,7 +2483,7 @@ class SaleOrderLine(models.Model):
 
         That copy is what makes the line backfill skip these rows, and
         rightly so: two rows claim one LineItem id, so neither may be minted as
-        a ``shpfy_line_id``. It is not ambiguous for THIS question. The sign
+        a ``luumos_shopify_line_id``. It is not ambiguous for THIS question. The sign
         says which row is the goods and which is the credit, so the pair can be
         told apart without guessing — and only a single match on order, product
         and id is accepted; two candidates yield nothing and the caller's
@@ -2495,8 +2495,8 @@ class SaleOrderLine(models.Model):
         inference.
         """
         self.ensure_one()
-        if self.shpfy_return_origin_line_id:
-            return self.shpfy_return_origin_line_id
+        if self.luumos_shopify_return_origin_line_id:
+            return self.luumos_shopify_return_origin_line_id
         Line = self.env['sale.order.line']
         if 'shopify_line_id' not in self._fields or self.product_uom_qty >= 0:
             return Line
@@ -2507,7 +2507,7 @@ class SaleOrderLine(models.Model):
             lambda s: s.product_uom_qty > 0
             and s.product_id == self.product_id
             and legacy in (str(s.shopify_line_id or '').strip(),
-                           (s.shpfy_line_id or '').rsplit('/', 1)[-1]))
+                           (s.luumos_shopify_line_id or '').rsplit('/', 1)[-1]))
         return candidates if len(candidates) == 1 else Line
 
     def _compute_product_updatable(self):
@@ -2524,5 +2524,5 @@ class SaleOrderLine(models.Model):
         """
         super()._compute_product_updatable()
         for line in self:
-            if line.shpfy_line_id:
+            if line.luumos_shopify_line_id:
                 line.product_updatable = False

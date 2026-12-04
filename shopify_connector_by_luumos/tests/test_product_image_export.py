@@ -3,17 +3,17 @@
 
 Network-free: the client's `execute` is monkeypatched to answer
 stagedUploadsCreate from scripted data, AND the module-level multipart HTTP
-POST (`_shpfy_post_staged_upload`) is monkeypatched so no real network is
+POST (`_luumos_shopify_post_staged_upload`) is monkeypatched so no real network is
 touched. We assert that a template with an image yields FileSetInput entries
 pointing at the Shopify-hosted resourceUrl, and that an upload failure yields
 [] without raising.
 
-Every queue line is created against a real header (shpfy_queue_id is
-required=True) and carries shpfy_instance_id.
+Every queue line is created against a real header (luumos_shopify_queue_id is
+required=True) and carries luumos_shopify_instance_id.
 """
 from odoo.tests import TransactionCase, tagged
 
-from odoo.addons.shopify_connector_by_luumos.models.queues import shpfy_product_queue as pq_mod
+from odoo.addons.shopify_connector_by_luumos.models.queues import luumos_shopify_product_queue as pq_mod
 
 FAKE_RESOURCE_URL = (
     'https://shopify-staged-uploads.storage.googleapis.com/'
@@ -56,33 +56,33 @@ class _FakeStagingClient:
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyProductImageExport(TransactionCase):
+class TestLuumosShopifyProductImageExport(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Image Export Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'image-export-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'image-export-test.myshopify.com',
             'state': 'active',
         })
         cls.template = cls.env['product.template'].create({
             'name': 'Merino Wool Beanie',
             'list_price': 39.0,
-            'shpfy_status': 'active',
+            'luumos_shopify_status': 'active',
             'image_1920': PNG_1x1,
         })
 
     # -- helpers ------------------------------------------------------- #
 
     def _make_line(self):
-        queue = self.env['shpfy.product.queue'].create({
-            'shpfy_instance_id': self.instance.id,
+        queue = self.env['luumos.shopify.product.queue'].create({
+            'luumos_shopify_instance_id': self.instance.id,
         })
-        return self.env['shpfy.product.queue.line'].create({
-            'shpfy_queue_id': queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.product.queue.line'].create({
+            'luumos_shopify_queue_id': queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'product',
             'direction': 'outbound',
             'res_model': 'product.template',
@@ -90,7 +90,7 @@ class TestShpfyProductImageExport(TransactionCase):
         })
 
     def _patch_client(self, fake):
-        self.patch(type(self.instance), '_shpfy_get_client', lambda self: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda self: fake)
 
     def _patch_upload(self, return_value=True):
         """Monkeypatch the module-level multipart POST; record its calls."""
@@ -108,7 +108,7 @@ class TestShpfyProductImageExport(TransactionCase):
                 raise return_value
             return return_value
 
-        self.patch(pq_mod, '_shpfy_post_staged_upload', fake_post)
+        self.patch(pq_mod, '_luumos_shopify_post_staged_upload', fake_post)
         return posted
 
     # -- tests --------------------------------------------------------- #
@@ -121,7 +121,7 @@ class TestShpfyProductImageExport(TransactionCase):
         posted = self._patch_upload(return_value=True)
         line = self._make_line()
 
-        files = line._shpfy_export_image_files(self.template)
+        files = line._luumos_shopify_export_image_files(self.template)
 
         self.assertEqual(files, [{
             'originalSource': FAKE_RESOURCE_URL,
@@ -149,7 +149,7 @@ class TestShpfyProductImageExport(TransactionCase):
         self._patch_upload(return_value=False)
         line = self._make_line()
 
-        files = line._shpfy_export_image_files(self.template)
+        files = line._luumos_shopify_export_image_files(self.template)
 
         self.assertEqual(files, [])
 
@@ -162,7 +162,7 @@ class TestShpfyProductImageExport(TransactionCase):
         posted = self._patch_upload(return_value=True)
         line = self._make_line()
 
-        files = line._shpfy_export_image_files(self.template)
+        files = line._luumos_shopify_export_image_files(self.template)
 
         self.assertEqual(files, [])
         # No bytes POST is attempted when staging itself errored.
@@ -175,7 +175,7 @@ class TestShpfyProductImageExport(TransactionCase):
         self._patch_upload(return_value=RuntimeError('simulated transport failure'))
         line = self._make_line()
 
-        files = line._shpfy_export_image_files(self.template)
+        files = line._luumos_shopify_export_image_files(self.template)
 
         self.assertEqual(files, [])
 
@@ -195,7 +195,7 @@ class TestShpfyProductImageExport(TransactionCase):
         posted = self._patch_upload(return_value=True)
         line = self._make_line()
 
-        variant_input = line._shpfy_build_variant_set_input(variant, has_options=False)
+        variant_input = line._luumos_shopify_build_variant_set_input(variant, has_options=False)
 
         self.assertEqual(variant_input.get('file'), {
             'originalSource': FAKE_RESOURCE_URL,
@@ -215,7 +215,7 @@ class TestShpfyProductImageExport(TransactionCase):
         posted = self._patch_upload(return_value=True)
         line = self._make_line()
 
-        variant_input = line._shpfy_build_variant_set_input(variant, has_options=False)
+        variant_input = line._luumos_shopify_build_variant_set_input(variant, has_options=False)
 
         self.assertNotIn('file', variant_input)
         self.assertEqual(posted, [])

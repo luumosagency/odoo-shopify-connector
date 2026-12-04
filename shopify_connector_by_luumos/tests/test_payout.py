@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Unit tests for the payout import + bank reconciliation.
 
-No network: the GraphQL pagination seam ``_shpfy_paginate`` is monkeypatched to
+No network: the GraphQL pagination seam ``_luumos_shopify_paginate`` is monkeypatched to
 yield inline fixture nodes shaped exactly like the validated GraphQL responses
 (``services/graphql_ops/payout.py``). These assert the business rules:
 
@@ -68,18 +68,18 @@ def _txn_nodes(order_gid):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyPayout(TransactionCase):
+class TestLuumosShopifyPayout(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Payout Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'payout-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'payout-test.myshopify.com',
         })
-        cls.Payout = cls.env['shpfy.payout']
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Payout = cls.env['luumos.shopify.payout']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
         cls.usd = cls.env['res.currency'].with_context(active_test=False).search(
             [('name', '=', 'USD')], limit=1)
 
@@ -99,7 +99,7 @@ class TestShpfyPayout(TransactionCase):
     # -- helpers ---------------------------------------------------------- #
 
     def _patch_pagination(self, txn_nodes):
-        """Patch _shpfy_paginate to yield the payout node then the txn nodes."""
+        """Patch _luumos_shopify_paginate to yield the payout node then the txn nodes."""
         payout_nodes = [PAYOUT_NODE]
 
         def fake_paginate(self2, client, query, connection_key,
@@ -108,9 +108,9 @@ class TestShpfyPayout(TransactionCase):
                 return iter(payout_nodes)
             return iter(txn_nodes)
 
-        self.patch(type(self.Payout), '_shpfy_paginate', fake_paginate)
+        self.patch(type(self.Payout), '_luumos_shopify_paginate', fake_paginate)
         # Neutralise the live client construction (fake_paginate ignores client).
-        self.patch(type(self.instance), '_shpfy_get_client', lambda self2: object())
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda self2: object())
 
     def _make_order(self, name='SO-PAYOUT', with_invoice=False):
         partner = self.env['res.partner'].create({'name': 'Payout Buyer'})
@@ -119,8 +119,8 @@ class TestShpfyPayout(TransactionCase):
             'list_price': 96.0, 'invoice_policy': 'order'})
         order = self.env['sale.order'].create({
             'partner_id': partner.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': self.order_gid,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': self.order_gid,
             'order_line': [(0, 0, {
                 'product_id': product.id,
                 'product_uom_qty': 1,
@@ -128,7 +128,7 @@ class TestShpfyPayout(TransactionCase):
                 'tax_id': [(6, 0, [])],
             })],
         })
-        self.Mapper._shpfy_set(self.instance, order, 'order', self.order_gid)
+        self.Mapper._luumos_shopify_set(self.instance, order, 'order', self.order_gid)
         if with_invoice:
             order.action_confirm()
             invoice = order._create_invoices()
@@ -142,7 +142,7 @@ class TestShpfyPayout(TransactionCase):
         self._make_order()
         self._patch_pagination(_txn_nodes(self.order_gid))
 
-        payouts = self.Payout._shpfy_import_payouts_for_instance(
+        payouts = self.Payout._luumos_shopify_import_payouts_for_instance(
             self.instance, days=30, auto_generate=False)
 
         self.assertEqual(len(payouts), 1)
@@ -152,7 +152,7 @@ class TestShpfyPayout(TransactionCase):
         self.assertAlmostEqual(payout.amount, 92.50, places=2)
 
         # external.id mapping written for idempotency.
-        mapped = self.Mapper._shpfy_resolve(
+        mapped = self.Mapper._luumos_shopify_resolve(
             self.instance, 'payout', PAYOUT_NODE['id'])
         self.assertEqual(mapped, payout)
 
@@ -169,18 +169,18 @@ class TestShpfyPayout(TransactionCase):
         # Charge line resolved its order.
         charge = payout.transaction_ids.filtered(
             lambda t: t.transaction_type == 'charge')
-        self.assertEqual(charge.order_id.shpfy_external_id, self.order_gid)
+        self.assertEqual(charge.order_id.luumos_shopify_external_id, self.order_gid)
 
     def test_reimport_is_idempotent(self):
         """A second import does not duplicate the payout or its lines."""
         self._make_order()
         self._patch_pagination(_txn_nodes(self.order_gid))
 
-        first = self.Payout._shpfy_import_payouts_for_instance(
+        first = self.Payout._luumos_shopify_import_payouts_for_instance(
             self.instance, days=30, auto_generate=False)
         line_count = len(first.transaction_ids)
 
-        second = self.Payout._shpfy_import_payouts_for_instance(
+        second = self.Payout._luumos_shopify_import_payouts_for_instance(
             self.instance, days=30, auto_generate=False)
 
         self.assertEqual(first, second, 'same payout resolved, not duplicated')
@@ -188,7 +188,7 @@ class TestShpfyPayout(TransactionCase):
                          'no duplicate transaction lines on re-import')
         self.assertEqual(
             self.Payout.search_count([
-                ('shpfy_instance_id', '=', self.instance.id),
+                ('luumos_shopify_instance_id', '=', self.instance.id),
                 ('payout_reference_id', '=', '700000001')]),
             1)
 
@@ -196,7 +196,7 @@ class TestShpfyPayout(TransactionCase):
         """Statement + one line per non-zero transaction on the journal."""
         self._make_order()
         self._patch_pagination(_txn_nodes(self.order_gid))
-        payout = self.Payout._shpfy_import_payouts_for_instance(
+        payout = self.Payout._luumos_shopify_import_payouts_for_instance(
             self.instance, days=30, auto_generate=False)
 
         payout.generate_bank_statement()
@@ -217,7 +217,7 @@ class TestShpfyPayout(TransactionCase):
         self.env['ir.config_parameter'].sudo().set_param(
             'shopify_connector_by_luumos.settlement_journal_id', '')
         self._patch_pagination(_txn_nodes(self.order_gid))
-        payout = self.Payout._shpfy_import_payouts_for_instance(
+        payout = self.Payout._luumos_shopify_import_payouts_for_instance(
             self.instance, days=30, auto_generate=False)
         with self.assertRaises(UserError):
             payout.generate_bank_statement()
@@ -232,7 +232,7 @@ class TestShpfyPayout(TransactionCase):
         self.assertAlmostEqual(invoice.amount_total, 96.0, places=2)
 
         self._patch_pagination(_txn_nodes(self.order_gid))
-        payout = self.Payout._shpfy_import_payouts_for_instance(
+        payout = self.Payout._luumos_shopify_import_payouts_for_instance(
             self.instance, days=30, auto_generate=False)
         payout.generate_bank_statement()
 

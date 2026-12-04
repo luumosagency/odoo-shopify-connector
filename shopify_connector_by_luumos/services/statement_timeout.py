@@ -2,15 +2,15 @@
 """Per-transaction ``statement_timeout`` for the queue drain cursors.
 
 Plain Python on purpose — NO model classes live here. It is imported by
-``models/mixins/shpfy_queue_line_mixin.py``, which ``models/__init__.py``
-imports BEFORE ``shpfy_instance``. When this helper lived in
-``models/shpfy_cron_health.py`` (which also carries an ``_inherit =
-"shpfy.instance"`` extension) that import pulled the extension class into the
+``models/mixins/luumos_shopify_queue_line_mixin.py``, which ``models/__init__.py``
+imports BEFORE ``luumos_shopify_instance``. When this helper lived in
+``models/luumos_shopify_cron_health.py`` (which also carries an ``_inherit =
+"luumos.shopify.instance"`` extension) that import pulled the extension class into the
 registry ahead of the base model, and every database with the connector
-installed failed to load with "Model 'shpfy.instance' does not exist in
+installed failed to load with "Model 'luumos.shopify.instance' does not exist in
 registry". Keep this module free of ``models.Model`` subclasses.
 
-Rationale for the timeout itself: see ``models/shpfy_cron_health.py``.
+Rationale for the timeout itself: see ``models/luumos_shopify_cron_health.py``.
 """
 import logging
 
@@ -20,8 +20,8 @@ _logger = logging.getLogger(__name__)
 # work — the longest legitimate queue statement is far under a second — and
 # decisive next to six days. 0 (or negative) disables it, an escape hatch for a
 # one-off long migration or backfill.
-SHPFY_STATEMENT_TIMEOUT_PARAM = "shopify_connector_by_luumos.queue_statement_timeout_ms"
-SHPFY_STATEMENT_TIMEOUT_DEFAULT = 60000
+LUUMOS_SHOPIFY_STATEMENT_TIMEOUT_PARAM = "shopify_connector_by_luumos.queue_statement_timeout_ms"
+LUUMOS_SHOPIFY_STATEMENT_TIMEOUT_DEFAULT = 60000
 
 
 def _int_param(env, key, default):
@@ -37,7 +37,7 @@ def _int_param(env, key, default):
         return int(default)
 
 
-def shpfy_apply_statement_timeout(cr, env):
+def luumos_shopify_apply_statement_timeout(cr, env):
     """Bound every statement on ``cr`` for the current transaction.
 
     ``SET LOCAL`` rather than ``SET``: these cursors are handed back to a pool,
@@ -48,7 +48,7 @@ def shpfy_apply_statement_timeout(cr, env):
     there is nothing to inject.
     """
     timeout_ms = _int_param(
-        env, SHPFY_STATEMENT_TIMEOUT_PARAM, SHPFY_STATEMENT_TIMEOUT_DEFAULT)
+        env, LUUMOS_SHOPIFY_STATEMENT_TIMEOUT_PARAM, LUUMOS_SHOPIFY_STATEMENT_TIMEOUT_DEFAULT)
     if timeout_ms <= 0:
         return
     try:

@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_luumos_shopify_root" name="Shopify"
+              web_icon="shopify_connector_by_luumos,static/description/icon.png"
+              groups="shopify_connector_by_luumos.group_luumos_shopify_user"
+              sequence="80"/>
+
+    <!-- ============ Operational / data menus (kept at top level) ============ -->
+    <!-- Order: Records (seq 10, luumos_shopify_records_menus.xml) → Queues (20) → Configuration (90). -->
+
+    <menuitem id="menu_luumos_shopify_queue"
+              name="Queues"
+              parent="menu_luumos_shopify_root"
+              sequence="20"/>
+    <!-- Per-entity queue submenus. Defined here (menus load last) so their
+         parent (menu_luumos_shopify_queue) and their actions (in luumos_shopify_queue_views.xml)
+         both already exist. -->
+    <menuitem id="menu_luumos_shopify_queue_order" name="Orders"
+              parent="menu_luumos_shopify_queue" action="action_luumos_shopify_order_queue_line" sequence="10"/>
+    <menuitem id="menu_luumos_shopify_queue_fulfillment" name="Fulfillments"
+              parent="menu_luumos_shopify_queue" action="action_luumos_shopify_fulfillment_queue_line" sequence="20"/>
+    <menuitem id="menu_luumos_shopify_queue_return" name="Returns"
+              parent="menu_luumos_shopify_queue" action="action_luumos_shopify_return_queue_line" sequence="30"/>
+    <menuitem id="menu_luumos_shopify_queue_refund" name="Refunds"
+              parent="menu_luumos_shopify_queue" action="action_luumos_shopify_refund_queue_line" sequence="40"/>
+    <menuitem id="menu_luumos_shopify_queue_payment" name="Payments"
+              parent="menu_luumos_shopify_queue" action="action_luumos_shopify_payment_queue_line" sequence="50"/>
+    <menuitem id="menu_luumos_shopify_queue_stock" name="Stock"
+              parent="menu_luumos_shopify_queue" action="action_luumos_shopify_stock_queue_line" sequence="60"/>
+    <menuitem id="menu_luumos_shopify_queue_product" name="Products"
+              parent="menu_luumos_shopify_queue" action="action_luumos_shopify_product_queue_line" sequence="70"/>
+    <menuitem id="menu_luumos_shopify_queue_customer" name="Customers"
+              parent="menu_luumos_shopify_queue" action="action_luumos_shopify_customer_queue_line" sequence="80"/>
+    <menuitem id="menu_luumos_shopify_queue_metafield" name="Metafields"
+              parent="menu_luumos_shopify_queue" action="action_luumos_shopify_metafield_queue_line" sequence="90"/>
+    <menuitem id="menu_luumos_shopify_queue_order_removal" name="Removals"
+              parent="menu_luumos_shopify_queue" action="action_luumos_shopify_order_removal_queue_line" sequence="100"/>
+    <menuitem id="menu_luumos_shopify_queue_order_replacement" name="Replacements"
+              parent="menu_luumos_shopify_queue" action="action_luumos_shopify_order_replacement_queue_line" sequence="110"/>
+    <menuitem id="menu_luumos_shopify_queue_order_cancel" name="Cancels"
+              parent="menu_luumos_shopify_queue" action="action_luumos_shopify_order_cancel_queue_line" sequence="120"/>
+    <menuitem id="menu_luumos_shopify_order_edit_request" name="Cancel Requests"
+              parent="menu_luumos_shopify_queue" action="action_luumos_shopify_order_edit_request" sequence="130"/>
+
+    <!-- ============ Configuration (grouped) ============ -->
+    <!-- Everything that configures the connector lives under one Configuration
+         menu. Only the operational data views (Queues, Records) stay top-level. -->
+    <menuitem id="menu_luumos_shopify_configuration"
+              name="Configuration"
+              parent="menu_luumos_shopify_root"
+              groups="shopify_connector_by_luumos.group_luumos_shopify_user"
+              sequence="90"/>
+
+    <menuitem id="menu_luumos_shopify_instances"
+              name="Instances"
+              parent="menu_luumos_shopify_configuration"
+              action="action_luumos_shopify_instance"
+              sequence="5"/>
+
+    <menuitem id="menu_luumos_shopify_mappings"
+              name="Mappings"
+              parent="menu_luumos_shopify_configuration"
+              sequence="10"/>
+
+    <menuitem id="menu_luumos_shopify_locations"
+              name="Locations"
+              parent="menu_luumos_shopify_mappings"
+              action="action_luumos_shopify_location_mapping"
+              sequence="10"/>
+
+    <menuitem id="menu_luumos_shopify_external_ids"
+              name="External IDs"
+              parent="menu_luumos_shopify_mappings"
+              action="action_luumos_shopify_external_id"
+              sequence="20"/>
+
+    <menuitem id="menu_luumos_shopify_webhook_subscriptions"
+              name="Webhook Subscriptions"
+              parent="menu_luumos_shopify_mappings"
+              action="action_luumos_shopify_webhook_subscription"
+              sequence="30"/>
+
+    <menuitem id="menu_luumos_shopify_markets"
+              name="Markets"
+              parent="menu_luumos_shopify_mappings"
+              action="action_luumos_shopify_market"
+              sequence="40"/>
+
+    <menuitem id="menu_luumos_shopify_tax_mappings"
+              name="Tax Mappings"
+              parent="menu_luumos_shopify_mappings"
+              action="action_luumos_shopify_tax_mapping"
+              sequence="50"/>
+
+    <menuitem id="menu_luumos_shopify_country_tax"
+              name="Country Taxes"
+              parent="menu_luumos_shopify_mappings"
+              action="action_luumos_shopify_country_tax"
+              sequence="52"/>
+
+    <menuitem id="menu_luumos_shopify_tax_discovery"
+              name="Discover Tax Mappings"
+              parent="menu_luumos_shopify_mappings"
+              action="action_luumos_shopify_tax_discovery_wizard"
+              sequence="55"/>
+
+    <!-- Filtered view of every cron this module ships (named "Shopify: …", plus
+         any "Shopify Migration …" one-off backfill crons).
+         active_test=False so a disabled/paused drain cron still shows — the
+         whole point when hunting a cron that silently stopped. Gated to
+         technical users because reading ir.cron needs base.group_system. -->
+    <record id="action_luumos_shopify_crons" model="ir.actions.act_window">
+        <field name="name">Scheduled Actions</field>
+        <field name="res_model">ir.cron</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">['|', ('name', 'ilike', 'Shopify:'), ('name', 'ilike', 'Shopify Migration')]</field>
+        <field name="context">{'active_test': False}</field>
+    </record>
+
+    <menuitem id="menu_luumos_shopify_order_reasons"
+              name="Order Reasons"
+              parent="menu_luumos_shopify_configuration"
+              action="action_luumos_shopify_order_reason"
+              sequence="12"/>
+
+    <menuitem id="menu_luumos_shopify_crons"
+              name="Crons"
+              parent="menu_luumos_shopify_configuration"
+              action="action_luumos_shopify_crons"
+              groups="base.group_system"
+              sequence="15"/>
+
+    <menuitem id="menu_luumos_shopify_logs"
+              name="Logs"
+              parent="menu_luumos_shopify_configuration"
+              action="action_luumos_shopify_log"
+              sequence="20"/>
+
+    <menuitem id="menu_luumos_shopify_execution_log"
+              name="Execution Log"
+              parent="menu_luumos_shopify_configuration"
+              action="action_luumos_shopify_execution_log"
+              sequence="25"/>
+
+    <menuitem id="menu_luumos_shopify_changelog"
+              name="Changelog"
+              parent="menu_luumos_shopify_configuration"
+              action="action_luumos_shopify_changelog_entry"
+              sequence="30"/>
+
+    <menuitem id="menu_luumos_shopify_customer_dedup"
+              name="Customer Dedup"
+              parent="menu_luumos_shopify_configuration"
+              action="action_luumos_shopify_customer_dedup_wizard"
+              groups="shopify_connector_by_luumos.group_luumos_shopify_manager"
+              sequence="35"/>
+
+    <menuitem id="menu_luumos_shopify_settings"
+              name="Settings"
+              parent="menu_luumos_shopify_configuration"
+              action="action_luumos_shopify_settings"
+              groups="shopify_connector_by_luumos.group_luumos_shopify_manager"
+              sequence="90"/>
+</odoo>

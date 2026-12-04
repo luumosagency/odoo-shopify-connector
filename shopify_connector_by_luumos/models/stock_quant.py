@@ -4,7 +4,7 @@ import logging
 from odoo import _, api, models
 from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
-from .mixins.shpfy_queue_constants import PRIORITY_CRON
+from .mixins.luumos_shopify_queue_constants import PRIORITY_CRON
 
 _logger = logging.getLogger(__name__)
 
@@ -16,7 +16,7 @@ _logger = logging.getLogger(__name__)
 # reserving stock for an order really does change.
 #
 # The exported figure is chosen per instance
-# (`shpfy.instance.shpfy_stock_field`), so reserved_quantity is not a standing
+# (`luumos.shopify.instance.luumos_shopify_stock_field`), so reserved_quantity is not a standing
 # flag: the hook watches it exactly when some active instance exports a
 # figure that MOVES on reservation (Free To Use or Forecasted), and leaves it out
 # when every instance exports plain on-hand — where a reservation changes
@@ -34,15 +34,15 @@ _logger = logging.getLogger(__name__)
 # pre-adjustment figure (observed: a line carrying 0 for a quant about to be set
 # to 10). `_apply_inventory` below already covers the applied result, which is
 # the moment that matters.
-_SHPFY_STOCK_WATCHED_FIELDS = (
+_LUUMOS_SHOPIFY_STOCK_WATCHED_FIELDS = (
     'quantity',
 )
-_SHPFY_STOCK_RESERVED_FIELD = 'reserved_quantity'
-_SHPFY_STOCK_WATCH_RESERVED_PARAM = 'shopify_connector_by_luumos.stock_hook_watch_reserved'
+_LUUMOS_SHOPIFY_STOCK_RESERVED_FIELD = 'reserved_quantity'
+_LUUMOS_SHOPIFY_STOCK_WATCH_RESERVED_PARAM = 'shopify_connector_by_luumos.stock_hook_watch_reserved'
 
 # Set while _apply_inventory runs, so the write hook below does not enqueue the
 # same work a second time for the writes that adjustment makes on the way.
-_SHPFY_STOCK_HOOK_DONE = 'shpfy_stock_hook_done'
+_LUUMOS_SHOPIFY_STOCK_HOOK_DONE = 'luumos_shopify_stock_hook_done'
 
 
 class StockQuant(models.Model):
@@ -51,7 +51,7 @@ class StockQuant(models.Model):
     # Why an adjustment exported nothing, in the order the hook checks them.
     # Keyed reasons rather than free text so one log line can name every
     # variant that hit the same wall.
-    _SHPFY_STOCK_SKIP_REASONS = {
+    _LUUMOS_SHOPIFY_STOCK_SKIP_REASONS = {
         'no_mapping': (
             'No active location mapping with Export Stock covers this stock '
             'location, so there is no Shopify location to push to. Check '
@@ -75,7 +75,7 @@ class StockQuant(models.Model):
         ),
     }
 
-    def _shpfy_location_matches_mapping(self, mapping):
+    def _luumos_shopify_location_matches_mapping(self, mapping):
         """Return True if this quant's stock.location is the source for the mapping.
 
         Resolution rules:
@@ -86,7 +86,7 @@ class StockQuant(models.Model):
           descendants).
         """
         self.ensure_one()
-        target = mapping._shpfy_export_stock_location()
+        target = mapping._luumos_shopify_export_stock_location()
         if not target:
             return False
         if self.location_id == target:
@@ -104,9 +104,9 @@ class StockQuant(models.Model):
     def _apply_inventory(self):
         # The context flag stops `write`'s hook from queueing the same variant
         # again for the writes this adjustment performs internally.
-        quants = self.with_context(**{_SHPFY_STOCK_HOOK_DONE: True})
+        quants = self.with_context(**{_LUUMOS_SHOPIFY_STOCK_HOOK_DONE: True})
         result = super(StockQuant, quants)._apply_inventory()
-        self._shpfy_enqueue_stock_export()
+        self._luumos_shopify_enqueue_stock_export()
         return result
 
     def write(self, vals):
@@ -118,18 +118,18 @@ class StockQuant(models.Model):
         order silently left Shopify stale — proven by probe: an adjustment
         enqueued one line, a delivery moving on-hand 10 → 7 enqueued none.
 
-        Which fields count is `_SHPFY_STOCK_WATCHED_FIELDS` plus, when the config flag is on, the
+        Which fields count is `_LUUMOS_SHOPIFY_STOCK_WATCHED_FIELDS` plus, when the config flag is on, the
         reserved quantity; see the note on those constants for why that one is
         a switch rather than a decision baked into the code.
         """
         result = super().write(vals)
-        if self.env.context.get(_SHPFY_STOCK_HOOK_DONE):
+        if self.env.context.get(_LUUMOS_SHOPIFY_STOCK_HOOK_DONE):
             return result
-        if not self._shpfy_stock_write_moves_the_figure(vals):
+        if not self._luumos_shopify_stock_write_moves_the_figure(vals):
             return result
         # Best-effort: a stock move must never fail because Shopify
         # bookkeeping did.
-        self._shpfy_enqueue_stock_export_best_effort()
+        self._luumos_shopify_enqueue_stock_export_best_effort()
         return result
 
     @api.model_create_multi
@@ -142,9 +142,9 @@ class StockQuant(models.Model):
         received would still show 0 in Shopify.
         """
         quants = super().create(vals_list)
-        if self.env.context.get(_SHPFY_STOCK_HOOK_DONE):
+        if self.env.context.get(_LUUMOS_SHOPIFY_STOCK_HOOK_DONE):
             return quants
-        watched = self._shpfy_stock_watched_fields()
+        watched = self._luumos_shopify_stock_watched_fields()
         moved = {
             (vals.get('product_id'), vals.get('location_id'))
             for vals in vals_list
@@ -157,10 +157,10 @@ class StockQuant(models.Model):
         if not stocked:
             return quants
         # Best-effort, exactly like the write hook.
-        stocked._shpfy_enqueue_stock_export_best_effort()
+        stocked._luumos_shopify_enqueue_stock_export_best_effort()
         return quants
 
-    def _shpfy_enqueue_stock_export_best_effort(self):
+    def _luumos_shopify_enqueue_stock_export_best_effort(self):
         """Queue the stock export; a failure is logged, never raised.
 
         `cr.savepoint()` flushes pending writes BEFORE it issues SAVEPOINT. The
@@ -178,7 +178,7 @@ class StockQuant(models.Model):
         self.env.flush_all()
         try:
             with self.env.cr.savepoint():
-                self._shpfy_enqueue_stock_export()
+                self._luumos_shopify_enqueue_stock_export()
         except PG_CONCURRENCY_EXCEPTIONS_TO_RETRY:
             raise
         except Exception:
@@ -186,7 +186,7 @@ class StockQuant(models.Model):
                 'Could not queue a Shopify stock export for quants %s', self.ids)
 
     @api.model
-    def _shpfy_stock_watched_fields(self):
+    def _luumos_shopify_stock_watched_fields(self):
         """The quant fields whose change is worth telling Shopify about.
 
         One place, so widening the hook is one decision rather than a hunt.
@@ -196,24 +196,24 @@ class StockQuant(models.Model):
         or when the override parameter forces it. Under plain on-hand it is
         excluded, because reserving stock does not move that number.
         """
-        fields_watched = set(_SHPFY_STOCK_WATCHED_FIELDS)
-        if (self._shpfy_stock_reservation_is_published()
-                or self._shpfy_stock_watch_reserved_forced()):
-            fields_watched.add(_SHPFY_STOCK_RESERVED_FIELD)
+        fields_watched = set(_LUUMOS_SHOPIFY_STOCK_WATCHED_FIELDS)
+        if (self._luumos_shopify_stock_reservation_is_published()
+                or self._luumos_shopify_stock_watch_reserved_forced()):
+            fields_watched.add(_LUUMOS_SHOPIFY_STOCK_RESERVED_FIELD)
         return fields_watched
 
     @api.model
-    def _shpfy_stock_reservation_is_published(self):
+    def _luumos_shopify_stock_reservation_is_published(self):
         """Does any active shop publish a figure that a reservation moves?"""
-        Instance = self.env['shpfy.instance'].sudo()
-        sensitive = Instance.SHPFY_RESERVATION_SENSITIVE_STOCK_FIELDS
+        Instance = self.env['luumos.shopify.instance'].sudo()
+        sensitive = Instance.LUUMOS_SHOPIFY_RESERVATION_SENSITIVE_STOCK_FIELDS
         return bool(Instance.search_count([
             ('state', '=', 'active'),
-            ('shpfy_stock_field', 'in', list(sensitive)),
+            ('luumos_shopify_stock_field', 'in', list(sensitive)),
         ]))
 
     @api.model
-    def _shpfy_stock_watch_reserved_forced(self):
+    def _luumos_shopify_stock_watch_reserved_forced(self):
         """The override parameter, read the way Odoo parameters have to be read.
 
         ``get_param`` hands back a STRING, so the literal ``'False'`` and
@@ -221,15 +221,15 @@ class StockQuant(models.Model):
         as off rather than trusting ``bool()``.
         """
         forced = self.env['ir.config_parameter'].sudo().get_param(
-            _SHPFY_STOCK_WATCH_RESERVED_PARAM)
+            _LUUMOS_SHOPIFY_STOCK_WATCH_RESERVED_PARAM)
         return bool(forced) and str(forced).strip().lower() not in (
             '', '0', 'false', 'no', 'off')
 
     @api.model
-    def _shpfy_stock_write_moves_the_figure(self, vals):
-        return bool(set(vals or ()) & self._shpfy_stock_watched_fields())
+    def _luumos_shopify_stock_write_moves_the_figure(self, vals):
+        return bool(set(vals or ()) & self._luumos_shopify_stock_watched_fields())
 
-    def _shpfy_enqueue_stock_export(self, trigger_source='hook'):
+    def _luumos_shopify_enqueue_stock_export(self, trigger_source='hook'):
         """Queue one outbound stock export per (variant, Shopify location) touched.
 
         Called from ``_apply_inventory``, which is the single point every manual
@@ -242,14 +242,14 @@ class StockQuant(models.Model):
         queue appeared" was indistinguishable from a broken hook. Each skip now
         records WHY, once per (instance, reason), naming the variants.
         """
-        Line = self.env['shpfy.stock.queue.line']
-        Mapping = self.env['shpfy.location.mapping'].sudo()
+        Line = self.env['luumos.shopify.stock.queue.line']
+        Mapping = self.env['luumos.shopify.location.mapping'].sudo()
 
         # Only a variant that is actually listed on Shopify can be exported:
         # the mutation sets quantities on its inventory ITEM, and a line for a
         # variant without one dead-letters in the handler.
         candidates = self.filtered(
-            lambda quant: quant.location_id and quant.product_id.shpfy_inventory_item_id)
+            lambda quant: quant.location_id and quant.product_id.luumos_shopify_inventory_item_id)
         if not candidates:
             return Line.browse()
 
@@ -263,10 +263,10 @@ class StockQuant(models.Model):
         for quant in candidates:
             variant = quant.product_id
             covering = mappings.filtered(
-                lambda mapping: quant._shpfy_location_matches_mapping(mapping))
+                lambda mapping: quant._luumos_shopify_location_matches_mapping(mapping))
             if not covering:
-                self._shpfy_note_stock_skip(
-                    skips, variant.product_tmpl_id._shpfy_resolve_export_instance(),
+                self._luumos_shopify_note_stock_skip(
+                    skips, variant.product_tmpl_id._luumos_shopify_resolve_export_instance(),
                     variant, 'no_mapping')
                 continue
             for mapping in covering:
@@ -276,29 +276,29 @@ class StockQuant(models.Model):
                     # unit — the export sends the location total, not this quant.
                     continue
                 seen.add((variant.id, mapping.id))
-                instance = mapping.shpfy_instance_id
+                instance = mapping.luumos_shopify_instance_id
                 reason = None
                 if not sync_on:
                     reason = 'sync_off'
                 elif instance.state != 'active':
                     reason = 'instance_inactive'
-                elif not instance.shpfy_auto_sync_inventory:
+                elif not instance.luumos_shopify_auto_sync_inventory:
                     reason = 'auto_sync_off'
                 if reason:
-                    self._shpfy_note_stock_skip(skips, instance, variant, reason)
+                    self._luumos_shopify_note_stock_skip(skips, instance, variant, reason)
                     continue
-                quantity = mapping._shpfy_export_quantity(variant)
+                quantity = mapping._luumos_shopify_export_quantity(variant)
                 if quantity is None:
-                    self._shpfy_note_stock_skip(
+                    self._luumos_shopify_note_stock_skip(
                         skips, instance, variant, 'no_stock_location')
                     continue
-                location = mapping._shpfy_export_stock_location()
-                line = Line._shpfy_enqueue(
+                location = mapping._luumos_shopify_export_stock_location()
+                line = Line._luumos_shopify_enqueue(
                     instance,
                     direction='outbound',
                     res_model='product.product',
                     res_id=variant.id,
-                    external_id=mapping.shpfy_location_id,
+                    external_id=mapping.luumos_shopify_location_id,
                     payload={
                         'warehouse_id': mapping.warehouse_id.id,
                         'stock_location_id': location.id,
@@ -309,36 +309,36 @@ class StockQuant(models.Model):
                 )
                 if line:
                     lines |= line
-        self._shpfy_flush_stock_skips(skips)
+        self._luumos_shopify_flush_stock_skips(skips)
         return lines
 
-    def _shpfy_note_stock_skip(self, skips, instance, variant, reason):
+    def _luumos_shopify_note_stock_skip(self, skips, instance, variant, reason):
         """Collect one "adjusted but not exported" variant under its reason."""
         names = skips.setdefault((instance, reason), [])
         name = variant.display_name
         if name not in names:
             names.append(name)
 
-    def _shpfy_flush_stock_skips(self, skips):
+    def _luumos_shopify_flush_stock_skips(self, skips):
         """Write ONE Shopify log entry per (instance, reason) collected above.
 
         A skip is a configuration matter, not a failure, so it logs at
         ``warning``: the adjustment itself succeeded, it just went nowhere.
-        With no resolvable instance there is nothing to hang a shpfy.log on
+        With no resolvable instance there is nothing to hang a luumos.shopify.log on
         (the FK is required), so that case only reaches the server log.
         """
         if not skips:
             return
-        Log = self.env['shpfy.log'].sudo()
+        Log = self.env['luumos.shopify.log'].sudo()
         for (instance, reason), names in skips.items():
-            explanation = self._SHPFY_STOCK_SKIP_REASONS.get(reason, reason)
+            explanation = self._LUUMOS_SHOPIFY_STOCK_SKIP_REASONS.get(reason, reason)
             summary = _('Stock adjustment not exported to Shopify (%s)') % reason
             message = _(
                 '%(explanation)s\n\nAdjusted variant(s): %(variants)s'
             ) % {'explanation': explanation, 'variants': ', '.join(names)}
             _logger.info('shopify stock export skipped (%s): %s', reason, ', '.join(names))
             if instance:
-                Log._shpfy_log(
+                Log._luumos_shopify_log(
                     instance, summary, level='warning', direction='outbound',
                     message=message,
                 )

@@ -4,21 +4,21 @@
         <!-- ============ Per-entity drain crons (one per queue) ============ -->
         <!-- Each is gated internally by its global sync toggle. Inactive by
              default; enable + tune the interval per entity as needed. -->
-        <record id="ir_cron_shpfy_drain_order" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_drain_order" model="ir.cron">
             <field name="name">Shopify: Drain Order Queue</field>
-            <field name="model_id" ref="model_shpfy_order_queue_line"/>
+            <field name="model_id" ref="model_luumos_shopify_order_queue_line"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_drain()</field>
+            <field name="code">model._luumos_shopify_cron_drain()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">minutes</field>
             <field name="active" eval="False"/>
             <field name="priority">15</field>
         </record>
-        <record id="ir_cron_shpfy_drain_fulfillment" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_drain_fulfillment" model="ir.cron">
             <field name="name">Shopify: Drain Fulfillment Queue</field>
-            <field name="model_id" ref="model_shpfy_fulfillment_queue_line"/>
+            <field name="model_id" ref="model_luumos_shopify_fulfillment_queue_line"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_drain()</field>
+            <field name="code">model._luumos_shopify_cron_drain()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">minutes</field>
             <field name="active" eval="False"/>
@@ -35,121 +35,121 @@
              shop) whose validation failed at order import. Active: it only
              touches open deliveries that carry a Shopify fulfillment, and sends
              nothing to Shopify. After 3 failed tries CC gets a To-Do. -->
-        <record id="ir_cron_shpfy_retry_fulfilled_mirror" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_retry_fulfilled_mirror" model="ir.cron">
             <field name="name">Shopify: Retry Already-Fulfilled Deliveries</field>
             <field name="model_id" ref="stock.model_stock_picking"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_retry_fulfilled_mirror()</field>
+            <field name="code">model._luumos_shopify_cron_retry_fulfilled_mirror()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">hours</field>
             <field name="active" eval="True"/>
             <field name="priority">20</field>
         </record>
-        <record id="ir_cron_shpfy_sync_fulfillments" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_sync_fulfillments" model="ir.cron">
             <field name="name">Shopify: Sync Missed Fulfillments</field>
             <field name="model_id" ref="stock.model_stock_picking"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_sync_fulfillments()</field>
+            <field name="code">model._luumos_shopify_cron_sync_fulfillments()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">hours</field>
             <field name="active" eval="False"/>
             <field name="priority">25</field>
         </record>
-        <record id="ir_cron_shpfy_drain_return" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_drain_return" model="ir.cron">
             <field name="name">Shopify: Drain Return Queue</field>
-            <field name="model_id" ref="model_shpfy_return_queue_line"/>
+            <field name="model_id" ref="model_luumos_shopify_return_queue_line"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_drain()</field>
+            <field name="code">model._luumos_shopify_cron_drain()</field>
             <field name="interval_number">5</field>
             <field name="interval_type">minutes</field>
             <field name="active" eval="False"/>
             <field name="priority">15</field>
         </record>
-        <record id="ir_cron_shpfy_drain_refund" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_drain_refund" model="ir.cron">
             <field name="name">Shopify: Drain Refund Queue</field>
-            <field name="model_id" ref="model_shpfy_refund_queue_line"/>
+            <field name="model_id" ref="model_luumos_shopify_refund_queue_line"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_drain()</field>
+            <field name="code">model._luumos_shopify_cron_drain()</field>
             <field name="interval_number">5</field>
             <field name="interval_type">minutes</field>
             <field name="active" eval="False"/>
             <field name="priority">15</field>
         </record>
-        <record id="ir_cron_shpfy_drain_payment" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_drain_payment" model="ir.cron">
             <field name="name">Shopify: Drain Payment Queue</field>
-            <field name="model_id" ref="model_shpfy_payment_queue_line"/>
+            <field name="model_id" ref="model_luumos_shopify_payment_queue_line"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_drain()</field>
+            <field name="code">model._luumos_shopify_cron_drain()</field>
             <field name="interval_number">15</field>
             <field name="interval_type">minutes</field>
             <field name="active" eval="False"/>
             <field name="priority">15</field>
         </record>
-        <record id="ir_cron_shpfy_drain_stock" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_drain_stock" model="ir.cron">
             <field name="name">Shopify: Drain Stock Queue</field>
-            <field name="model_id" ref="model_shpfy_stock_queue_line"/>
+            <field name="model_id" ref="model_luumos_shopify_stock_queue_line"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_drain()</field>
+            <field name="code">model._luumos_shopify_cron_drain()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">minutes</field>
             <field name="active" eval="False"/>
             <field name="priority">15</field>
         </record>
-        <record id="ir_cron_shpfy_drain_product" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_drain_product" model="ir.cron">
             <field name="name">Shopify: Drain Product Queue</field>
-            <field name="model_id" ref="model_shpfy_product_queue_line"/>
+            <field name="model_id" ref="model_luumos_shopify_product_queue_line"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_drain()</field>
+            <field name="code">model._luumos_shopify_cron_drain()</field>
             <field name="interval_number">2</field>
             <field name="interval_type">minutes</field>
             <field name="active" eval="False"/>
             <field name="priority">15</field>
         </record>
-        <record id="ir_cron_shpfy_drain_customer" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_drain_customer" model="ir.cron">
             <field name="name">Shopify: Drain Customer Queue</field>
-            <field name="model_id" ref="model_shpfy_customer_queue_line"/>
+            <field name="model_id" ref="model_luumos_shopify_customer_queue_line"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_drain()</field>
+            <field name="code">model._luumos_shopify_cron_drain()</field>
             <field name="interval_number">2</field>
             <field name="interval_type">minutes</field>
             <field name="active" eval="False"/>
             <field name="priority">15</field>
         </record>
-        <record id="ir_cron_shpfy_drain_metafield" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_drain_metafield" model="ir.cron">
             <field name="name">Shopify: Drain Metafield Queue</field>
-            <field name="model_id" ref="model_shpfy_metafield_queue_line"/>
+            <field name="model_id" ref="model_luumos_shopify_metafield_queue_line"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_drain()</field>
+            <field name="code">model._luumos_shopify_cron_drain()</field>
             <field name="interval_number">5</field>
             <field name="interval_type">minutes</field>
             <field name="active" eval="False"/>
             <field name="priority">15</field>
         </record>
-        <record id="ir_cron_shpfy_drain_order_removal" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_drain_order_removal" model="ir.cron">
             <field name="name">Shopify: Drain Order Removal Queue</field>
-            <field name="model_id" ref="model_shpfy_order_removal_queue_line"/>
+            <field name="model_id" ref="model_luumos_shopify_order_removal_queue_line"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_drain()</field>
+            <field name="code">model._luumos_shopify_cron_drain()</field>
             <field name="interval_number">5</field>
             <field name="interval_type">minutes</field>
             <field name="active" eval="False"/>
             <field name="priority">15</field>
         </record>
-        <record id="ir_cron_shpfy_drain_order_replacement" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_drain_order_replacement" model="ir.cron">
             <field name="name">Shopify: Drain Order Replacement Queue</field>
-            <field name="model_id" ref="model_shpfy_order_replacement_queue_line"/>
+            <field name="model_id" ref="model_luumos_shopify_order_replacement_queue_line"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_drain()</field>
+            <field name="code">model._luumos_shopify_cron_drain()</field>
             <field name="interval_number">5</field>
             <field name="interval_type">minutes</field>
             <field name="active" eval="False"/>
             <field name="priority">15</field>
         </record>
-        <record id="ir_cron_shpfy_drain_order_cancel" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_drain_order_cancel" model="ir.cron">
             <field name="name">Shopify: Drain Order Cancel Queue</field>
-            <field name="model_id" ref="model_shpfy_order_cancel_queue_line"/>
+            <field name="model_id" ref="model_luumos_shopify_order_cancel_queue_line"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_drain()</field>
+            <field name="code">model._luumos_shopify_cron_drain()</field>
             <field name="interval_number">5</field>
             <field name="interval_type">minutes</field>
             <field name="active" eval="False"/>
@@ -157,21 +157,21 @@
         </record>
 
         <!-- ============ Queue housekeeping (loop all queues) ============ -->
-        <record id="ir_cron_shpfy_purge_done_lines" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_purge_done_lines" model="ir.cron">
             <field name="name">Shopify: Purge Done Queue Lines</field>
-            <field name="model_id" ref="model_shpfy_instance"/>
+            <field name="model_id" ref="model_luumos_shopify_instance"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_purge_all_queues()</field>
+            <field name="code">model._luumos_shopify_cron_purge_all_queues()</field>
             <field name="interval_number">5</field>
             <field name="interval_type">hours</field>
             <field name="active" eval="False"/>
             <field name="priority">5</field>
         </record>
-        <record id="ir_cron_shpfy_gc_dedup_window" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_gc_dedup_window" model="ir.cron">
             <field name="name">Shopify: GC Dedup Window</field>
-            <field name="model_id" ref="model_shpfy_instance"/>
+            <field name="model_id" ref="model_luumos_shopify_instance"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_gc_all_dedup()</field>
+            <field name="code">model._luumos_shopify_cron_gc_all_dedup()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">days</field>
             <field name="active" eval="False"/>
@@ -179,66 +179,66 @@
         </record>
 
         <!-- ============ Other housekeeping ============ -->
-        <record id="ir_cron_shpfy_purge_logs" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_purge_logs" model="ir.cron">
             <field name="name">Shopify: Purge Logs</field>
-            <field name="model_id" ref="model_shpfy_log"/>
+            <field name="model_id" ref="model_luumos_shopify_log"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_purge_logs()</field>
+            <field name="code">model._luumos_shopify_cron_purge_logs()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">days</field>
             <field name="active" eval="False"/>
             <field name="priority">5</field>
         </record>
 
-        <record id="ir_cron_shpfy_oauth_flow_gc" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_oauth_flow_gc" model="ir.cron">
             <field name="name">Shopify: GC Expired OAuth Flows</field>
-            <field name="model_id" ref="model_shpfy_oauth_flow"/>
+            <field name="model_id" ref="model_luumos_shopify_oauth_flow"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_gc_expired()</field>
+            <field name="code">model._luumos_shopify_gc_expired()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">hours</field>
             <field name="active" eval="True"/>
             <field name="priority">10</field>
         </record>
 
-        <record id="ir_cron_shpfy_webhook_reconcile" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_webhook_reconcile" model="ir.cron">
             <field name="name">Shopify: Reconcile Webhook Subscriptions</field>
-            <field name="model_id" ref="model_shpfy_webhook_subscription"/>
+            <field name="model_id" ref="model_luumos_shopify_webhook_subscription"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_reconcile_all()</field>
+            <field name="code">model._luumos_shopify_cron_reconcile_all()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">days</field>
             <field name="active" eval="False"/>
             <field name="priority">20</field>
         </record>
 
-        <record id="ir_cron_shpfy_fetch_changelog" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_fetch_changelog" model="ir.cron">
             <field name="name">Shopify: Fetch Changelog Feed</field>
-            <field name="model_id" ref="model_shpfy_changelog_entry"/>
+            <field name="model_id" ref="model_luumos_shopify_changelog_entry"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_fetch_changelog()</field>
+            <field name="code">model._luumos_shopify_cron_fetch_changelog()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">days</field>
             <field name="active" eval="True"/>
             <field name="priority">25</field>
         </record>
 
-        <record id="ir_cron_shpfy_purge_changelog" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_purge_changelog" model="ir.cron">
             <field name="name">Shopify: Purge Old Changelog Entries</field>
-            <field name="model_id" ref="model_shpfy_changelog_entry"/>
+            <field name="model_id" ref="model_luumos_shopify_changelog_entry"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_purge_changelog()</field>
+            <field name="code">model._luumos_shopify_cron_purge_changelog()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">days</field>
             <field name="active" eval="False"/>
             <field name="priority">30</field>
         </record>
 
-        <record id="ir_cron_shpfy_purge_execution_log" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_purge_execution_log" model="ir.cron">
             <field name="name">Shopify: Purge Execution Log</field>
-            <field name="model_id" ref="model_shpfy_execution_log"/>
+            <field name="model_id" ref="model_luumos_shopify_execution_log"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_purge_execution_log()</field>
+            <field name="code">model._luumos_shopify_cron_purge_execution_log()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">days</field>
             <field name="active" eval="False"/>
@@ -249,11 +249,11 @@
              minutes later. The daily interval is only a safety net for a
              missed trigger; it never polls Shopify for orders nobody synced.
              Gated per instance by "Log Shopify Customer Emails on Orders". -->
-        <record id="ir_cron_shpfy_sync_mail_events" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_sync_mail_events" model="ir.cron">
             <field name="name">Shopify: Log Customer Emails on Orders</field>
             <field name="model_id" ref="sale.model_sale_order"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_sync_mail_events()</field>
+            <field name="code">model._luumos_shopify_cron_sync_mail_events()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">days</field>
             <field name="active" eval="True"/>
@@ -262,11 +262,11 @@
         <!-- One-off: the language each Shopify order was placed in (18.0.3.6.0).
              1000 orders per run, oldest first, re-triggers itself until done,
              then switches itself off. -->
-        <record id="ir_cron_shpfy_backfill_order_lang" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_backfill_order_lang" model="ir.cron">
             <field name="name">Shopify: Backfill Order Language</field>
             <field name="model_id" ref="sale.model_sale_order"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_backfill_order_lang()</field>
+            <field name="code">model._luumos_shopify_cron_backfill_order_lang()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">hours</field>
             <field name="active" eval="True"/>
@@ -275,11 +275,11 @@
         <!-- Customer cancel requests from Shopify. Gated by "Process
              Cancel Requests" (off by default) and needs Sync Order Cancels +
              Sync Order Removals on; with the gate off a run does nothing. -->
-        <record id="ir_cron_shpfy_process_cancel_requests" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_process_cancel_requests" model="ir.cron">
             <field name="name">Shopify: Process Customer Cancel Requests</field>
-            <field name="model_id" ref="model_shpfy_order_edit_request"/>
+            <field name="model_id" ref="model_luumos_shopify_order_edit_request"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_process_requests()</field>
+            <field name="code">model._luumos_shopify_cron_process_requests()</field>
             <field name="interval_number">10</field>
             <field name="interval_type">minutes</field>
             <field name="active" eval="True"/>
@@ -288,11 +288,11 @@
 
         <!-- One-shot, read-only stock comparison per location; the button
              activates it and it switches itself off when done. -->
-        <record id="ir_cron_shpfy_stock_comparison" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_stock_comparison" model="ir.cron">
             <field name="name">Shopify: Compare Stock per Location</field>
-            <field name="model_id" ref="model_shpfy_instance"/>
+            <field name="model_id" ref="model_luumos_shopify_instance"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_stock_comparison()</field>
+            <field name="code">model._luumos_shopify_cron_stock_comparison()</field>
             <field name="interval_number">5</field>
             <field name="interval_type">minutes</field>
             <field name="active" eval="False"/>

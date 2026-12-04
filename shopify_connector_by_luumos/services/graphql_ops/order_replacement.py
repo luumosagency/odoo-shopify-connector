@@ -17,7 +17,7 @@ Validated against the Shopify Admin GraphQL schema (pinned
 
 # 1) Open an edit session on the order → a CalculatedOrder we mutate.
 ORDER_EDIT_BEGIN = """
-mutation shpfyOrderEditBegin($id: ID!) {
+mutation luumosShopifyOrderEditBegin($id: ID!) {
     orderEditBegin(id: $id) {
         calculatedOrder { id }
         userErrors { field message }
@@ -28,7 +28,7 @@ mutation shpfyOrderEditBegin($id: ID!) {
 # 2) Add the replacement variant. ``allowDuplicates: true`` lets Shopify add a
 #    variant already present on the order (the common replacement case).
 ORDER_EDIT_ADD_VARIANT = """
-mutation shpfyOrderEditAddVariant($id: ID!, $variantId: ID!, $quantity: Int!) {
+mutation luumosShopifyOrderEditAddVariant($id: ID!, $variantId: ID!, $quantity: Int!) {
     orderEditAddVariant(id: $id, variantId: $variantId, quantity: $quantity, allowDuplicates: true) {
         calculatedLineItem { id }
         calculatedOrder { id }
@@ -39,7 +39,7 @@ mutation shpfyOrderEditAddVariant($id: ID!, $variantId: ID!, $quantity: Int!) {
 
 # 3) Zero the just-added line with a 100% discount so the customer pays nothing.
 ORDER_EDIT_ADD_DISCOUNT = """
-mutation shpfyOrderEditAddDiscount($id: ID!, $lineItemId: ID!, $discount: OrderEditAppliedDiscountInput!) {
+mutation luumosShopifyOrderEditAddDiscount($id: ID!, $lineItemId: ID!, $discount: OrderEditAppliedDiscountInput!) {
     orderEditAddLineItemDiscount(id: $id, lineItemId: $lineItemId, discount: $discount) {
         calculatedLineItem { id }
         userErrors { field message }
@@ -49,7 +49,7 @@ mutation shpfyOrderEditAddDiscount($id: ID!, $lineItemId: ID!, $discount: OrderE
 
 # 4) Commit the edit. ``notifyCustomer: false`` — a replacement is not a new sale.
 ORDER_EDIT_COMMIT = """
-mutation shpfyOrderEditCommit($id: ID!, $notifyCustomer: Boolean, $staffNote: String) {
+mutation luumosShopifyOrderEditCommit($id: ID!, $notifyCustomer: Boolean, $staffNote: String) {
     orderEditCommit(id: $id, notifyCustomer: $notifyCustomer, staffNote: $staffNote) {
         order { id }
         userErrors { field message }
@@ -61,7 +61,7 @@ mutation shpfyOrderEditCommit($id: ID!, $notifyCustomer: Boolean, $staffNote: St
 # the commit produced (the ``CalculatedLineItem`` ids never survive commit). The
 # write-back matches new nodes to the added variants by ProductVariant GID.
 ORDER_LINE_ITEMS = """
-query shpfyReplacementOrderLineItems($id: ID!) {
+query luumosShopifyReplacementOrderLineItems($id: ID!) {
     order(id: $id) {
         id
         lineItems(first: 250) {

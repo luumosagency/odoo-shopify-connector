@@ -11,7 +11,7 @@ Validated against the Shopify Admin GraphQL schema (2026-07) via
 """
 
 ORDER_PAYMENT_STATE = """
-query shpfyOrderPaymentState($id: ID!) {
+query luumosShopifyOrderPaymentState($id: ID!) {
     order(id: $id) {
         id
         name
@@ -23,7 +23,7 @@ query shpfyOrderPaymentState($id: ID!) {
 """
 
 ORDER_MARK_AS_PAID = """
-mutation shpfyOrderMarkAsPaid($input: OrderMarkAsPaidInput!) {
+mutation luumosShopifyOrderMarkAsPaid($input: OrderMarkAsPaidInput!) {
     orderMarkAsPaid(input: $input) {
         order {
             id

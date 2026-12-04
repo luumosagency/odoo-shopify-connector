@@ -6,11 +6,11 @@
              sequence and re-enqueues an inbound order line per missing number so
              the order queue re-fetches it. Inactive by default; enable once the
              order sync is live on the instance. -->
-        <record id="ir_cron_shpfy_order_gap_watch" model="ir.cron">
+        <record id="ir_cron_luumos_shopify_order_gap_watch" model="ir.cron">
             <field name="name">Shopify: Order Sequence Gap Watcher</field>
-            <field name="model_id" ref="model_shpfy_instance"/>
+            <field name="model_id" ref="model_luumos_shopify_instance"/>
             <field name="state">code</field>
-            <field name="code">model._shpfy_cron_order_gap_watch(window_days=3)</field>
+            <field name="code">model._luumos_shopify_cron_order_gap_watch(window_days=3)</field>
             <field name="interval_number">1</field>
             <field name="interval_type">days</field>
             <field name="active" eval="False"/>

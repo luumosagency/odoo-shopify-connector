@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Customer entity GraphQL operations.
 
-Fetch-by-GID used by shpfy.customer.queue.line._shpfy_hydrate_query().
+Fetch-by-GID used by luumos.shopify.customer.queue.line._luumos_shopify_hydrate_query().
 Validated against the Shopify Admin GraphQL schema (2026-04).
 
 Note: Customer.email / Customer.phone / Customer.addresses are deprecated on the

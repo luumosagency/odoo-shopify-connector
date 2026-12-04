@@ -30,22 +30,22 @@ def _address(gid, street, zip_code, street2=False, first='Lena', last='Meier'):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyAddressDedup(TransactionCase):
+class TestLuumosShopifyAddressDedup(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Address Dedup Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'address-dedup-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'address-dedup-test.myshopify.com',
             'state': 'active',
         })
-        cls.queue = cls.env['shpfy.customer.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.customer.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
         cls.Partner = cls.env['res.partner']
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
         cls.ch = cls.env['res.country'].search([('code', '=', 'CH')], limit=1)
 
     # ------------------------------------------------------------------ #
@@ -53,17 +53,17 @@ class TestShpfyAddressDedup(TransactionCase):
     # ------------------------------------------------------------------ #
 
     def _import(self, fixture):
-        line = self.env['shpfy.customer.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.customer.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'customer',
             'direction': 'inbound',
             'external_id': fixture['id'],
             'payload': json.dumps({'body': {}}),
         })
-        self.patch(type(line), '_shpfy_hydrate', lambda _self, _d=fixture: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda _self, _d=fixture: _d)
         line._process_inbound()
-        return self.Mapper._shpfy_resolve(self.instance, 'customer', fixture['id'])
+        return self.Mapper._luumos_shopify_resolve(self.instance, 'customer', fixture['id'])
 
     def _fixture(self, *extra_addresses):
         fixture = copy.deepcopy(CUSTOMER_FIXTURE)
@@ -81,8 +81,8 @@ class TestShpfyAddressDedup(TransactionCase):
         return self.Partner.create(dict({
             'name': 'Lena Meier', 'parent_id': parent.id, 'type': child_type,
             'street': street, 'zip': zip_code, 'city': 'Zurich',
-            'country_id': self.ch.id, 'shpfy_external_id': gid,
-            'shpfy_instance_id': self.instance.id if gid else False,
+            'country_id': self.ch.id, 'luumos_shopify_external_id': gid,
+            'luumos_shopify_instance_id': self.instance.id if gid else False,
         }, **vals))
 
     # ------------------------------------------------------------------ #
@@ -93,7 +93,7 @@ class TestShpfyAddressDedup(TransactionCase):
         partner = self._import(self._fixture())
         self.assertEqual(partner.street, 'Bahnhofstrasse 12')
         self.assertFalse(partner.child_ids, 'the main contact holds the default address')
-        self.assertEqual(partner.shpfy_address_gid, CUSTOMER_FIXTURE['defaultAddress']['id'])
+        self.assertEqual(partner.luumos_shopify_address_gid, CUSTOMER_FIXTURE['defaultAddress']['id'])
 
     def test_second_address_makes_one_delivery_child_and_replay_none(self):
         fixture = self._fixture(_address(SEEFELD_GID, 'Seefeldstrasse 5', '8008'))
@@ -126,7 +126,7 @@ class TestShpfyAddressDedup(TransactionCase):
         self.assertEqual(partner.child_ids, legacy, 'no new contact for a known address')
         self.assertEqual(legacy.street, 'Seefeldstr. 5', 'its address is not rewritten')
         self.assertEqual(legacy.type, 'other')
-        self.assertEqual(legacy.shpfy_external_id, SEEFELD_GID, 'the Shopify GID is stamped')
+        self.assertEqual(legacy.luumos_shopify_external_id, SEEFELD_GID, 'the Shopify GID is stamped')
 
     def test_child_with_another_address_is_never_overwritten(self):
         customer = self._customer()
@@ -136,7 +136,7 @@ class TestShpfyAddressDedup(TransactionCase):
 
         self.assertEqual(dorf.street, 'Dorfstrasse 1')
         self.assertEqual(dorf.zip, '8600')
-        self.assertFalse(dorf.shpfy_external_id)
+        self.assertFalse(dorf.luumos_shopify_external_id)
         self.assertEqual(sorted(customer.child_ids.mapped('street')),
                          ['Dorfstrasse 1', 'Seefeldstrasse 5'])
 
@@ -149,9 +149,9 @@ class TestShpfyAddressDedup(TransactionCase):
 
         new = partner.child_ids - old
         self.assertEqual(old.street, 'Seefeldstrasse 5', 'orders keep the old address')
-        self.assertFalse(old.shpfy_external_id, 'the GID moved off the old contact')
+        self.assertFalse(old.luumos_shopify_external_id, 'the GID moved off the old contact')
         self.assertEqual(new.street, 'Seefeldstrasse 7')
-        self.assertEqual(new.shpfy_external_id, SEEFELD_GID)
+        self.assertEqual(new.luumos_shopify_external_id, SEEFELD_GID)
 
     def test_address_without_street_makes_no_child(self):
         partner = self._import(self._fixture(
@@ -164,8 +164,8 @@ class TestShpfyAddressDedup(TransactionCase):
     # ------------------------------------------------------------------ #
 
     def _order_addresses(self, partner, billing, shipping):
-        Line = self.env['shpfy.order.queue.line']
-        return Line._shpfy_order_addresses(
+        Line = self.env['luumos.shopify.order.queue.line']
+        return Line._luumos_shopify_order_addresses(
             partner, {'billingAddress': billing, 'shippingAddress': shipping})
 
     def test_order_addresses(self):
@@ -221,19 +221,19 @@ class TestShpfyAddressDedup(TransactionCase):
 
     def test_backfill_skips_linked_customers(self):
         linked = self._customer()
-        self.Mapper._shpfy_set(self.instance, linked, 'customer', 'gid://shopify/Customer/1')
+        self.Mapper._luumos_shopify_set(self.instance, linked, 'customer', 'gid://shopify/Customer/1')
         archived = self._customer(email='archived@example.ch')
-        self.Mapper._shpfy_set(self.instance, archived, 'customer', 'gid://shopify/Customer/2')
+        self.Mapper._luumos_shopify_set(self.instance, archived, 'customer', 'gid://shopify/Customer/2')
         archived.active = False
         shop = _PagedShop('customers', [
             {'id': f'gid://shopify/Customer/{n}', 'email': f'c{n}@example.ch'}
             for n in (1, 2, 3)])
-        self.patch(type(self.instance), '_shpfy_get_client', lambda _self: shop)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda _self: shop)
 
-        self.instance.action_shpfy_bulk_backfill_customers()
+        self.instance.action_luumos_shopify_bulk_backfill_customers()
 
-        lines = self.env['shpfy.customer.queue.line'].search([
-            ('shpfy_instance_id', '=', self.instance.id)])
+        lines = self.env['luumos.shopify.customer.queue.line'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id)])
         self.assertEqual(sorted(lines.mapped('external_id')),
                          ['gid://shopify/Customer/2', 'gid://shopify/Customer/3'],
                          'a linked customer is not enqueued again')

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""product.template / product.product extensions — connector fields use the shpfy_* prefix."""
+"""product.template / product.product extensions — connector fields use the luumos_shopify_* prefix."""
 import logging
 
 from markupsafe import Markup
@@ -7,7 +7,7 @@ from markupsafe import Markup
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
-from .mixins.shpfy_queue_constants import PRIORITY_BULK, PRIORITY_CRON
+from .mixins.luumos_shopify_queue_constants import PRIORITY_BULK, PRIORITY_CRON
 
 _logger = logging.getLogger(__name__)
 
@@ -15,100 +15,100 @@ _logger = logging.getLogger(__name__)
 # same commit that has been validated against a live store) to auto-enqueue an
 # outbound product line whenever an exported template is created/updated. It is
 # additionally gated at runtime by the global `shopify_connector_by_luumos.sync_product`
-# config param AND the instance's `shpfy_auto_sync_products` flag, so flipping
+# config param AND the instance's `luumos_shopify_auto_sync_products` flag, so flipping
 # this constant alone is necessary but not sufficient. Left False because a
 # noisy write-hook on product.template would enqueue on every unrelated field
 # change; the manual action below is the supported entry point for now.
-SHPFY_PRODUCT_EXPORT_HOOK_ENABLED = False
+LUUMOS_SHOPIFY_PRODUCT_EXPORT_HOOK_ENABLED = False
 
 
 class ProductTemplate(models.Model):
     _inherit = 'product.template'
 
-    shpfy_instance_id = fields.Many2one(
-        'shpfy.instance', string='Shopify Instance (Connector)', index=True, copy=False,
+    luumos_shopify_instance_id = fields.Many2one(
+        'luumos.shopify.instance', string='Shopify Instance (Connector)', index=True, copy=False,
     )
-    shpfy_external_id = fields.Char(string='Shopify Product GID', index=True, copy=False)
-    shpfy_handle = fields.Char(copy=False)
-    shpfy_online_store_url = fields.Char(
+    luumos_shopify_external_id = fields.Char(string='Shopify Product GID', index=True, copy=False)
+    luumos_shopify_handle = fields.Char(copy=False)
+    luumos_shopify_online_store_url = fields.Char(
         string='Online Store URL', readonly=True, copy=False,
         help='Storefront link of this product, as reported by Shopify. Empty '
              'while the product is not published to the Online Store.')
-    shpfy_tags = fields.Many2many(
-        'shpfy.tag', relation='product_template_shpfy_tag_rel',
-        column1='product_template_id', column2='shpfy_tag_id',
+    luumos_shopify_tags = fields.Many2many(
+        'luumos.shopify.tag', relation='product_template_luumos_shopify_tag_rel',
+        column1='product_template_id', column2='luumos_shopify_tag_id',
         string='Shopify Tags', copy=False,
         help='Shopify product tags (synced both ways).')
-    shpfy_status = fields.Selection([
+    luumos_shopify_status = fields.Selection([
         ('active', 'Active'),
         ('draft', 'Draft'),
         ('archived', 'Archived'),
     ], copy=False)
-    shpfy_published_at = fields.Datetime(copy=False)
-    shpfy_initial_sync_date = fields.Datetime(
+    luumos_shopify_published_at = fields.Datetime(copy=False)
+    luumos_shopify_initial_sync_date = fields.Datetime(
         string='Initial Sync', readonly=True, copy=False,
         help='When this product was first synced with Shopify (import or export).')
-    shpfy_last_sync_date = fields.Datetime(
+    luumos_shopify_last_sync_date = fields.Datetime(
         string='Last Sync', readonly=True, copy=False,
         help='Most recent successful sync of this product with Shopify.')
 
-    def _shpfy_stamp_sync(self):
+    def _luumos_shopify_stamp_sync(self):
         """Record the initial (first time only) + last sync timestamps."""
         now = fields.Datetime.now()
         for rec in self:
-            vals = {'shpfy_last_sync_date': now}
-            if not rec.shpfy_initial_sync_date:
-                vals['shpfy_initial_sync_date'] = now
+            vals = {'luumos_shopify_last_sync_date': now}
+            if not rec.luumos_shopify_initial_sync_date:
+                vals['luumos_shopify_initial_sync_date'] = now
             rec.write(vals)
 
     # ------------------------------------------------------------------ #
     #  Export (Odoo → Shopify) — manual action + dormant write-hook       #
     # ------------------------------------------------------------------ #
 
-    def _shpfy_resolve_export_instance(self):
-        """Return the shpfy.instance this template should export to, or empty.
+    def _luumos_shopify_resolve_export_instance(self):
+        """Return the luumos.shopify.instance this template should export to, or empty.
 
-        Precedence: the template's own shpfy_instance_id (when active), else the
+        Precedence: the template's own luumos_shopify_instance_id (when active), else the
         single active instance (unambiguous). With zero or several active
         instances and no explicit binding we return empty and let the caller
         decide (the manual action raises a helpful error)."""
         self.ensure_one()
-        Instance = self.env['shpfy.instance']
-        if self.shpfy_instance_id and self.shpfy_instance_id.state == 'active':
-            return self.shpfy_instance_id
+        Instance = self.env['luumos.shopify.instance']
+        if self.luumos_shopify_instance_id and self.luumos_shopify_instance_id.state == 'active':
+            return self.luumos_shopify_instance_id
         active = Instance.search([('state', '=', 'active')])
         if len(active) == 1:
             return active
         return Instance.browse()
 
-    def action_shpfy_export_to_shopify(self):
+    def action_luumos_shopify_export_to_shopify(self):
         """Gear-menu action "Shopify: Sync Template" — enqueue one outbound
         product line per selected template (create-or-update via productSet).
 
-        Idempotent: `_shpfy_enqueue` dedupes an already-pending line for the
+        Idempotent: `_luumos_shopify_enqueue` dedupes an already-pending line for the
         same template and re-runs a failed one. Every queued line is announced
         on the template chatter, and — because the line is a MANUAL outbound
         request — its outcome (done / retry / dead-letter) lands there too via
         the queue mixin's chatter hook. Opens the queued line(s): one in its
         form, several in a scoped list (mirrors Sync Stock)."""
-        lines = self._shpfy_enqueue_template_sync()
-        return self._shpfy_queue_lines_action(lines, _('Shopify Product Queue'))
+        lines = self._luumos_shopify_enqueue_template_sync()
+        return self._luumos_shopify_queue_lines_action(lines, _('Shopify Product Queue'))
 
-    def _shpfy_enqueue_template_sync(self, variants=None):
+    def _luumos_shopify_enqueue_template_sync(self, variants=None):
         """Enqueue the manual template export for ``self``; return the lines.
 
         ``variants`` (optional product.product recordset) names the variants an
         operator selected in "Shopify: Sync Variant" — the export is always the
         whole template (one productSet call), so they are carried in the payload
         for the result summary and the chatter only."""
-        QueueLine = self.env['shpfy.product.queue.line']
-        Queue = self.env['shpfy.product.queue'].sudo()
+        QueueLine = self.env['luumos.shopify.product.queue.line']
+        Queue = self.env['luumos.shopify.product.queue'].sudo()
         variants = variants if variants is not None else self.env['product.product']
         priority = PRIORITY_BULK if len(self) > 1 else PRIORITY_CRON
         headers = {}
         lines = QueueLine.sudo().browse()
         for template in self:
-            instance = template._shpfy_resolve_export_instance()
+            instance = template._luumos_shopify_resolve_export_instance()
             if not instance:
                 raise UserError(_(
                     'Cannot resolve a Shopify instance for "%s". Set its Shopify '
@@ -117,7 +117,7 @@ class ProductTemplate(models.Model):
             header = headers.get(instance.id)
             if not header:
                 header = Queue.create({
-                    'shpfy_instance_id': instance.id, 'trigger_source': 'manual',
+                    'luumos_shopify_instance_id': instance.id, 'trigger_source': 'manual',
                 })
                 headers[instance.id] = header
             own_variants = variants.filtered(lambda v: v.product_tmpl_id == template)
@@ -127,12 +127,12 @@ class ProductTemplate(models.Model):
                     'requested_for': 'variant',
                     'variant_skus': [v.default_code or ('#%d' % v.id) for v in own_variants],
                 }
-            line = QueueLine._shpfy_enqueue(
+            line = QueueLine._luumos_shopify_enqueue(
                 instance,
                 direction='outbound',
                 res_model='product.template',
                 res_id=template.id,
-                external_id=template.shpfy_external_id or None,
+                external_id=template.luumos_shopify_external_id or None,
                 payload=payload,
                 priority=priority,
                 trigger_source='manual',
@@ -147,8 +147,8 @@ class ProductTemplate(models.Model):
                 "<p>%s (%s): <a href='#' data-oe-model='%s' data-oe-id='%d'>%s</a> "
                 "— %s</p>") % (
                 what, self.env.user.name, line._name, line.id, line.display_name,
-                _('create on Shopify') if not template.shpfy_external_id
-                else _('update of %s') % template.shpfy_external_id))
+                _('create on Shopify') if not template.luumos_shopify_external_id
+                else _('update of %s') % template.luumos_shopify_external_id))
         for header in headers.values():
             if not header.line_ids:
                 header.unlink()
@@ -156,7 +156,7 @@ class ProductTemplate(models.Model):
         return lines
 
     @api.model
-    def _shpfy_queue_lines_action(self, lines, name):
+    def _luumos_shopify_queue_lines_action(self, lines, name):
         """act_window on the queued line(s): one → form, several → scoped list."""
         if not lines:
             raise UserError(_(
@@ -174,64 +174,64 @@ class ProductTemplate(models.Model):
             action.update({'domain': [('id', 'in', lines.ids)], 'view_mode': 'list,form'})
         return action
 
-    def action_shpfy_sync_stock(self):
+    def action_luumos_shopify_sync_stock(self):
         """Gear-menu action — enqueue an outbound stock export for each variant.
 
         Delegates to the variant-level handler on this template's variants, so
         stock from every mapped location syncs to Shopify (mirrors the order /
         fulfillment gear-menu actions). Returns the act_window the variant
         handler builds (form for one queued line, list for many)."""
-        return self.mapped('product_variant_ids').action_shpfy_sync_stock()
+        return self.mapped('product_variant_ids').action_luumos_shopify_sync_stock()
 
-    def action_shpfy_open_in_shopify(self):
+    def action_luumos_shopify_open_in_shopify(self):
         """Gear-menu action — open this template in the Shopify admin (new tab).
 
         Resolves the template's Shopify instance + shop domain, extracts the
-        numeric product id from the `shpfy_external_id` GID
+        numeric product id from the `luumos_shopify_external_id` GID
         ("gid://shopify/Product/1234567890" → "1234567890"), and returns an
         act_url to `https://<shop_domain>/admin/products/<numeric_id>`. The
-        admin lives at the myshopify.com domain, so `shpfy_shop_domain` (which
+        admin lives at the myshopify.com domain, so `luumos_shopify_shop_domain` (which
         is stored as my-shop.myshopify.com) is the correct host.
 
         Raises if the template is not yet linked (no GID) or its instance /
         shop domain cannot be resolved."""
         self.ensure_one()
-        if not self.shpfy_external_id:
+        if not self.luumos_shopify_external_id:
             raise UserError(_(
                 'Product "%s" is not linked to Shopify yet (no Shopify Product '
                 'GID). Import or export it first.') % self.display_name)
-        instance = self._shpfy_resolve_export_instance()
-        if not instance or not instance.shpfy_shop_domain:
+        instance = self._luumos_shopify_resolve_export_instance()
+        if not instance or not instance.luumos_shopify_shop_domain:
             raise UserError(_(
                 'Cannot resolve a Shopify shop domain for "%s". Set its Shopify '
                 'Instance (with a shop domain), or ensure exactly one active '
                 'instance exists.') % self.display_name)
-        numeric_id = self.shpfy_external_id.split('/')[-1]
-        url = 'https://%s/admin/products/%s' % (instance.shpfy_shop_domain, numeric_id)
+        numeric_id = self.luumos_shopify_external_id.split('/')[-1]
+        url = 'https://%s/admin/products/%s' % (instance.luumos_shopify_shop_domain, numeric_id)
         return {'type': 'ir.actions.act_url', 'url': url, 'target': 'new'}
 
-    def _shpfy_enqueue_export_hook(self, sync_product=True):
+    def _luumos_shopify_enqueue_export_hook(self, sync_product=True):
         """Auto-enqueue outbound export lines from create/write. DORMANT.
 
-        Behind `SHPFY_PRODUCT_EXPORT_HOOK_ENABLED` (module constant, False),
+        Behind `LUUMOS_SHOPIFY_PRODUCT_EXPORT_HOOK_ENABLED` (module constant, False),
         `sync_product` (the caller's opt-in, mirrors the config param), and each
-        resolved instance's `shpfy_auto_sync_products`. Fully guarded so it is a
+        resolved instance's `luumos_shopify_auto_sync_products`. Fully guarded so it is a
         no-op until deliberately enabled — matching the dormant order-export hook
-        on sale.order (`SHPFY_ORDER_EXPORT_ENABLED`)."""
-        if not SHPFY_PRODUCT_EXPORT_HOOK_ENABLED or not sync_product:
+        on sale.order (`LUUMOS_SHOPIFY_ORDER_EXPORT_ENABLED`)."""
+        if not LUUMOS_SHOPIFY_PRODUCT_EXPORT_HOOK_ENABLED or not sync_product:
             return
         if not self.env['ir.config_parameter'].sudo().get_param('shopify_connector_by_luumos.sync_product'):
             return
-        QueueLine = self.env['shpfy.product.queue.line']
+        QueueLine = self.env['luumos.shopify.product.queue.line']
         for template in self:
-            instance = template._shpfy_resolve_export_instance()
-            if instance and instance.shpfy_auto_sync_products:
-                QueueLine._shpfy_enqueue(
+            instance = template._luumos_shopify_resolve_export_instance()
+            if instance and instance.luumos_shopify_auto_sync_products:
+                QueueLine._luumos_shopify_enqueue(
                     instance,
                     direction='outbound',
                     res_model='product.template',
                     res_id=template.id,
-                    external_id=template.shpfy_external_id or None,
+                    external_id=template.luumos_shopify_external_id or None,
                     priority=PRIORITY_CRON,
                     trigger_source='hook',
                 )
@@ -239,52 +239,52 @@ class ProductTemplate(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         templates = super().create(vals_list)
-        # DORMANT (SHPFY_PRODUCT_EXPORT_HOOK_ENABLED is False) — see the hook.
-        templates._shpfy_enqueue_export_hook()
+        # DORMANT (LUUMOS_SHOPIFY_PRODUCT_EXPORT_HOOK_ENABLED is False) — see the hook.
+        templates._luumos_shopify_enqueue_export_hook()
         return templates
 
     def write(self, vals):
         result = super().write(vals)
-        # DORMANT (SHPFY_PRODUCT_EXPORT_HOOK_ENABLED is False) — see the hook.
-        self._shpfy_enqueue_export_hook()
+        # DORMANT (LUUMOS_SHOPIFY_PRODUCT_EXPORT_HOOK_ENABLED is False) — see the hook.
+        self._luumos_shopify_enqueue_export_hook()
         return result
 
 
 class ProductProduct(models.Model):
     _inherit = 'product.product'
 
-    shpfy_external_id = fields.Char(string='Shopify Variant GID', index=True, copy=False)
-    shpfy_inventory_item_id = fields.Char(
+    luumos_shopify_external_id = fields.Char(string='Shopify Variant GID', index=True, copy=False)
+    luumos_shopify_inventory_item_id = fields.Char(
         string='Shopify Inventory Item GID', copy=False,
         help='Used by inventoryAdjustQuantities mutations for stock-level updates.',
     )
-    shpfy_variant_online_store_url = fields.Char(
-        string='Variant Online Store URL', compute='_compute_shpfy_variant_online_store_url',
+    luumos_shopify_variant_online_store_url = fields.Char(
+        string='Variant Online Store URL', compute='_compute_luumos_shopify_variant_online_store_url',
         help='Storefront link that opens this variant. Shopify has no link per '
              'variant, so this is the product link plus ?variant=<id>.')
-    shpfy_initial_sync_date = fields.Datetime(
+    luumos_shopify_initial_sync_date = fields.Datetime(
         string='Initial Sync', readonly=True, copy=False,
         help='When this variant was first synced with Shopify.')
-    shpfy_last_sync_date = fields.Datetime(
+    luumos_shopify_last_sync_date = fields.Datetime(
         string='Last Sync', readonly=True, copy=False,
         help='Most recent successful sync of this variant with Shopify.')
 
-    def _shpfy_stamp_sync(self):
+    def _luumos_shopify_stamp_sync(self):
         """Record the initial (first time only) + last sync timestamps."""
         now = fields.Datetime.now()
         for rec in self:
-            vals = {'shpfy_last_sync_date': now}
-            if not rec.shpfy_initial_sync_date:
-                vals['shpfy_initial_sync_date'] = now
+            vals = {'luumos_shopify_last_sync_date': now}
+            if not rec.luumos_shopify_initial_sync_date:
+                vals['luumos_shopify_initial_sync_date'] = now
             rec.write(vals)
 
-    @api.depends('product_tmpl_id.shpfy_online_store_url', 'shpfy_external_id')
-    def _compute_shpfy_variant_online_store_url(self):
+    @api.depends('product_tmpl_id.luumos_shopify_online_store_url', 'luumos_shopify_external_id')
+    def _compute_luumos_shopify_variant_online_store_url(self):
         for rec in self:
-            product_url = rec.product_tmpl_id.shpfy_online_store_url
-            rec.shpfy_variant_online_store_url = (
-                '%s?variant=%s' % (product_url, rec.shpfy_external_id.rsplit('/', 1)[-1])
-                if product_url and rec.shpfy_external_id else False
+            product_url = rec.product_tmpl_id.luumos_shopify_online_store_url
+            rec.luumos_shopify_variant_online_store_url = (
+                '%s?variant=%s' % (product_url, rec.luumos_shopify_external_id.rsplit('/', 1)[-1])
+                if product_url and rec.luumos_shopify_external_id else False
             )
 
     # ------------------------------------------------------------------ #
@@ -299,50 +299,50 @@ class ProductProduct(models.Model):
         # reach Shopify). Only react when one of
         # them is actually in the write.
         if 'default_code' in vals or 'barcode' in vals:
-            self._shpfy_enqueue_sku_export()
+            self._luumos_shopify_enqueue_sku_export()
         return result
 
-    def _shpfy_enqueue_sku_export(self):
+    def _luumos_shopify_enqueue_sku_export(self):
         """Enqueue an outbound product export when a LINKED variant's SKU or
         barcode changes.
 
         Narrow by construction — unlike the dormant, noisy template-level hook
-        (`SHPFY_PRODUCT_EXPORT_HOOK_ENABLED`) this fires ONLY on a default_code
+        (`LUUMOS_SHOPIFY_PRODUCT_EXPORT_HOOK_ENABLED`) this fires ONLY on a default_code
         or barcode write, and only for variants already Shopify-linked (they
         carry a Variant GID). The export re-sends the SKU through
-        `_shpfy_build_variant_set_input`'s `inventoryItem.sku` and the barcode
+        `_luumos_shopify_build_variant_set_input`'s `inventoryItem.sku` and the barcode
         through its `barcode`. Gated on:
           • context: skip when the write is itself an INBOUND sync
-            (`shpfy_skip_outbound`) — the product import writes default_code too,
+            (`luumos_shopify_skip_outbound`) — the product import writes default_code too,
             and re-exporting a SKU we just imported would ping-pong.
           • the global `shopify_connector_by_luumos.sync_product` opt-in.
           • a resolvable ACTIVE Shopify instance for the template
-            (`_shpfy_resolve_export_instance` returns empty otherwise).
-        `_shpfy_enqueue` dedups, so several variants of one template collapse onto
+            (`_luumos_shopify_resolve_export_instance` returns empty otherwise).
+        `_luumos_shopify_enqueue` dedups, so several variants of one template collapse onto
         a single pending product line."""
-        if self.env.context.get('shpfy_skip_outbound'):
+        if self.env.context.get('luumos_shopify_skip_outbound'):
             return
         if not self.env['ir.config_parameter'].sudo().get_param(
                 'shopify_connector_by_luumos.sync_product'):
             return
-        QueueLine = self.env['shpfy.product.queue.line']
+        QueueLine = self.env['luumos.shopify.product.queue.line']
         seen_templates = self.env['product.template']
         for variant in self:
-            if not variant.shpfy_external_id:
+            if not variant.luumos_shopify_external_id:
                 continue
             template = variant.product_tmpl_id
             if template in seen_templates:
                 continue
             seen_templates |= template
-            instance = template._shpfy_resolve_export_instance()
+            instance = template._luumos_shopify_resolve_export_instance()
             if not instance:
                 continue
-            QueueLine._shpfy_enqueue(
+            QueueLine._luumos_shopify_enqueue(
                 instance,
                 direction='outbound',
                 res_model='product.template',
                 res_id=template.id,
-                external_id=template.shpfy_external_id or None,
+                external_id=template.luumos_shopify_external_id or None,
                 priority=PRIORITY_CRON,
                 trigger_source='hook',
             )
@@ -351,7 +351,7 @@ class ProductProduct(models.Model):
     #  Template export from the variant — gear-menu action               #
     # ------------------------------------------------------------------ #
 
-    def action_shpfy_sync_variant(self):
+    def action_luumos_shopify_sync_variant(self):
         """Gear-menu action "Shopify: Sync Variant" — export the selected
         variants' parent templates (one productSet call per template).
 
@@ -361,7 +361,7 @@ class ProductProduct(models.Model):
         SKUs ride in the payload for the result summary, each variant gets a
         "queued" chatter note, and the outcome lands on the template chatter."""
         templates = self.mapped('product_tmpl_id')
-        lines = templates._shpfy_enqueue_template_sync(variants=self)
+        lines = templates._luumos_shopify_enqueue_template_sync(variants=self)
         for variant in self:
             line = lines.filtered(lambda l: l.res_id == variant.product_tmpl_id.id)[:1]
             if not line:
@@ -372,42 +372,42 @@ class ProductProduct(models.Model):
                 _('Shopify variant sync queued'), line._name, line.id, line.display_name,
                 _('the whole product %s is exported; the result is posted on the '
                   'product template') % variant.product_tmpl_id.display_name))
-        return templates._shpfy_queue_lines_action(lines, _('Shopify Product Queue'))
+        return templates._luumos_shopify_queue_lines_action(lines, _('Shopify Product Queue'))
 
     # ------------------------------------------------------------------ #
     #  Stock export (Odoo → Shopify) — gear-menu action                   #
     # ------------------------------------------------------------------ #
 
-    def action_shpfy_sync_stock(self):
+    def action_luumos_shopify_sync_stock(self):
         """Gear-menu action — enqueue an outbound stock export per variant / location.
 
         For each selected variant, resolve its Shopify instance, then for every
         ACTIVE location mapping of that instance with a resolvable stock location
         (mapping.stock_location_id, else the warehouse lot_stock_id), read the
         variant's on-hand at that location and enqueue ONE outbound
-        shpfy.stock.queue.line (the same work unit the Manual Operation wizard's
+        luumos.shopify.stock.queue.line (the same work unit the Manual Operation wizard's
         stock export creates). All lines are grouped under one queue header per
         instance. Opens the created line(s): one in its form, several in a scoped
-        list (mirrors action_shpfy_sync_order)."""
-        Queue = self.env['shpfy.stock.queue'].sudo()
-        Line = self.env['shpfy.stock.queue.line'].sudo()
-        Mapping = self.env['shpfy.location.mapping'].sudo()
+        list (mirrors action_luumos_shopify_sync_order)."""
+        Queue = self.env['luumos.shopify.stock.queue'].sudo()
+        Line = self.env['luumos.shopify.stock.queue.line'].sudo()
+        Mapping = self.env['luumos.shopify.location.mapping'].sudo()
         priority = PRIORITY_BULK if len(self) > 1 else PRIORITY_CRON
 
-        headers = {}   # instance.id -> shpfy.stock.queue header (created lazily)
+        headers = {}   # instance.id -> luumos.shopify.stock.queue header (created lazily)
         lines = Line.browse()
         for variant in self:
-            instance = variant.product_tmpl_id._shpfy_resolve_export_instance()
+            instance = variant.product_tmpl_id._luumos_shopify_resolve_export_instance()
             if not instance:
                 continue
             mappings = Mapping.search([
-                ('shpfy_instance_id', '=', instance.id),
+                ('luumos_shopify_instance_id', '=', instance.id),
                 ('active', '=', True),
             ])
             for mapping in mappings:
-                if not mapping.shpfy_location_id:
+                if not mapping.luumos_shopify_location_id:
                     continue
-                qty = mapping._shpfy_export_quantity(variant)
+                qty = mapping._luumos_shopify_export_quantity(variant)
                 if qty is None:
                     # Mapping with neither stock location nor warehouse — a
                     # Shopify location the merchant does not stock from.
@@ -415,12 +415,12 @@ class ProductProduct(models.Model):
                 header = headers.get(instance.id)
                 if not header:
                     header = Queue.create({
-                        'shpfy_instance_id': instance.id, 'trigger_source': 'manual',
+                        'luumos_shopify_instance_id': instance.id, 'trigger_source': 'manual',
                     })
                     headers[instance.id] = header
-                line = Line._shpfy_enqueue(
+                line = Line._luumos_shopify_enqueue(
                     instance, direction='outbound', res_model='product.product',
-                    res_id=variant.id, external_id=mapping.shpfy_location_id,
+                    res_id=variant.id, external_id=mapping.luumos_shopify_location_id,
                     payload={'available_quantity': qty},
                     priority=priority, trigger_source='manual', queue=header,
                 )
@@ -450,14 +450,14 @@ class ProductProduct(models.Model):
             action.update({'domain': [('id', 'in', lines.ids)], 'view_mode': 'list,form'})
         return action
 
-    def action_shpfy_open_in_shopify(self):
+    def action_luumos_shopify_open_in_shopify(self):
         """Gear-menu action — open this variant in the Shopify admin (new tab).
 
         If the variant itself carries a Shopify Variant GID
         ("gid://shopify/ProductVariant/222") we deep-link to the variant editor
         `.../admin/products/<product_numeric_id>/variants/<variant_numeric_id>`
         — the product numeric id comes from the parent template's
-        `shpfy_external_id` (Shopify's variant URL is nested under its product).
+        `luumos_shopify_external_id` (Shopify's variant URL is nested under its product).
         When the variant is not individually linked we fall back to the parent
         product's admin page. The shop domain is the myshopify.com host stored on
         the instance (admin lives there), resolved via the template.
@@ -466,15 +466,15 @@ class ProductProduct(models.Model):
         the instance / shop domain cannot be resolved."""
         self.ensure_one()
         template = self.product_tmpl_id
-        instance = template._shpfy_resolve_export_instance()
-        if not instance or not instance.shpfy_shop_domain:
+        instance = template._luumos_shopify_resolve_export_instance()
+        if not instance or not instance.luumos_shopify_shop_domain:
             raise UserError(_(
                 'Cannot resolve a Shopify shop domain for "%s". Set its Shopify '
                 'Instance (with a shop domain), or ensure exactly one active '
                 'instance exists.') % self.display_name)
-        domain = instance.shpfy_shop_domain
-        template_gid = template.shpfy_external_id
-        variant_gid = self.shpfy_external_id
+        domain = instance.luumos_shopify_shop_domain
+        template_gid = template.luumos_shopify_external_id
+        variant_gid = self.luumos_shopify_external_id
         if variant_gid and template_gid:
             product_num = template_gid.split('/')[-1]
             variant_num = variant_gid.split('/')[-1]

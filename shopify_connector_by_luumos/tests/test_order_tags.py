@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Unit tests for Shopify order tags → ``sale.order.tag_ids``.
 
-The connector parked Shopify's tags in the ``shpfy_tags`` Char and stopped
+The connector parked Shopify's tags in the ``luumos_shopify_tags`` Char and stopped
 there, so nothing could filter, group or report on them the way Odoo order tags
 do. They are now mirrored onto ``tag_ids``. These tests
 pin the mirror and, just as importantly, its limits:
@@ -34,23 +34,23 @@ def _load_order():
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOrderTags(TransactionCase):
+class TestLuumosShopifyOrderTags(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Order Tag Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'order-tag-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'order-tag-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        cls.queue = cls.env['shpfy.order.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.order.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
         cls.Tag = cls.env['crm.tag']
 
         cls.partner = cls.env['res.partner'].create({
@@ -58,7 +58,7 @@ class TestShpfyOrderTags(TransactionCase):
             'email': 'tag.customer@example.ch',
             'customer_rank': 1,
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
 
         cls.tax = cls.env['account.tax'].create({
             'name': 'CH VAT 8.1% (tag test)',
@@ -84,8 +84,8 @@ class TestShpfyOrderTags(TransactionCase):
             'list_price': 27.66,
             'taxes_id': [(6, 0, cls.tax.ids)],
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product1, 'variant', VARIANT_GID_1)
-        cls.Mapper._shpfy_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product1, 'variant', VARIANT_GID_1)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
 
     # ---- helpers -------------------------------------------------------- #
 
@@ -96,21 +96,21 @@ class TestShpfyOrderTags(TransactionCase):
             data.pop('tags', None)
         elif tags is not None:
             data['tags'] = tags
-        line = self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': ORDER_GID,
             'payload': json.dumps({'body': {}}),
         })
-        self.patch(type(line), '_shpfy_hydrate', lambda self, _d=data: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda self, _d=data: _d)
         return line
 
     def _import(self, **kwargs):
         """Run one inbound pass and return (order, result)."""
         result = self._make_line(**kwargs)._process_inbound()
-        return self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID), result
+        return self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID), result
 
     def _names(self, order):
         return sorted(order.tag_ids.mapped('name'))
@@ -123,7 +123,7 @@ class TestShpfyOrderTags(TransactionCase):
         """Each Shopify tag lands as a crm.tag on the order."""
         order, _res = self._import()
         self.assertEqual(self._names(order), ['fw25', 'web'])
-        self.assertEqual(order.shpfy_tags, 'web, fw25',
+        self.assertEqual(order.luumos_shopify_tags, 'web, fw25',
                          'the stored string is unchanged by the mirror')
 
     def test_an_existing_tag_is_reused_not_duplicated(self):
@@ -180,7 +180,7 @@ class TestShpfyOrderTags(TransactionCase):
     def test_a_thin_update_body_leaves_the_tags_alone(self):
         """No `tags` key (a thin webhook) must not clear the tags.
 
-        Writing the key regardless cleared `shpfy_tags` AND reported a phantom
+        Writing the key regardless cleared `luumos_shopify_tags` AND reported a phantom
         `tags "web, fw25" → ""` in the update note.
         """
         order, _res = self._import()
@@ -188,7 +188,7 @@ class TestShpfyOrderTags(TransactionCase):
 
         order, result = self._import(drop_tags=True)
         self.assertEqual(self._names(order), ['fw25', 'web'])
-        self.assertEqual(order.shpfy_tags, 'web, fw25')
+        self.assertEqual(order.luumos_shopify_tags, 'web, fw25')
         self.assertNotIn('tags', result.get('summary') or '',
                          'a body without tags reports no tag diff')
 
@@ -197,13 +197,13 @@ class TestShpfyOrderTags(TransactionCase):
     # ------------------------------------------------------------------ #
 
     def _backfill(self):
-        return self.env['shpfy.order.queue.line']._shpfy_backfill_order_tags()
+        return self.env['luumos.shopify.order.queue.line']._luumos_shopify_backfill_order_tags()
 
     def _strip_tags(self, order):
         """The state a pre-18.0.2.76.0 order is in: string yes, tags no."""
         order.write({'tag_ids': [(5, 0, 0)]})
         self.assertFalse(order.tag_ids)
-        self.assertTrue(order.shpfy_tags)
+        self.assertTrue(order.luumos_shopify_tags)
 
     def test_the_backfill_tags_an_order_imported_before_the_mirror(self):
         """The tags are built from the string already on the record."""

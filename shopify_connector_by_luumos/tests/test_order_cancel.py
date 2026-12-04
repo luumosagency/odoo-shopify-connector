@@ -20,7 +20,7 @@ import json
 from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, tagged
 
-from odoo.addons.shopify_connector_by_luumos.models.queues import shpfy_order_cancel_queue as cancel_queue
+from odoo.addons.shopify_connector_by_luumos.models.queues import luumos_shopify_order_cancel_queue as cancel_queue
 from odoo.addons.shopify_connector_by_luumos.services.graphql_client import (
     ShopifyAPIError, ShopifyTransientError,
 )
@@ -126,26 +126,26 @@ class _CancelCase(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Cancel Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'cancel-test.myshopify.com',
-            'shpfy_currency_code': cls.env.company.currency_id.name,
+            'luumos_shopify_shop_domain': 'cancel-test.myshopify.com',
+            'luumos_shopify_currency_code': cls.env.company.currency_id.name,
         })
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
         cls.product = cls.env['product.product'].create({
             'name': 'Cancel Widget', 'default_code': 'CX-SKU-1', 'type': 'consu',
             'is_storable': True, 'invoice_policy': 'order', 'list_price': 50.0,
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product, 'variant', VARIANT_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product, 'variant', VARIANT_GID)
         cls.partner = cls.env['res.partner'].create({'name': 'Cancel Customer'})
         cls.journal = cls.env['account.journal'].create({
             'name': 'Shopify Payments Test', 'type': 'bank', 'code': 'SPTST',
             'company_id': cls.env.company.id,
         })
-        cls.env['shpfy.payment.gateway'].create({
-            'shpfy_instance_id': cls.instance.id,
-            'shpfy_gateway_code': 'shopify_payments',
+        cls.env['luumos.shopify.payment.gateway'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
+            'luumos_shopify_gateway_code': 'shopify_payments',
             'journal_id': cls.journal.id,
         })
         cls.reason = cls.env.ref('shopify_connector_by_luumos.reason_customer_cancelled')
@@ -153,16 +153,16 @@ class _CancelCase(TransactionCase):
     def _make_order(self, invoice=True):
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': ORDER_GID,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': ORDER_GID,
         })
-        self.Mapper._shpfy_set(self.instance, order, 'order', ORDER_GID)
+        self.Mapper._luumos_shopify_set(self.instance, order, 'order', ORDER_GID)
         self.env['sale.order.line'].create({
             'order_id': order.id,
             'product_id': self.product.id,
             'product_uom_qty': 1.0,
             'price_unit': 50.0,
-            'shpfy_line_id': LINE_ITEM_GID,
+            'luumos_shopify_line_id': LINE_ITEM_GID,
         })
         order.action_confirm()
         inv = self.env['account.move']
@@ -172,7 +172,7 @@ class _CancelCase(TransactionCase):
         return order, inv
 
     def _wizard(self, order, **vals):
-        wizard = self.env['shpfy.order.cancel.wizard'].with_context(
+        wizard = self.env['luumos.shopify.order.cancel.wizard'].with_context(
             active_id=order.id, active_model='sale.order').create(dict({
                 'reason_id': self.reason.id}, **vals))
         return wizard
@@ -182,8 +182,8 @@ class _CancelCase(TransactionCase):
             ('move_type', '=', 'out_refund'), ('reversed_entry_id', '=', invoice.id)])
 
     def _line(self, order, credit_notes, **payload):
-        queue = self.env['shpfy.order.cancel.queue'].create({
-            'shpfy_instance_id': self.instance.id, 'trigger_source': 'manual'})
+        queue = self.env['luumos.shopify.order.cancel.queue'].create({
+            'luumos_shopify_instance_id': self.instance.id, 'trigger_source': 'manual'})
         body = {
             'credit_note_ids': credit_notes.ids, 'reason': 'CUSTOMER',
             'reason_name': 'Customer cancelled', 'refund': True, 'restock': True,
@@ -192,9 +192,9 @@ class _CancelCase(TransactionCase):
             'currency': order.currency_id.name,
         }
         body.update(payload)
-        return self.env['shpfy.order.cancel.queue.line'].create({
-            'shpfy_queue_id': queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.order.cancel.queue.line'].create({
+            'luumos_shopify_queue_id': queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order_cancel',
             'direction': 'outbound',
             'res_model': 'sale.order',
@@ -214,14 +214,14 @@ class _CancelCase(TransactionCase):
         ).create({'journal_id': self.journal.id}).action_create_payments()
         invoice.invalidate_recordset(['payment_state'])
         self.assertIn(invoice.payment_state, ('paid', 'in_payment'))
-        order._shpfy_cancel_to_credit_note(reason='test')
+        order._luumos_shopify_cancel_to_credit_note(reason='test')
         credit_note = self._credit_note(invoice)
         self.assertEqual(credit_note.payment_state, 'not_paid')
         return order, credit_note
 
     def _run(self, line, **fake_kwargs):
         fake = _FakeCancelClient(**fake_kwargs)
-        self.patch(type(self.instance), '_shpfy_get_client', lambda inst: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda inst: fake)
         self.patch(cancel_queue, 'JOB_POLL_SLEEP_SECONDS', 0)
         result = line._process_outbound()
         return result, fake
@@ -232,16 +232,16 @@ class _CancelCase(TransactionCase):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOrderCancelWizard(_CancelCase):
+class TestLuumosShopifyOrderCancelWizard(_CancelCase):
 
     def test_reasons_offered_for_cancel(self):
-        offered = self.env['shpfy.order.reason'].search([('for_cancel', '=', True)])
+        offered = self.env['luumos.shopify.order.reason'].search([('for_cancel', '=', True)])
         codes = set(offered.mapped('code'))
         self.assertTrue({'customercancelled', 'outofstock', 'other', 'fraud'} <= codes, codes)
-        self.assertEqual(self.env.ref('shopify_connector_by_luumos.reason_cancel_fraud').shpfy_cancel_reason, 'FRAUD')
-        self.assertEqual(self.reason.shpfy_cancel_reason, 'CUSTOMER')
+        self.assertEqual(self.env.ref('shopify_connector_by_luumos.reason_cancel_fraud').luumos_shopify_cancel_reason, 'FRAUD')
+        self.assertEqual(self.reason.luumos_shopify_cancel_reason, 'CUSTOMER')
         # Cancel-only reasons never show up in the removal / replacement pickers.
-        self.assertFalse(self.env['shpfy.order.reason'].search(
+        self.assertFalse(self.env['luumos.shopify.order.reason'].search(
             [('code', '=', 'fraud'), ('applies_to', 'in', ('removal', 'replacement', 'both'))]))
 
     def test_gate_off_refuses_before_cancelling(self):
@@ -251,8 +251,8 @@ class TestShpfyOrderCancelWizard(_CancelCase):
             self._wizard(order).action_confirm_cancel()
         self.assertEqual(order.state, 'sale')
         self.assertFalse(self._credit_note(invoice))
-        self.assertFalse(self.env['shpfy.order.cancel.queue.line'].search(
-            [('shpfy_instance_id', '=', self.instance.id)]))
+        self.assertFalse(self.env['luumos.shopify.order.cancel.queue.line'].search(
+            [('luumos_shopify_instance_id', '=', self.instance.id)]))
 
     def test_gate_on_cancels_reverses_and_enqueues(self):
         order, invoice = self._make_order()
@@ -261,20 +261,20 @@ class TestShpfyOrderCancelWizard(_CancelCase):
         action = self._wizard(order, staff_note='customer called').action_confirm_cancel()
 
         self.assertEqual(order.state, 'cancel')
-        self.assertEqual(order.shpfy_financial_status, 'Cancelled')
+        self.assertEqual(order.luumos_shopify_financial_status, 'Cancelled')
         credit_note = self._credit_note(invoice)
         self.assertEqual(len(credit_note), 1)
         self.assertEqual(credit_note.state, 'posted')
         self.assertEqual(credit_note.amount_total, invoice.amount_total)
-        line = self.env['shpfy.order.cancel.queue.line'].search(
-            [('shpfy_instance_id', '=', self.instance.id)])
+        line = self.env['luumos.shopify.order.cancel.queue.line'].search(
+            [('luumos_shopify_instance_id', '=', self.instance.id)])
         self.assertEqual(len(line), 1)
         self.assertEqual(action, {'type': 'ir.actions.act_window_close'},
                          'the user stays on the order')
         self.assertEqual(line.direction, 'outbound')
         self.assertEqual((line.res_model, line.res_id), ('sale.order', order.id))
         self.assertEqual(line.external_id, ORDER_GID)
-        self.assertEqual(line.shpfy_queue_id.trigger_source, 'manual')
+        self.assertEqual(line.luumos_shopify_queue_id.trigger_source, 'manual')
         payload = json.loads(line.payload)
         self.assertEqual(payload['credit_note_ids'], [credit_note.id])
         self.assertEqual(payload['reason'], 'CUSTOMER')
@@ -294,7 +294,7 @@ class TestShpfyOrderCancelWizard(_CancelCase):
 
     def test_the_cancel_wakes_its_drain_cron(self):
         """Shopify is told within seconds, not at the next tick."""
-        cron = self.env.ref('shopify_connector_by_luumos.ir_cron_shpfy_drain_order_cancel')
+        cron = self.env.ref('shopify_connector_by_luumos.ir_cron_luumos_shopify_drain_order_cancel')
         cron.active = True
         Trigger = self.env['ir.cron.trigger']
         before = Trigger.search_count([('cron_id', '=', cron.id)])
@@ -305,11 +305,11 @@ class TestShpfyOrderCancelWizard(_CancelCase):
         self.assertEqual(Trigger.search_count([('cron_id', '=', cron.id)]), before + 1)
 
     def test_removal_and_replacement_have_a_drain_cron(self):
-        for model in ('shpfy.order.removal.queue.line',
-                      'shpfy.order.replacement.queue.line',
-                      'shpfy.order.cancel.queue.line'):
+        for model in ('luumos.shopify.order.removal.queue.line',
+                      'luumos.shopify.order.replacement.queue.line',
+                      'luumos.shopify.order.cancel.queue.line'):
             with self.subTest(model):
-                cron = self.env.ref(self.env[model]._shpfy_drain_cron)
+                cron = self.env.ref(self.env[model]._luumos_shopify_drain_cron)
                 self.assertEqual(cron.model_id.model, model)
 
     def test_done_delivery_refuses(self):
@@ -328,7 +328,7 @@ class TestShpfyOrderCancelWizard(_CancelCase):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOrderCancelOutbound(_CancelCase):
+class TestLuumosShopifyOrderCancelOutbound(_CancelCase):
 
     def test_cancels_stamps_and_settles_credit_note(self):
         order, credit_note = self._cancelled_order()
@@ -346,7 +346,7 @@ class TestShpfyOrderCancelOutbound(_CancelCase):
         self.assertTrue(self._calls(fake, 'job(id'))
         # Double-CN guard: the credit note now resolves from the Shopify refund GID.
         self.assertEqual(
-            self.Mapper._shpfy_resolve(self.instance, 'refund', REFUND_GID), credit_note)
+            self.Mapper._luumos_shopify_resolve(self.instance, 'refund', REFUND_GID), credit_note)
         # Refund payment registered on the gateway-mapped journal and reconciled.
         credit_note.invalidate_recordset(['payment_state', 'amount_residual'])
         self.assertIn(credit_note.payment_state, ('paid', 'in_payment'))
@@ -377,7 +377,7 @@ class TestShpfyOrderCancelOutbound(_CancelCase):
             self._run(line, job_done=False, lands=False)
         credit_note.invalidate_recordset(['payment_state'])
         self.assertEqual(credit_note.payment_state, 'not_paid')
-        self.assertFalse(self.Mapper._shpfy_resolve(self.instance, 'refund', REFUND_GID))
+        self.assertFalse(self.Mapper._luumos_shopify_resolve(self.instance, 'refund', REFUND_GID))
 
     def test_no_refund_requested_leaves_credit_note_open(self):
         order, credit_note = self._cancelled_order()
@@ -421,7 +421,7 @@ class TestShpfyOrderCancelOutbound(_CancelCase):
             credit_note, refund_total='0.00'))
 
         self.assertEqual(
-            self.Mapper._shpfy_resolve(self.instance, 'refund', REFUND_GID), credit_note)
+            self.Mapper._luumos_shopify_resolve(self.instance, 'refund', REFUND_GID), credit_note)
         credit_note.invalidate_recordset(['payment_state'])
         self.assertIn(credit_note.payment_state, ('paid', 'in_payment'))
         payment = self._outbound_payments()
@@ -474,7 +474,7 @@ class TestShpfyOrderCancelOutbound(_CancelCase):
         credit_note.invalidate_recordset(['payment_state'])
         self.assertEqual(credit_note.payment_state, 'not_paid')
         self.assertFalse(self._outbound_payments())
-        self.assertFalse(self.Mapper._shpfy_resolve(self.instance, 'refund', REFUND_GID))
+        self.assertFalse(self.Mapper._luumos_shopify_resolve(self.instance, 'refund', REFUND_GID))
         self.assertIn('still pending', result['summary'])
 
     def test_an_unpaid_order_is_not_retried(self):
@@ -521,7 +521,7 @@ class TestShpfyOrderCancelOutbound(_CancelCase):
             self._run(line, fulfillments=[
                 ('gid://shopify/Fulfillment/2', 'SUCCESS', [self.INSURANCE, self.SHOE])])
         # Nothing was changed on Shopify.
-        fake = self.instance._shpfy_get_client()
+        fake = self.instance._luumos_shopify_get_client()
         self.assertFalse(self._calls(fake, 'fulfillmentCancel('))
         self.assertFalse(self._calls(fake, 'orderCancel('))
 
@@ -542,7 +542,7 @@ class TestShpfyOrderCancelOutbound(_CancelCase):
             self._run(line, fulfillments=[
                 ('gid://shopify/Fulfillment/4', 'SUCCESS', [self.INSURANCE])],
                 fulfillment_cancel_errors=[{'field': ['id'], 'message': 'nope'}])
-        fake = self.instance._shpfy_get_client()
+        fake = self.instance._luumos_shopify_get_client()
         self.assertFalse(self._calls(fake, 'orderCancel('))
 
     def test_already_cancelled_order_reads_no_fulfillments(self):
@@ -556,19 +556,19 @@ class TestShpfyOrderCancelOutbound(_CancelCase):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyCancelledInShopifyStatus(_CancelCase):
+class TestLuumosShopifyCancelledInShopifyStatus(_CancelCase):
     """The order records "cancelled on Shopify" only once Shopify confirms it."""
 
     def test_mark_sets_the_financial_status(self):
         order, _inv = self._make_order(invoice=False)
-        order._shpfy_mark_cancelled_in_shopify()
-        self.assertEqual(order.shpfy_financial_status, 'Cancelled')
+        order._luumos_shopify_mark_cancelled_in_shopify()
+        self.assertEqual(order.luumos_shopify_financial_status, 'Cancelled')
 
     def test_inbound_cancellation_is_recorded_on_an_already_cancelled_order(self):
         order, _inv = self._make_order(invoice=False)
-        order._shpfy_cancel_to_credit_note(reason='cancelled in Odoo first')
+        order._luumos_shopify_cancel_to_credit_note(reason='cancelled in Odoo first')
         self.assertEqual(order.state, 'cancel')
-        applied = self.env['shpfy.order.queue.line']._shpfy_maybe_cancel(
+        applied = self.env['luumos.shopify.order.queue.line']._luumos_shopify_maybe_cancel(
             order, {'cancelledAt': '2026-09-27T10:00:00Z'})
         self.assertFalse(applied, 'nothing to mirror, the order is already cancelled')
-        self.assertEqual(order.shpfy_financial_status, 'Cancelled')
+        self.assertEqual(order.luumos_shopify_financial_status, 'Cancelled')

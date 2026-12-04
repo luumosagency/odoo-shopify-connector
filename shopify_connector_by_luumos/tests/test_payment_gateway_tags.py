@@ -16,22 +16,22 @@ from odoo.tests import TransactionCase, tagged
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyPaymentGatewayTags(TransactionCase):
+class TestLuumosShopifyPaymentGatewayTags(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Gateway Tag Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'gateway-tag-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'gateway-tag-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
         Tag = cls.env['crm.tag']
         cls.tag_festival = Tag.create({'name': 'Festival'})
         cls.tag_marketing = Tag.create({'name': 'Marketingkooperation'})
-        cls.Gateway = cls.env['shpfy.payment.gateway']
+        cls.Gateway = cls.env['luumos.shopify.payment.gateway']
         cls.default = cls._gateway('manual', name='Wallee Ecommerce')
         cls.festival = cls._gateway('manual', tags=cls.tag_festival, sequence=5)
         cls.marketing = cls._gateway('manual', tags=cls.tag_marketing, sequence=6)
@@ -39,13 +39,13 @@ class TestShpfyPaymentGatewayTags(TransactionCase):
     @classmethod
     def _gateway(cls, code, tags=None, **vals):
         return cls.Gateway.create(dict({
-            'shpfy_instance_id': cls.instance.id,
-            'shpfy_gateway_code': code,
-            'shpfy_order_tag_ids': [(6, 0, tags.ids if tags else [])],
+            'luumos_shopify_instance_id': cls.instance.id,
+            'luumos_shopify_gateway_code': code,
+            'luumos_shopify_order_tag_ids': [(6, 0, tags.ids if tags else [])],
         }, **vals))
 
     def _match(self, code, tags):
-        return self.Gateway._shpfy_match(self.instance, code, tags)
+        return self.Gateway._luumos_shopify_match(self.instance, code, tags)
 
     # ------------------------------------------------------------------ #
     #  Matching                                                           #
@@ -107,28 +107,28 @@ class TestShpfyPaymentGatewayTags(TransactionCase):
     # ------------------------------------------------------------------ #
 
     def test_order_import_routes_by_body_tags(self):
-        line_model = self.env['shpfy.order.queue.line']
+        line_model = self.env['luumos.shopify.order.queue.line']
         body = {'tags': ['Festival', 'channable'],
                 'transactions': [{'kind': 'SALE', 'gateway': 'manual'}]}
         vals = {}
-        mapping = line_model._shpfy_apply_payment_gateway(self.instance, body, vals)
+        mapping = line_model._luumos_shopify_apply_payment_gateway(self.instance, body, vals)
         self.assertEqual(mapping, self.festival)
-        self.assertEqual(vals['shpfy_payment_gateway'], 'manual')
+        self.assertEqual(vals['luumos_shopify_payment_gateway'], 'manual')
         body['tags'] = 'Amazon'
         self.assertEqual(
-            line_model._shpfy_apply_payment_gateway(self.instance, body, {}), self.default)
+            line_model._luumos_shopify_apply_payment_gateway(self.instance, body, {}), self.default)
 
     def test_split_tender_routes_by_order_tags(self):
         partner = self.env['res.partner'].create({'name': 'Tag Test Customer'})
         order = self.env['sale.order'].create({
             'partner_id': partner.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_tags': 'Marketingkooperation',
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_tags': 'Marketingkooperation',
         })
-        self.assertEqual(order._shpfy_resolve_tender_gateway(self.instance, 'manual'),
+        self.assertEqual(order._luumos_shopify_resolve_tender_gateway(self.instance, 'manual'),
                          self.marketing)
-        order.shpfy_tags = False
-        self.assertEqual(order._shpfy_resolve_tender_gateway(self.instance, 'manual'),
+        order.luumos_shopify_tags = False
+        self.assertEqual(order._luumos_shopify_resolve_tender_gateway(self.instance, 'manual'),
                          self.default)
 
     def test_refund_journal_routes_by_tags(self):
@@ -136,8 +136,8 @@ class TestShpfyPaymentGatewayTags(TransactionCase):
         if not journal:
             self.skipTest('No cash journal on this company.')
         self.festival.journal_id = journal
-        mixin = self.env['shpfy.payment.match.mixin']
-        found, _method = mixin._shpfy_gateway_journal(self.instance, 'manual', 'Festival')
+        mixin = self.env['luumos.shopify.payment.match.mixin']
+        found, _method = mixin._luumos_shopify_gateway_journal(self.instance, 'manual', 'Festival')
         self.assertEqual(found, journal)
-        found, _method = mixin._shpfy_gateway_journal(self.instance, 'manual', None)
+        found, _method = mixin._luumos_shopify_gateway_journal(self.instance, 'manual', None)
         self.assertNotEqual(found, journal)

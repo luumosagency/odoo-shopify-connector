@@ -2,7 +2,7 @@
 """Unit tests for the payment posting / auto-workflow.
 
 No network: the workflow is driven directly on a locally built ``sale.order``,
-plus one end-to-end pass through the order queue whose ``_shpfy_hydrate`` is
+plus one end-to-end pass through the order queue whose ``_luumos_shopify_hydrate`` is
 patched to the recorded fixture. Asserted behaviour:
 
 * ``paid`` + ``auto_create_invoice`` + a gateway journal → invoice POSTED and the
@@ -36,31 +36,31 @@ def _load_order():
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyPaymentWorkflow(TransactionCase):
+class TestLuumosShopifyPaymentWorkflow(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Payment Workflow Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'payment-workflow-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'payment-workflow-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        # Queue lines require a header (shpfy_queue_id is required=True).
-        cls.queue = cls.env['shpfy.order.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        # Queue lines require a header (luumos_shopify_queue_id is required=True).
+        cls.queue = cls.env['luumos.shopify.order.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
 
         cls.partner = cls.env['res.partner'].create({
             'name': 'Lena Meier',
             'email': 'lena.meier@example.ch',
             'customer_rank': 1,
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
 
         # Invoice-policy "order" so `_create_invoices()` works without a delivery.
         cls.product = cls.env['product.product'].create({
@@ -79,8 +79,8 @@ class TestShpfyPaymentWorkflow(TransactionCase):
             'list_price': 27.66,
             'taxes_id': [(6, 0, [])],
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product, 'variant', VARIANT_GID_1)
-        cls.Mapper._shpfy_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product, 'variant', VARIANT_GID_1)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
 
         cls.journal = cls.env['account.journal'].search([
             ('type', '=', 'bank'), ('company_id', '=', cls.company.id),
@@ -98,27 +98,27 @@ class TestShpfyPaymentWorkflow(TransactionCase):
 
     def _make_gateway(self, **overrides):
         vals = {
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_gateway_code': GATEWAY_CODE,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_gateway_code': GATEWAY_CODE,
             'auto_create_invoice': True,
             'auto_validate_picking': False,
             'journal_id': self.journal.id,
             'payment_method_line_id': self.method_line.id if self.method_line else False,
         }
         vals.update(overrides)
-        existing = self.env['shpfy.payment.gateway'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
-            ('shpfy_gateway_code', '=', vals['shpfy_gateway_code']),
+        existing = self.env['luumos.shopify.payment.gateway'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
+            ('luumos_shopify_gateway_code', '=', vals['luumos_shopify_gateway_code']),
         ])
         existing.unlink()
-        return self.env['shpfy.payment.gateway'].create(vals)
+        return self.env['luumos.shopify.payment.gateway'].create(vals)
 
     def _make_order(self):
         return self.env['sale.order'].create({
             'partner_id': self.partner.id,
             'company_id': self.company.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': ORDER_GID,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': ORDER_GID,
             'order_line': [(0, 0, {
                 'product_id': self.product.id,
                 'product_uom_qty': 2,
@@ -129,16 +129,16 @@ class TestShpfyPaymentWorkflow(TransactionCase):
 
     def _make_queue_line(self, external_id=ORDER_GID, fixture=None):
         """Inbound order line whose hydrate is patched to the fixture dict."""
-        line = self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': external_id,
             'payload': json.dumps({'body': {}}),
         })
         data = json.loads(json.dumps(fixture if fixture is not None else _load_order()))
-        self.patch(type(line), '_shpfy_hydrate', lambda self, _d=data: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda self, _d=data: _d)
         return line
 
     @staticmethod
@@ -153,7 +153,7 @@ class TestShpfyPaymentWorkflow(TransactionCase):
         gateway = self._make_gateway()
         order = self._make_order()
 
-        summary = order._shpfy_apply_payment_workflow(gateway, 'PAID')
+        summary = order._luumos_shopify_apply_payment_workflow(gateway, 'PAID')
 
         self.assertEqual(summary['status'], 'paid')
         self.assertEqual(summary['errors'], [], 'workflow reported errors: %s' % summary['errors'])
@@ -170,9 +170,9 @@ class TestShpfyPaymentWorkflow(TransactionCase):
         """The registered payment's memo is the Shopify order ref."""
         gateway = self._make_gateway()
         order = self._make_order()
-        order.shpfy_order_number = '#1042'
+        order.luumos_shopify_order_number = '#1042'
 
-        summary = order._shpfy_apply_payment_workflow(gateway, 'PAID')
+        summary = order._luumos_shopify_apply_payment_workflow(gateway, 'PAID')
 
         self.assertEqual(summary['payments_registered'], 1)
         invoice = self._customer_invoices(order)
@@ -198,7 +198,7 @@ class TestShpfyPaymentWorkflow(TransactionCase):
         gateway = self._make_gateway(payment_method_line_id=other_line.id)
         order = self._make_order()
 
-        summary = order._shpfy_apply_payment_workflow(gateway, 'PAID')
+        summary = order._luumos_shopify_apply_payment_workflow(gateway, 'PAID')
 
         self.assertEqual(
             summary['errors'], [],
@@ -213,7 +213,7 @@ class TestShpfyPaymentWorkflow(TransactionCase):
         gateway = self._make_gateway()
         order = self._make_order()
 
-        summary = order._shpfy_apply_payment_workflow(gateway, 'paid')
+        summary = order._luumos_shopify_apply_payment_workflow(gateway, 'paid')
 
         self.assertEqual(summary['status'], 'paid')
         self.assertEqual(summary['payments_registered'], 1)
@@ -226,7 +226,7 @@ class TestShpfyPaymentWorkflow(TransactionCase):
         gateway = self._make_gateway()
         order = self._make_order()
 
-        summary = order._shpfy_apply_payment_workflow(gateway, 'PARTIALLY_PAID')
+        summary = order._luumos_shopify_apply_payment_workflow(gateway, 'PARTIALLY_PAID')
 
         invoices = self._customer_invoices(order)
         self.assertEqual(len(invoices), 1)
@@ -243,7 +243,7 @@ class TestShpfyPaymentWorkflow(TransactionCase):
         gateway = self._make_gateway()
         order = self._make_order()
 
-        summary = order._shpfy_apply_payment_workflow(gateway, 'PENDING')
+        summary = order._luumos_shopify_apply_payment_workflow(gateway, 'PENDING')
 
         self.assertEqual(order.state, 'sale')
         self.assertTrue(summary['confirmed'])
@@ -255,7 +255,7 @@ class TestShpfyPaymentWorkflow(TransactionCase):
         gateway = self._make_gateway()
         order = self._make_order()
 
-        order._shpfy_apply_payment_workflow(gateway, 'AUTHORIZED')
+        order._luumos_shopify_apply_payment_workflow(gateway, 'AUTHORIZED')
 
         self.assertEqual(order.state, 'sale')
         self.assertFalse(self._customer_invoices(order))
@@ -266,9 +266,9 @@ class TestShpfyPaymentWorkflow(TransactionCase):
 
     def test_no_gateway_mapping_leaves_order_untouched(self):
         order = self._make_order()
-        empty_gateway = self.env['shpfy.payment.gateway'].browse()
+        empty_gateway = self.env['luumos.shopify.payment.gateway'].browse()
 
-        summary = order._shpfy_apply_payment_workflow(empty_gateway, 'PAID')
+        summary = order._luumos_shopify_apply_payment_workflow(empty_gateway, 'PAID')
 
         self.assertEqual(order.state, 'draft', 'order must not be confirmed')
         self.assertFalse(self._customer_invoices(order))
@@ -284,8 +284,8 @@ class TestShpfyPaymentWorkflow(TransactionCase):
         return self.env['sale.order'].create({
             'partner_id': self.partner.id,
             'company_id': self.company.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': ORDER_GID,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': ORDER_GID,
             'order_line': [(0, 0, {
                 'product_id': self.product.id,
                 'product_uom_qty': 1,
@@ -303,9 +303,9 @@ class TestShpfyPaymentWorkflow(TransactionCase):
         """
         order = self._make_free_order()
         self.assertFalse(order.amount_total, 'the discount must zero the order')
-        empty_gateway = self.env['shpfy.payment.gateway'].browse()
+        empty_gateway = self.env['luumos.shopify.payment.gateway'].browse()
 
-        summary = order._shpfy_apply_payment_workflow(empty_gateway, 'PAID')
+        summary = order._luumos_shopify_apply_payment_workflow(empty_gateway, 'PAID')
 
         self.assertEqual(summary['errors'], [],
                          'workflow reported errors: %s' % summary['errors'])
@@ -323,10 +323,10 @@ class TestShpfyPaymentWorkflow(TransactionCase):
     def test_a_free_order_is_not_invoiced_twice(self):
         """The update path replays the workflow — it must stay idempotent."""
         order = self._make_free_order()
-        empty_gateway = self.env['shpfy.payment.gateway'].browse()
+        empty_gateway = self.env['luumos.shopify.payment.gateway'].browse()
 
-        order._shpfy_apply_payment_workflow(empty_gateway, 'PAID')
-        second = order._shpfy_apply_payment_workflow(empty_gateway, 'PAID')
+        order._luumos_shopify_apply_payment_workflow(empty_gateway, 'PAID')
+        second = order._luumos_shopify_apply_payment_workflow(empty_gateway, 'PAID')
 
         self.assertEqual(len(self._customer_invoices(order)), 1)
         self.assertEqual(second['invoices_posted'], 0)
@@ -334,9 +334,9 @@ class TestShpfyPaymentWorkflow(TransactionCase):
     def test_a_zero_total_order_that_is_not_paid_is_not_invoiced(self):
         """`paid` is half the test — an unpaid zero order is still held back."""
         order = self._make_free_order()
-        empty_gateway = self.env['shpfy.payment.gateway'].browse()
+        empty_gateway = self.env['luumos.shopify.payment.gateway'].browse()
 
-        summary = order._shpfy_apply_payment_workflow(empty_gateway, 'PENDING')
+        summary = order._luumos_shopify_apply_payment_workflow(empty_gateway, 'PENDING')
 
         self.assertFalse(self._customer_invoices(order))
         self.assertIn('no-gateway-mapping', summary['skipped'])
@@ -345,9 +345,9 @@ class TestShpfyPaymentWorkflow(TransactionCase):
         """The free-order path must not swallow a genuinely unmapped gateway."""
         order = self._make_order()
         self.assertTrue(order.amount_total)
-        empty_gateway = self.env['shpfy.payment.gateway'].browse()
+        empty_gateway = self.env['luumos.shopify.payment.gateway'].browse()
 
-        summary = order._shpfy_apply_payment_workflow(empty_gateway, 'PAID')
+        summary = order._luumos_shopify_apply_payment_workflow(empty_gateway, 'PAID')
 
         self.assertFalse(self._customer_invoices(order))
         self.assertIn('no-gateway-mapping', summary['skipped'])
@@ -358,7 +358,7 @@ class TestShpfyPaymentWorkflow(TransactionCase):
         gateway = self._make_gateway(auto_create_invoice=False)
         order = self._make_free_order()
 
-        summary = order._shpfy_apply_payment_workflow(gateway, 'PAID')
+        summary = order._luumos_shopify_apply_payment_workflow(gateway, 'PAID')
 
         self.assertFalse(self._customer_invoices(order))
         self.assertIn('auto_create_invoice-off', summary['skipped'])
@@ -371,11 +371,11 @@ class TestShpfyPaymentWorkflow(TransactionCase):
         gateway = self._make_gateway()
         order = self._make_order()
 
-        order._shpfy_apply_payment_workflow(gateway, 'PAID')
+        order._luumos_shopify_apply_payment_workflow(gateway, 'PAID')
         invoices_after_first = self._customer_invoices(order)
         payments_after_first = invoices_after_first.matched_payment_ids
 
-        second = order._shpfy_apply_payment_workflow(gateway, 'PAID')
+        second = order._luumos_shopify_apply_payment_workflow(gateway, 'PAID')
 
         invoices_after_second = self._customer_invoices(order)
         self.assertEqual(len(invoices_after_second), 1, 'must not double-invoice')
@@ -410,10 +410,10 @@ class TestShpfyPaymentWorkflow(TransactionCase):
         return note
 
     def _shopify_money(self, order, kind, amount, gid):
-        return self.env['shpfy.order.transaction'].create({
+        return self.env['luumos.shopify.order.transaction'].create({
             'order_id': order.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': gid,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': gid,
             'kind': kind,
             'status': 'success',
             'amount': amount,
@@ -423,12 +423,12 @@ class TestShpfyPaymentWorkflow(TransactionCase):
     def test_a_price_reduction_credit_note_does_not_invoice_the_order_again(self):
         gateway = self._make_gateway()
         order = self._make_order()
-        order._shpfy_apply_payment_workflow(gateway, 'PAID')
+        order._luumos_shopify_apply_payment_workflow(gateway, 'PAID')
         self._shopify_money(order, 'sale', 55.32, 'gid://shopify/OrderTransaction/1')
         self._credit_whole_quantity(order, 5.0)
         self.assertEqual(order.invoice_status, 'to invoice')
 
-        second = order._shpfy_apply_payment_workflow(gateway, 'PAID')
+        second = order._luumos_shopify_apply_payment_workflow(gateway, 'PAID')
 
         self.assertEqual(len(self._customer_invoices(order)), 1)
         self.assertEqual(second['invoices_posted'], 0)
@@ -438,10 +438,10 @@ class TestShpfyPaymentWorkflow(TransactionCase):
     def test_without_shopify_transactions_the_credited_order_is_still_held(self):
         gateway = self._make_gateway()
         order = self._make_order()
-        order._shpfy_apply_payment_workflow(gateway, 'PAID')
+        order._luumos_shopify_apply_payment_workflow(gateway, 'PAID')
         self._credit_whole_quantity(order, 5.0)
 
-        second = order._shpfy_apply_payment_workflow(gateway, 'PAID')
+        second = order._luumos_shopify_apply_payment_workflow(gateway, 'PAID')
 
         self.assertEqual(len(self._customer_invoices(order)), 1)
         self.assertIn('reinvoice-after-credit-note', second['skipped'])
@@ -449,13 +449,13 @@ class TestShpfyPaymentWorkflow(TransactionCase):
     def test_a_line_shopify_charged_again_is_invoiced_again(self):
         gateway = self._make_gateway()
         order = self._make_order()
-        order._shpfy_apply_payment_workflow(gateway, 'PAID')
+        order._luumos_shopify_apply_payment_workflow(gateway, 'PAID')
         self._credit_whole_quantity(order, 27.66)
         self._shopify_money(order, 'sale', 55.32, 'gid://shopify/OrderTransaction/1')
         self._shopify_money(order, 'refund', 55.32, 'gid://shopify/OrderTransaction/2')
         self._shopify_money(order, 'sale', 55.32, 'gid://shopify/OrderTransaction/3')
 
-        second = order._shpfy_apply_payment_workflow(gateway, 'PAID')
+        second = order._luumos_shopify_apply_payment_workflow(gateway, 'PAID')
 
         self.assertEqual(len(self._customer_invoices(order)), 2)
         self.assertNotIn('reinvoice-after-credit-note', second['skipped'])
@@ -463,10 +463,10 @@ class TestShpfyPaymentWorkflow(TransactionCase):
     def test_a_raised_quantity_is_still_invoiced(self):
         gateway = self._make_gateway()
         order = self._make_order()
-        order._shpfy_apply_payment_workflow(gateway, 'PAID')
-        order.order_line.with_context(shpfy_bypass_lock=True).product_uom_qty = 3
+        order._luumos_shopify_apply_payment_workflow(gateway, 'PAID')
+        order.order_line.with_context(luumos_shopify_bypass_lock=True).product_uom_qty = 3
 
-        second = order._shpfy_apply_payment_workflow(gateway, 'PAID')
+        second = order._luumos_shopify_apply_payment_workflow(gateway, 'PAID')
 
         self.assertEqual(len(self._customer_invoices(order)), 2)
         self.assertNotIn('reinvoice-after-credit-note', second['skipped'])
@@ -484,7 +484,7 @@ class TestShpfyPaymentWorkflow(TransactionCase):
             raise ValueError('simulated accounting failure')
 
         self.patch(type(order), '_create_invoices', _boom)
-        summary = order._shpfy_apply_payment_workflow(gateway, 'PAID')
+        summary = order._luumos_shopify_apply_payment_workflow(gateway, 'PAID')
 
         self.assertTrue(summary['errors'], 'the failure should be recorded')
         self.assertTrue(order.exists())
@@ -506,7 +506,7 @@ class TestShpfyPaymentWorkflow(TransactionCase):
 
         self.patch(type(order), 'action_confirm', _busy)
         with self.assertRaises(pg_errors.SerializationFailure):
-            order._shpfy_apply_payment_workflow(gateway, 'PAID')
+            order._luumos_shopify_apply_payment_workflow(gateway, 'PAID')
         self.assertEqual(order.state, 'draft')
 
     def test_invoice_deadlock_propagates(self):
@@ -519,7 +519,7 @@ class TestShpfyPaymentWorkflow(TransactionCase):
 
         self.patch(type(order), '_create_invoices', _deadlock)
         with self.assertRaises(pg_errors.DeadlockDetected):
-            order._shpfy_apply_payment_workflow(gateway, 'PAID')
+            order._luumos_shopify_apply_payment_workflow(gateway, 'PAID')
 
     def test_queue_import_serialization_failure_propagates(self):
         """Through the queue: the error leaves _process_inbound, so the drain retries."""
@@ -546,8 +546,8 @@ class TestShpfyPaymentWorkflow(TransactionCase):
         line._process_inbound()
 
         order = self.env['sale.order'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
-            ('shpfy_external_id', '=', ORDER_GID),
+            ('luumos_shopify_instance_id', '=', self.instance.id),
+            ('luumos_shopify_external_id', '=', ORDER_GID),
         ], limit=1)
         self.assertTrue(order, 'order should have been imported')
         self.assertEqual(order.state, 'sale')
@@ -558,16 +558,16 @@ class TestShpfyPaymentWorkflow(TransactionCase):
 
     def test_queue_import_without_mapping_still_imports(self):
         """No gateway mapping → the order still imports, just without workflow."""
-        self.env['shpfy.payment.gateway'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
+        self.env['luumos.shopify.payment.gateway'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
         ]).unlink()
         line = self._make_queue_line()
 
         line._process_inbound()
 
         order = self.env['sale.order'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
-            ('shpfy_external_id', '=', ORDER_GID),
+            ('luumos_shopify_instance_id', '=', self.instance.id),
+            ('luumos_shopify_external_id', '=', ORDER_GID),
         ], limit=1)
         self.assertTrue(order, 'order should have been imported')
         self.assertEqual(order.state, 'draft')
@@ -601,24 +601,24 @@ class TestShpfyPaymentWorkflow(TransactionCase):
         line._process_inbound()
 
         order = self.env['sale.order'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
-            ('shpfy_external_id', '=', ORDER_GID),
+            ('luumos_shopify_instance_id', '=', self.instance.id),
+            ('luumos_shopify_external_id', '=', ORDER_GID),
         ], limit=1)
         self.assertTrue(order, 'order should have been imported')
         payment = order.invoice_ids.matched_payment_ids.filtered(
             lambda p: p.payment_type == 'inbound')[:1]
         self.assertTrue(payment, 'an inbound payment should have been registered')
         self.assertEqual(
-            payment.shpfy_payment_id, 'gid://shopify/OrderTransaction/6001234567890')
-        self.assertEqual(payment.shpfy_gateway, 'shopify_payments')
-        self.assertEqual(payment.shpfy_authorization_key, 'AUTH-XYZ-42')
-        self.assertEqual(payment.shpfy_gateway_payment_id, 'ch_3PabcCharge123')
+            payment.luumos_shopify_payment_id, 'gid://shopify/OrderTransaction/6001234567890')
+        self.assertEqual(payment.luumos_shopify_gateway, 'shopify_payments')
+        self.assertEqual(payment.luumos_shopify_authorization_key, 'AUTH-XYZ-42')
+        self.assertEqual(payment.luumos_shopify_gateway_payment_id, 'ch_3PabcCharge123')
         self.assertEqual(
-            payment.shpfy_initial_payment_id,
+            payment.luumos_shopify_initial_payment_id,
             'gid://shopify/OrderTransaction/6001234500000')
-        self.assertEqual(payment.shpfy_order_number, '#1042')
-        self.assertEqual(payment.shpfy_order_id, order)
-        self.assertEqual(payment.shpfy_instance_id, self.instance)
+        self.assertEqual(payment.luumos_shopify_order_number, '#1042')
+        self.assertEqual(payment.luumos_shopify_order_id, order)
+        self.assertEqual(payment.luumos_shopify_instance_id, self.instance)
 
     def _register_full_payment(self, invoice):
         """Register + reconcile a single full payment on a posted invoice."""
@@ -665,12 +665,12 @@ class TestShpfyPaymentWorkflow(TransactionCase):
             self._money_in('gid://shopify/OrderTransaction/BALANCE', '10.00', code),
         ]}
         line = self._make_queue_line()
-        line._shpfy_apply_payment_details(self.instance, order, body)
+        line._luumos_shopify_apply_payment_details(self.instance, order, body)
 
         pay1 = inv1.matched_payment_ids.filtered(lambda p: p.payment_type == 'inbound')[:1]
         pay2 = inv2.matched_payment_ids.filtered(lambda p: p.payment_type == 'inbound')[:1]
-        self.assertEqual(pay1.shpfy_payment_id, 'gid://shopify/OrderTransaction/DEPOSIT')
-        self.assertEqual(pay2.shpfy_payment_id, 'gid://shopify/OrderTransaction/BALANCE',
+        self.assertEqual(pay1.luumos_shopify_payment_id, 'gid://shopify/OrderTransaction/DEPOSIT')
+        self.assertEqual(pay2.luumos_shopify_payment_id, 'gid://shopify/OrderTransaction/BALANCE',
                          'the balance payment must not inherit the deposit transaction id')
 
     def test_balance_payment_skips_already_claimed_transaction(self):
@@ -696,7 +696,7 @@ class TestShpfyPaymentWorkflow(TransactionCase):
 
         # Simulate the first pass having already stamped the deposit payment.
         pay1 = inv1.matched_payment_ids.filtered(lambda p: p.payment_type == 'inbound')[:1]
-        pay1.shpfy_payment_id = 'gid://shopify/OrderTransaction/DEPOSIT'
+        pay1.luumos_shopify_payment_id = 'gid://shopify/OrderTransaction/DEPOSIT'
 
         code = order.currency_id.name
         body = {'name': '#1042', 'transactions': [
@@ -704,11 +704,11 @@ class TestShpfyPaymentWorkflow(TransactionCase):
             self._money_in('gid://shopify/OrderTransaction/BALANCE', '10.00', code),
         ]}
         line = self._make_queue_line()
-        line._shpfy_apply_payment_details(self.instance, order, body)
+        line._luumos_shopify_apply_payment_details(self.instance, order, body)
 
         pay2 = inv2.matched_payment_ids.filtered(lambda p: p.payment_type == 'inbound')[:1]
-        self.assertEqual(pay2.shpfy_payment_id, 'gid://shopify/OrderTransaction/BALANCE')
-        self.assertEqual(pay1.shpfy_payment_id, 'gid://shopify/OrderTransaction/DEPOSIT',
+        self.assertEqual(pay2.luumos_shopify_payment_id, 'gid://shopify/OrderTransaction/BALANCE')
+        self.assertEqual(pay1.luumos_shopify_payment_id, 'gid://shopify/OrderTransaction/DEPOSIT',
                          'the already-stamped deposit payment is left untouched')
 
     # ------------------------------------------------------------------ #
@@ -733,9 +733,9 @@ class TestShpfyPaymentWorkflow(TransactionCase):
         """
         primary = self._make_gateway()  # shopify_payments → self.journal
         gc_journal = self._second_bank_journal()
-        self.env['shpfy.payment.gateway'].create({
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_gateway_code': 'gift_card',
+        self.env['luumos.shopify.payment.gateway'].create({
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_gateway_code': 'gift_card',
             'auto_create_invoice': True,
             'journal_id': gc_journal.id,
         })
@@ -751,7 +751,7 @@ class TestShpfyPaymentWorkflow(TransactionCase):
                            'presentmentMoney': {'amount': '35.32', 'currencyCode': 'CHF'}}},
         ]
 
-        summary = order._shpfy_apply_payment_workflow(
+        summary = order._luumos_shopify_apply_payment_workflow(
             primary, 'PAID', transactions=transactions)
 
         self.assertEqual(summary['errors'], [], 'errors: %s' % summary['errors'])
@@ -763,14 +763,14 @@ class TestShpfyPaymentWorkflow(TransactionCase):
         payments = invoice.matched_payment_ids.filtered(
             lambda p: p.payment_type == 'inbound')
         self.assertEqual(len(payments), 2, 'one payment per tender')
-        by_gw = {p.shpfy_gateway: p for p in payments}
+        by_gw = {p.luumos_shopify_gateway: p for p in payments}
         self.assertEqual(set(by_gw), {'gift_card', 'shopify_payments'})
         self.assertEqual(by_gw['gift_card'].journal_id, gc_journal,
                          'gift-card tender must post to the gift-card journal')
         self.assertAlmostEqual(by_gw['gift_card'].amount, 20.00, places=2)
         self.assertEqual(by_gw['shopify_payments'].journal_id, self.journal)
         self.assertAlmostEqual(by_gw['shopify_payments'].amount, 35.32, places=2)
-        self.assertEqual(by_gw['gift_card'].shpfy_payment_id,
+        self.assertEqual(by_gw['gift_card'].luumos_shopify_payment_id,
                          'gid://shopify/OrderTransaction/700001')
 
     def test_split_tender_unmapped_gateway_falls_back_to_single_payment(self):
@@ -792,7 +792,7 @@ class TestShpfyPaymentWorkflow(TransactionCase):
              'amountSet': {'presentmentMoney': {'amount': '35.32', 'currencyCode': 'CHF'}}},
         ]
 
-        summary = order._shpfy_apply_payment_workflow(
+        summary = order._luumos_shopify_apply_payment_workflow(
             primary, 'PAID', transactions=transactions)
 
         self.assertEqual(summary['payments_registered'], 1, 'single fallback payment')

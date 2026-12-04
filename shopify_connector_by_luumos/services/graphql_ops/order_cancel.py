@@ -17,7 +17,7 @@ deprecated in favour of ``refundMethod``; this uses ``refundMethod``.
 """
 
 ORDER_CANCEL = """
-mutation shpfyOrderCancel(
+mutation luumosShopifyOrderCancel(
     $orderId: ID!, $reason: OrderCancelReason!, $refundMethod: OrderCancelRefundMethodInput,
     $restock: Boolean!, $notifyCustomer: Boolean, $staffNote: String
 ) {
@@ -32,7 +32,7 @@ mutation shpfyOrderCancel(
 """
 
 JOB_STATUS = """
-query shpfyJobStatus($id: ID!) {
+query luumosShopifyJobStatus($id: ID!) {
     job(id: $id) { id done }
 }
 """
@@ -41,7 +41,7 @@ query shpfyJobStatus($id: ID!) {
 # status, every refund with its money-out transactions (gateway → Odoo journal
 # mapping) and the order's own transactions (fallback gateway lookup).
 ORDER_CANCEL_STATE = """
-query shpfyOrderCancelState($id: ID!) {
+query luumosShopifyOrderCancelState($id: ID!) {
     order(id: $id) {
         id
         name
@@ -81,7 +81,7 @@ query shpfyOrderCancelState($id: ID!) {
 # with no goods shipped still has one. The queue reads the fulfillments,
 # cancels those that only hold non-shipping lines, then cancels the order.
 ORDER_FULFILLMENTS = """
-query shpfyOrderFulfillments($id: ID!) {
+query luumosShopifyOrderFulfillments($id: ID!) {
     order(id: $id) {
         id
         fulfillments(first: 50) {
@@ -99,7 +99,7 @@ query shpfyOrderFulfillments($id: ID!) {
 """
 
 FULFILLMENT_CANCEL = """
-mutation shpfyFulfillmentCancel($id: ID!) {
+mutation luumosShopifyFulfillmentCancel($id: ID!) {
     fulfillmentCancel(id: $id) {
         fulfillment { id status }
         userErrors { field message }
@@ -108,7 +108,7 @@ mutation shpfyFulfillmentCancel($id: ID!) {
 """
 
 # Shopify's OrderCancelReason enum, in the order the wizard offers them.
-SHPFY_CANCEL_REASONS = [
+LUUMOS_SHOPIFY_CANCEL_REASONS = [
     ('CUSTOMER', 'Customer changed or cancelled the order'),
     ('INVENTORY', 'Items unavailable'),
     ('DECLINED', 'Payment declined'),

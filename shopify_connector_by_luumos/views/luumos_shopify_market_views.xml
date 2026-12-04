@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="luumos_shopify_market_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.market.list</field>
+        <field name="model">luumos.shopify.market</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="name"/>
+                <field name="handle" optional="hide"/>
+                <field name="is_primary"/>
+                <field name="is_enabled"/>
+                <field name="region_country_ids" widget="many2many_tags"/>
+                <field name="pricelist_id" string="Pricelist (next step)"/>
+                <field name="luumos_shopify_market_id" optional="hide"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="luumos_shopify_market_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.market.form</field>
+        <field name="model">luumos.shopify.market</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_luumos_shopify_export_market_prices" type="object"
+                            string="Export Market Prices" class="btn-primary"
+                            invisible="not pricelist_id"
+                            help="Push this market's Odoo pricelist prices to Shopify (Catalog + PriceList)."/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="name"/>
+                            <field name="handle"/>
+                            <field name="active"/>
+                        </group>
+                        <group>
+                            <field name="luumos_shopify_market_id" readonly="1"/>
+                            <field name="is_primary" widget="boolean_toggle"/>
+                            <field name="is_enabled" widget="boolean_toggle"/>
+                        </group>
+                    </group>
+                    <group string="Region Countries">
+                        <field name="region_country_ids" widget="many2many_tags" nolabel="1"/>
+                    </group>
+                    <group string="Per-Market Pricing">
+                        <field name="pricelist_id"/>
+                        <field name="luumos_shopify_catalog_id" readonly="1"/>
+                        <field name="luumos_shopify_price_list_id" readonly="1"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_luumos_shopify_market" model="ir.actions.act_window">
+        <field name="name">Shopify Markets</field>
+        <field name="res_model">luumos.shopify.market</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

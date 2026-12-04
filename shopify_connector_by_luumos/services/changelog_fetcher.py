@@ -3,7 +3,7 @@
 
 Pulls https://shopify.dev/changelog/feed.xml (overridable via
 `shopify_connector_by_luumos.changelog_feed_url` ir.config_parameter) and upserts
-entries into shpfy.changelog.entry. Handles both RSS 2.0 and Atom feeds
+entries into luumos.shopify.changelog.entry. Handles both RSS 2.0 and Atom feeds
 with stdlib xml parsing — no extra dependency beyond httpx (already used
 for the GraphQL client).
 """
@@ -141,7 +141,7 @@ def fetch_feed(url, timeout=30.0):
 
 
 def fetch_and_store_changelog(env):
-    """Fetch the configured feed and upsert entries into shpfy.changelog.entry.
+    """Fetch the configured feed and upsert entries into luumos.shopify.changelog.entry.
 
     Idempotent: existing entries are matched by guid and refreshed only if
     their feed-side title/summary/url/published_at changed. Returns the
@@ -149,19 +149,19 @@ def fetch_and_store_changelog(env):
     """
     Param = env['ir.config_parameter'].sudo()
     url = Param.get_param('shopify_connector_by_luumos.changelog_feed_url', default=DEFAULT_FEED_URL)
-    Entry = env['shpfy.changelog.entry'].sudo()
-    Log = env['shpfy.log'].sudo()
+    Entry = env['luumos.shopify.changelog.entry'].sudo()
+    Log = env['luumos.shopify.log'].sudo()
 
     try:
         items = fetch_feed(url)
     except Exception as exc:
         _logger.exception('shopify_connector_by_luumos: changelog fetch failed: %s', exc)
-        # Log via shpfy.log only if at least one instance exists, since
-        # the log model requires shpfy_instance_id. Otherwise just rely
+        # Log via luumos.shopify.log only if at least one instance exists, since
+        # the log model requires luumos_shopify_instance_id. Otherwise just rely
         # on the _logger output above.
-        any_instance = env['shpfy.instance'].sudo().search([], limit=1)
+        any_instance = env['luumos.shopify.instance'].sudo().search([], limit=1)
         if any_instance:
-            Log._shpfy_log(
+            Log._luumos_shopify_log(
                 any_instance,
                 summary=f'Changelog fetch failed: {url}',
                 level='warning', direction='inbound', message=str(exc),

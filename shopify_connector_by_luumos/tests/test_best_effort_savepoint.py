@@ -3,7 +3,7 @@
 
 The connector is full of deliberate "best-effort, never raises" steps: payment
 detail stamping, refund backfill, the cancellation mirror, fulfillment-order
-stamping, tax verification, result summaries, chatter, ``shpfy.log`` writes.
+stamping, tax verification, result summaries, chatter, ``luumos.shopify.log`` writes.
 Each is a broad ``except Exception`` that logs and carries on.
 
 That is correct only while the swallowed exception came from Python. When it
@@ -14,14 +14,14 @@ statement on the line answers
     current transaction is aborted, commands ignored until end of transaction
     block
 
-— including the ``shpfy.log`` write in the handler's own except branch, which is
+— including the ``luumos.shopify.log`` write in the handler's own except branch, which is
 why nothing was recorded anywhere. The line then burned its first attempt on a
 message that names no cause, and only the retry worked.
 
 Two tests:
 
 * a behavioural one — an order import whose payment-detail stamping runs a
-  failing statement still completes, and the REAL error reaches ``shpfy.log``;
+  failing statement still completes, and the REAL error reaches ``luumos.shopify.log``;
 * a code-shape one — no best-effort block that touches the database is left
   unguarded, so the next one written gets a savepoint too.
 """
@@ -46,46 +46,46 @@ def _load_order():
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyBestEffortSavepoint(TransactionCase):
+class TestLuumosShopifyBestEffortSavepoint(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Best Effort Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'best-effort-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'best-effort-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        cls.queue = cls.env['shpfy.order.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.order.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
 
         cls.partner = cls.env['res.partner'].create({
             'name': 'Claudio Jampen', 'email': 'claudio@example.ch', 'customer_rank': 1,
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
         for gid, code in ((VARIANT_GID_1, 'BE-1'), (VARIANT_GID_2, 'BE-2')):
             product = cls.env['product.product'].create({
                 'name': 'Best Effort %s' % code, 'default_code': code,
                 'type': 'consu', 'invoice_policy': 'order',
                 'list_price': 27.66, 'taxes_id': [(6, 0, [])],
             })
-            cls.Mapper._shpfy_set(cls.instance, product, 'variant', gid)
+            cls.Mapper._luumos_shopify_set(cls.instance, product, 'variant', gid)
 
     def _make_line(self):
-        line = self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': ORDER_GID,
             'payload': json.dumps({'body': {}}),
         })
         data = json.loads(json.dumps(_load_order()))
-        self.patch(type(line), '_shpfy_hydrate', lambda self, _d=data: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda self, _d=data: _d)
         return line
 
     # ------------------------------------------------------------------ #
@@ -100,11 +100,11 @@ class TestShpfyBestEffortSavepoint(TransactionCase):
             # A genuine Postgres error — this is what aborts the transaction.
             self.env.cr.execute('SELECT 1 / 0')
 
-        self.patch(type(line), '_shpfy_stamp_order_payments', boom)
+        self.patch(type(line), '_luumos_shopify_stamp_order_payments', boom)
 
-        line._shpfy_process()          # must not raise
+        line._luumos_shopify_process()          # must not raise
 
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         self.assertTrue(order, 'the order must still be imported and mapped')
         self.assertEqual(line.res_model, 'sale.order')
         self.assertEqual(line.res_id, order.id)
@@ -112,7 +112,7 @@ class TestShpfyBestEffortSavepoint(TransactionCase):
     def test_the_swallowed_database_error_is_recorded(self):
         """The handler's own log entry survives, naming the REAL cause.
 
-        Before the savepoint the except branch wrote its `shpfy.log` row on an
+        Before the savepoint the except branch wrote its `luumos.shopify.log` row on an
         already-dead cursor, so the failure left no trace at all.
         """
         line = self._make_line()
@@ -120,11 +120,11 @@ class TestShpfyBestEffortSavepoint(TransactionCase):
         def boom(self, instance, order, body):
             self.env.cr.execute('SELECT 1 / 0')
 
-        self.patch(type(line), '_shpfy_stamp_order_payments', boom)
-        line._shpfy_process()
+        self.patch(type(line), '_luumos_shopify_stamp_order_payments', boom)
+        line._luumos_shopify_process()
 
-        logs = self.env['shpfy.log'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
+        logs = self.env['luumos.shopify.log'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
             ('summary', 'like', 'Could not stamp Shopify payment detail'),
         ])
         self.assertTrue(logs, 'the swallowed failure must be logged')
@@ -138,9 +138,9 @@ class TestShpfyBestEffortSavepoint(TransactionCase):
     # A body mentioning any of these reaches the ORM / the cursor, so a failure
     # in it can abort the transaction.
     _DB_HINTS = (
-        '.write(', '.create(', '.unlink(', '.sudo()', '_shpfy_log(',
+        '.write(', '.create(', '.unlink(', '.sudo()', '_luumos_shopify_log(',
         'message_post(', '.flush(', 'env.cr.execute', '_stamp', '.search(',
-        'action_', '._shpfy_',
+        'action_', '._luumos_shopify_',
     )
 
     @staticmethod

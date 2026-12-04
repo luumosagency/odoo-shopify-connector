@@ -2,14 +2,14 @@
 """Network-free tests for the connector-native Remove Items / Replace Items
 wizards.
 
-Replacement — confirming the wizard adds a zero-price ``shpfy_is_replacement`` line,
+Replacement — confirming the wizard adds a zero-price ``luumos_shopify_is_replacement`` line,
 procures an outgoing delivery stamped with the instance, tags the order and
-enqueues ONE ``shpfy.order.replacement.queue.line`` carrying the payload
+enqueues ONE ``luumos.shopify.order.replacement.queue.line`` carrying the payload
 contract (sale_line_id / variant GID / quantity) keyed by the order GID.
 
 Removal — confirming the wizard cuts the open move + ordered quantity and posts
 a credit note; with Sync Order Removals OFF nothing is enqueued (the credit note
-owns the refund), with it ON one ``shpfy.order.removal.queue.line`` carries the
+owns the refund), with it ON one ``luumos.shopify.order.removal.queue.line`` carries the
 credit note id + LineItem GID + restock False.
 """
 import json
@@ -28,33 +28,33 @@ class _WizardCase(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Wizard Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'wizard-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'wizard-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
         cls.product = cls.env['product.product'].create({
             'name': 'Wizard Widget', 'default_code': 'WZ-SKU-1', 'type': 'consu',
             'is_storable': True, 'invoice_policy': 'order', 'list_price': 50.0,
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product, 'variant', VARIANT_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product, 'variant', VARIANT_GID)
         cls.partner = cls.env['res.partner'].create({'name': 'Wizard Customer'})
 
     def _make_order(self, qty=1.0, confirm=True):
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': ORDER_GID,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': ORDER_GID,
         })
-        self.Mapper._shpfy_set(self.instance, order, 'order', ORDER_GID)
+        self.Mapper._luumos_shopify_set(self.instance, order, 'order', ORDER_GID)
         sol = self.env['sale.order.line'].create({
             'order_id': order.id,
             'product_id': self.product.id,
             'product_uom_qty': qty,
             'price_unit': 50.0,
-            'shpfy_line_id': LINE_ITEM_GID,
+            'luumos_shopify_line_id': LINE_ITEM_GID,
         })
         if confirm:
             order.action_confirm()
@@ -62,11 +62,11 @@ class _WizardCase(TransactionCase):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOrderReplacementWizard(_WizardCase):
+class TestLuumosShopifyOrderReplacementWizard(_WizardCase):
 
     def test_default_get_prefills_order_products_at_zero(self):
         order, _sol = self._make_order()
-        wizard = self.env['shpfy.order.replacement.wizard'].with_context(
+        wizard = self.env['luumos.shopify.order.replacement.wizard'].with_context(
             active_id=order.id, active_model='sale.order').create({})
         self.assertEqual(wizard.sale_order_id, order)
         self.assertEqual(wizard.line_ids.mapped('product_id'), self.product)
@@ -76,14 +76,14 @@ class TestShpfyOrderReplacementWizard(_WizardCase):
     def test_confirm_adds_free_line_delivery_and_queue_line(self):
         order, _sol = self._make_order()
         reason = self.env.ref('shopify_connector_by_luumos.reason_defectproduct')
-        wizard = self.env['shpfy.order.replacement.wizard'].with_context(
+        wizard = self.env['luumos.shopify.order.replacement.wizard'].with_context(
             active_id=order.id, active_model='sale.order').create({
                 'reason_id': reason.id,
                 'line_ids': [(0, 0, {'product_id': self.product.id, 'quantity': 2.0})],
             })
         wizard.action_confirm_replacement()
 
-        new_sol = order.order_line.filtered('shpfy_is_replacement')
+        new_sol = order.order_line.filtered('luumos_shopify_is_replacement')
         self.assertEqual(len(new_sol), 1)
         self.assertEqual(new_sol.price_unit, 0.0)
         self.assertEqual(new_sol.product_uom_qty, 2.0)
@@ -92,11 +92,11 @@ class TestShpfyOrderReplacementWizard(_WizardCase):
 
         pickings = new_sol.move_ids.picking_id
         self.assertTrue(pickings)
-        self.assertEqual(pickings.mapped('shpfy_instance_id'), self.instance)
+        self.assertEqual(pickings.mapped('luumos_shopify_instance_id'), self.instance)
         self.assertIn('replacement', order.tag_ids.mapped('name'))
 
-        line = self.env['shpfy.order.replacement.queue.line'].search(
-            [('shpfy_instance_id', '=', self.instance.id)])
+        line = self.env['luumos.shopify.order.replacement.queue.line'].search(
+            [('luumos_shopify_instance_id', '=', self.instance.id)])
         self.assertEqual(len(line), 1)
         self.assertEqual(line.direction, 'outbound')
         self.assertEqual((line.res_model, line.res_id), ('sale.order', order.id))
@@ -108,12 +108,12 @@ class TestShpfyOrderReplacementWizard(_WizardCase):
         }])
 
     def _replace(self, order, qty=1.0):
-        wizard = self.env['shpfy.order.replacement.wizard'].with_context(
+        wizard = self.env['luumos.shopify.order.replacement.wizard'].with_context(
             active_id=order.id, active_model='sale.order').create({
                 'line_ids': [(0, 0, {'product_id': self.product.id, 'quantity': qty})],
             })
         wizard.action_confirm_replacement()
-        return order.order_line.filtered('shpfy_is_replacement')
+        return order.order_line.filtered('luumos_shopify_is_replacement')
 
     def test_confirm_posts_a_paid_zero_invoice_for_the_replacement_only(self):
         order, sol = self._make_order()
@@ -144,12 +144,12 @@ class TestShpfyOrderReplacementWizard(_WizardCase):
         self.assertFalse(new_sol.invoice_lines)
         self.assertEqual(new_sol.invoice_status, 'to invoice')
         self.assertIn('Create Invoice', order.message_ids[0].body)
-        self.assertEqual(len(self.env['shpfy.order.replacement.queue.line'].search(
-            [('shpfy_instance_id', '=', self.instance.id)])), 1)
+        self.assertEqual(len(self.env['luumos.shopify.order.replacement.queue.line'].search(
+            [('luumos_shopify_instance_id', '=', self.instance.id)])), 1)
 
     def test_confirm_refuses_unconfirmed_order_and_empty_lines(self):
         order, _sol = self._make_order(confirm=False)
-        Wizard = self.env['shpfy.order.replacement.wizard'].with_context(
+        Wizard = self.env['luumos.shopify.order.replacement.wizard'].with_context(
             active_id=order.id, active_model='sale.order')
         wizard = Wizard.create({'line_ids': [(0, 0, {'product_id': self.product.id, 'quantity': 1})]})
         with self.assertRaises(Exception):
@@ -161,7 +161,7 @@ class TestShpfyOrderReplacementWizard(_WizardCase):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOrderRemovalWizard(_WizardCase):
+class TestLuumosShopifyOrderRemovalWizard(_WizardCase):
 
     def _invoice(self, order):
         invoice = order._create_invoices()
@@ -169,7 +169,7 @@ class TestShpfyOrderRemovalWizard(_WizardCase):
         return invoice
 
     def _wizard(self, order, sol, qty, reason=None):
-        wizard = self.env['shpfy.order.removal.wizard'].with_context(
+        wizard = self.env['luumos.shopify.order.removal.wizard'].with_context(
             active_id=order.id, active_model='sale.order').create({})
         wline = wizard.line_ids.filtered(lambda l: l.sale_order_line_id == sol)
         self.assertTrue(wline, 'the undelivered line must be offered for removal')
@@ -186,7 +186,7 @@ class TestShpfyOrderRemovalWizard(_WizardCase):
 
         def _boom(_self):
             raise AssertionError('gate OFF must never build a Shopify client')
-        self.patch(type(self.instance), '_shpfy_get_client', _boom)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', _boom)
 
         self._wizard(order, sol, 1.0).action_confirm_removal()
 
@@ -199,8 +199,8 @@ class TestShpfyOrderRemovalWizard(_WizardCase):
         self.assertEqual(credit_note.state, 'posted')
         self.assertEqual(credit_note.invoice_line_ids.quantity, 1.0)
         self.assertEqual(credit_note.payment_state, 'not_paid')  # left open
-        self.assertFalse(self.env['shpfy.order.removal.queue.line'].search(
-            [('shpfy_instance_id', '=', self.instance.id)]))
+        self.assertFalse(self.env['luumos.shopify.order.removal.queue.line'].search(
+            [('luumos_shopify_instance_id', '=', self.instance.id)]))
         # Every step is on the order chatter: removal, credit note, refund gate.
         bodies = ' '.join(order.message_ids.mapped('body'))
         self.assertIn('Items removed from the order', bodies)
@@ -218,8 +218,8 @@ class TestShpfyOrderRemovalWizard(_WizardCase):
         self.assertTrue(all(m.state == 'cancel' for m in sol.move_ids))
         credit_note = self.env['account.move'].search([
             ('move_type', '=', 'out_refund'), ('reversed_entry_id', '=', invoice.id)])
-        line = self.env['shpfy.order.removal.queue.line'].search(
-            [('shpfy_instance_id', '=', self.instance.id)])
+        line = self.env['luumos.shopify.order.removal.queue.line'].search(
+            [('luumos_shopify_instance_id', '=', self.instance.id)])
         self.assertEqual(len(line), 1)
         self.assertEqual(line.direction, 'outbound')
         self.assertEqual((line.res_model, line.res_id), ('sale.order', order.id))
@@ -266,6 +266,6 @@ class TestShpfyOrderRemovalWizard(_WizardCase):
             move.picked = True
         picking.button_validate()
         self.assertEqual(sol.qty_delivered, 1.0)
-        wizard = self.env['shpfy.order.removal.wizard'].with_context(
+        wizard = self.env['luumos.shopify.order.removal.wizard'].with_context(
             active_id=order.id, active_model='sale.order').create({})
         self.assertFalse(wizard.line_ids)

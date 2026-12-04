@@ -4,7 +4,7 @@
 Every fulfillment-order mirror — ``fulfillmentOrderSplit`` when an operator
 splits a transfer, ``fulfillmentOrderMove`` when they switch its operation type
 or source location — is gated on the picking carrying
-``shpfy_fulfillment_order_id``. Until now nothing wrote that field before the
+``luumos_shopify_fulfillment_order_id``. Until now nothing wrote that field before the
 delivery was VALIDATED and pushed, so both mirrors matched nothing and failed
 *silently*: an operator could split a delivery in Odoo and Shopify never heard
 about it.
@@ -13,10 +13,10 @@ Two complementary fixes are covered here:
 
 * the order import stamps every OPEN fulfillment order onto the delivery it
   feeds (matched by assigned Shopify location when an order has several), and
-* ``stock.picking._shpfy_ensure_fulfillment_order`` resolves one on demand, so
+* ``stock.picking._luumos_shopify_ensure_fulfillment_order`` resolves one on demand, so
   deliveries that already exist self-heal the first time a mirror needs them.
 
-No network: ``_shpfy_get_client`` is patched to a fake dispatching on the query.
+No network: ``_luumos_shopify_get_client`` is patched to a fake dispatching on the query.
 """
 from odoo.tests import TransactionCase, tagged
 
@@ -89,25 +89,25 @@ def _move_response():
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyFulfillmentOrderStamp(TransactionCase):
+class TestLuumosShopifyFulfillmentOrderStamp(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'FO Stamp Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'fo-stamp-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'fo-stamp-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
             # Flows are off on a new instance (2.98.0); this suite mirrors deliveries.
-            'shpfy_auto_sync_fulfillments': True,
+            'luumos_shopify_auto_sync_fulfillments': True,
         })
         cls.instance.state = 'active'
         cls.env['ir.config_parameter'].sudo().set_param(
             'shopify_connector_by_luumos.sync_fulfillment', '1')
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
 
         cls.wh_a = cls.env['stock.warehouse'].search(
             [('company_id', '=', cls.company.id)], limit=1)
@@ -115,17 +115,17 @@ class TestShpfyFulfillmentOrderStamp(TransactionCase):
             'name': 'FOS Second WH', 'code': 'FOS', 'company_id': cls.company.id,
         })
         for warehouse, gid in ((cls.wh_a, LOC_A), (cls.wh_b, LOC_B)):
-            cls.env['shpfy.location.mapping'].create({
-                'shpfy_instance_id': cls.instance.id,
-                'shpfy_location_id': gid,
-                'shpfy_location_name': 'Loc %s' % warehouse.code,
+            cls.env['luumos.shopify.location.mapping'].create({
+                'luumos_shopify_instance_id': cls.instance.id,
+                'luumos_shopify_location_id': gid,
+                'luumos_shopify_location_name': 'Loc %s' % warehouse.code,
                 'warehouse_id': warehouse.id,
             })
 
         cls.product = cls.env['product.product'].create({
             'name': 'FOS Widget', 'default_code': 'FOS-SKU-1', 'type': 'consu',
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product, 'variant', VARIANT_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product, 'variant', VARIANT_GID)
         cls.partner = cls.env['res.partner'].create({'name': 'FOS Customer'})
 
     # -- helpers -------------------------------------------------------- #
@@ -133,10 +133,10 @@ class TestShpfyFulfillmentOrderStamp(TransactionCase):
     def _make_order(self):
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
+            'luumos_shopify_instance_id': self.instance.id,
         })
-        order.shpfy_external_id = ORDER_GID
-        self.Mapper._shpfy_set(self.instance, order, 'order', ORDER_GID)
+        order.luumos_shopify_external_id = ORDER_GID
+        self.Mapper._luumos_shopify_set(self.instance, order, 'order', ORDER_GID)
         return order
 
     def _make_picking(self, order, warehouse=None, qty=3):
@@ -162,10 +162,10 @@ class TestShpfyFulfillmentOrderStamp(TransactionCase):
         return picking, move
 
     def _patch_client(self, client):
-        self.patch(type(self.instance), '_shpfy_get_client', lambda _self: client)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda _self: client)
 
     def _stamp(self, order, nodes):
-        self.env['shpfy.order.queue.line']._shpfy_stamp_fulfillment_orders(
+        self.env['luumos.shopify.order.queue.line']._luumos_shopify_stamp_fulfillment_orders(
             self.instance, order, {'fulfillmentOrders': {'nodes': nodes}})
 
     # -- the import stamp ----------------------------------------------- #
@@ -173,13 +173,13 @@ class TestShpfyFulfillmentOrderStamp(TransactionCase):
     def test_import_stamps_the_fulfillment_order_on_the_delivery(self):
         order = self._make_order()
         picking, _move = self._make_picking(order)
-        self.assertFalse(picking.shpfy_fulfillment_order_id)
+        self.assertFalse(picking.luumos_shopify_fulfillment_order_id)
 
         self._stamp(order, [_fo_node(FO_A, LOC_A)])
 
-        self.assertEqual(picking.shpfy_fulfillment_order_id, FO_A)
+        self.assertEqual(picking.luumos_shopify_fulfillment_order_id, FO_A)
         self.assertEqual(
-            self.Mapper._shpfy_resolve(self.instance, 'fulfillment_order', FO_A),
+            self.Mapper._luumos_shopify_resolve(self.instance, 'fulfillment_order', FO_A),
             picking)
 
     def test_the_import_stamps_the_delivery_sync_dates(self):
@@ -190,22 +190,22 @@ class TestShpfyFulfillmentOrderStamp(TransactionCase):
         """
         order = self._make_order()
         picking, _move = self._make_picking(order)
-        self.assertFalse(picking.shpfy_initial_sync_date)
+        self.assertFalse(picking.luumos_shopify_initial_sync_date)
 
         self._stamp(order, [_fo_node(FO_A, LOC_A)])
 
-        self.assertTrue(picking.shpfy_initial_sync_date)
-        self.assertTrue(picking.shpfy_last_sync_date)
+        self.assertTrue(picking.luumos_shopify_initial_sync_date)
+        self.assertTrue(picking.luumos_shopify_last_sync_date)
 
     def test_a_later_sync_never_moves_the_initial_date(self):
         order = self._make_order()
         picking, _move = self._make_picking(order)
         self._stamp(order, [_fo_node(FO_A, LOC_A)])
-        first = picking.shpfy_initial_sync_date
+        first = picking.luumos_shopify_initial_sync_date
 
-        picking.sudo()._shpfy_stamp_sync()
+        picking.sudo()._luumos_shopify_stamp_sync()
 
-        self.assertEqual(picking.shpfy_initial_sync_date, first,
+        self.assertEqual(picking.luumos_shopify_initial_sync_date, first,
                          'initial sync is written once and never again')
 
     def test_resolving_a_gid_on_demand_stamps_the_sync_dates(self):
@@ -213,10 +213,10 @@ class TestShpfyFulfillmentOrderStamp(TransactionCase):
         picking, _move = self._make_picking(order)
         self._patch_client(_FakeClient([_fo_node(FO_A, LOC_A)]))
 
-        picking._shpfy_ensure_fulfillment_order()
+        picking._luumos_shopify_ensure_fulfillment_order()
 
-        self.assertTrue(picking.shpfy_initial_sync_date)
-        self.assertTrue(picking.shpfy_last_sync_date)
+        self.assertTrue(picking.luumos_shopify_initial_sync_date)
+        self.assertTrue(picking.luumos_shopify_last_sync_date)
 
     def test_a_closed_fulfillment_order_is_never_stamped(self):
         """A CLOSED FO is already fulfilled — it can be neither split nor moved."""
@@ -225,7 +225,7 @@ class TestShpfyFulfillmentOrderStamp(TransactionCase):
 
         self._stamp(order, [_fo_node(FO_A, LOC_A, status='CLOSED')])
 
-        self.assertFalse(picking.shpfy_fulfillment_order_id)
+        self.assertFalse(picking.luumos_shopify_fulfillment_order_id)
 
     def test_two_locations_are_matched_through_the_location_mapping(self):
         """A multi-location order pairs each delivery with its own location's FO."""
@@ -237,18 +237,18 @@ class TestShpfyFulfillmentOrderStamp(TransactionCase):
         # not by position.
         self._stamp(order, [_fo_node(FO_B, LOC_B), _fo_node(FO_A, LOC_A)])
 
-        self.assertEqual(picking_a.shpfy_fulfillment_order_id, FO_A)
-        self.assertEqual(picking_b.shpfy_fulfillment_order_id, FO_B)
+        self.assertEqual(picking_a.luumos_shopify_fulfillment_order_id, FO_A)
+        self.assertEqual(picking_b.luumos_shopify_fulfillment_order_id, FO_B)
 
     def test_an_existing_gid_is_never_overwritten(self):
         """A split gave this delivery a more specific FO — the stamp must not undo it."""
         order = self._make_order()
         picking, _move = self._make_picking(order)
-        picking.shpfy_fulfillment_order_id = FO_REMAINING
+        picking.luumos_shopify_fulfillment_order_id = FO_REMAINING
 
         self._stamp(order, [_fo_node(FO_A, LOC_A)])
 
-        self.assertEqual(picking.shpfy_fulfillment_order_id, FO_REMAINING)
+        self.assertEqual(picking.luumos_shopify_fulfillment_order_id, FO_REMAINING)
 
     def test_order_hydrate_asks_shopify_for_the_fulfillment_orders(self):
         """Without this field on the import query there is nothing to stamp."""
@@ -262,23 +262,23 @@ class TestShpfyFulfillmentOrderStamp(TransactionCase):
         client = _FakeClient([_fo_node(FO_A, LOC_A)])
         self._patch_client(client)
 
-        self.assertEqual(picking._shpfy_ensure_fulfillment_order(), FO_A)
-        self.assertEqual(picking.shpfy_fulfillment_order_id, FO_A)
+        self.assertEqual(picking._luumos_shopify_ensure_fulfillment_order(), FO_A)
+        self.assertEqual(picking.luumos_shopify_fulfillment_order_id, FO_A)
 
         # Stored ⇒ the second call costs no round trip.
         calls_before = len(client.calls)
-        self.assertEqual(picking._shpfy_ensure_fulfillment_order(), FO_A)
+        self.assertEqual(picking._luumos_shopify_ensure_fulfillment_order(), FO_A)
         self.assertEqual(len(client.calls), calls_before)
 
     def test_the_resolver_never_hands_two_deliveries_the_same_gid(self):
         order = self._make_order()
         picking_a, _ma = self._make_picking(order, warehouse=self.wh_a)
         picking_b, _mb = self._make_picking(order, warehouse=self.wh_b)
-        picking_a.shpfy_fulfillment_order_id = FO_A
+        picking_a.luumos_shopify_fulfillment_order_id = FO_A
         client = _FakeClient([_fo_node(FO_A, LOC_A), _fo_node(FO_B, LOC_B)])
         self._patch_client(client)
 
-        self.assertEqual(picking_b._shpfy_ensure_fulfillment_order(), FO_B)
+        self.assertEqual(picking_b._luumos_shopify_ensure_fulfillment_order(), FO_B)
 
     # -- the two mirrors the operator actually uses ---------------------- #
 
@@ -298,7 +298,7 @@ class TestShpfyFulfillmentOrderStamp(TransactionCase):
                       'the split was mirrored on Shopify')
         backorder = picking.backorder_ids
         self.assertTrue(backorder, 'Odoo still created the backorder')
-        self.assertEqual(backorder.shpfy_fulfillment_order_id, FO_REMAINING)
+        self.assertEqual(backorder.luumos_shopify_fulfillment_order_id, FO_REMAINING)
 
     def test_switching_the_operation_type_without_a_gid_still_moves(self):
         order = self._make_order()
@@ -311,7 +311,7 @@ class TestShpfyFulfillmentOrderStamp(TransactionCase):
         picking.write({'picking_type_id': wh_b_out.id,
                        'location_id': self.wh_b.lot_stock_id.id})
 
-        lines = self.env['shpfy.fulfillment.queue.line'].search([
+        lines = self.env['luumos.shopify.fulfillment.queue.line'].search([
             ('res_model', '=', 'stock.picking'),
             ('res_id', '=', picking.id),
             ('direction', '=', 'outbound'),

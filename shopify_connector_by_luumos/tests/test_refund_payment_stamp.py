@@ -5,17 +5,17 @@ their Shopify transaction detail.
 Two defects with one shape — a credit note the connector did not BUILD was a
 second-class citizen:
 
-* Payment registration lived inside ``_shpfy_build_credit_note``, so
+* Payment registration lived inside ``_luumos_shopify_build_credit_note``, so
   the Odoo-first flow (validate the portal return in Odoo → credit note posted →
   refund the order in Shopify → refund webhook arrives) mapped the refund onto
   the existing note and returned. The note stayed "not paid" forever, parking a
   phantom receivable.
 * The ``account.payment`` the register wizard creates carried NO
-  ``shpfy_*`` fields at all, while the invoice's payments have carried the full
+  ``luumos_shopify_*`` fields at all, while the invoice's payments have carried the full
   transaction detail since the first import. Nothing back-filled them either,
   so every earlier credit-note payment was blank.
 
-``_shpfy_hydrate`` is monkeypatched to inline fixtures, so these run with no
+``_luumos_shopify_hydrate`` is monkeypatched to inline fixtures, so these run with no
 network and no live client.
 """
 import json
@@ -83,33 +83,33 @@ def _fixture(transactions, refund_lines, total):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyRefundPaymentStamp(TransactionCase):
+class TestLuumosShopifyRefundPaymentStamp(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Refund Stamp Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'refund-stamp-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'refund-stamp-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
 
         cls.partner = cls.env['res.partner'].create({
             'name': 'Livia Brunner', 'email': 'livia.brunner@example.ch',
             'customer_rank': 1,
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
 
         cls.product = cls.env['product.product'].create({
             'name': 'Practice Skirt - Black', 'default_code': 'STAMP-1',
             'type': 'consu', 'invoice_policy': 'order', 'list_price': PRICE,
             'taxes_id': [(6, 0, [])],
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product, 'variant', VARIANT_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product, 'variant', VARIANT_GID)
 
         cls.journal = cls.env['account.journal'].search(
             [('type', '=', 'bank'), ('company_id', '=', cls.company.id)], limit=1)
@@ -117,8 +117,8 @@ class TestShpfyRefundPaymentStamp(TransactionCase):
             'name': 'Shopify PayPal (stamp)', 'type': 'bank', 'code': 'SHPSB',
             'company_id': cls.company.id,
         })
-        cls.refund_queue = cls.env['shpfy.refund.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.refund_queue = cls.env['luumos.shopify.refund.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
 
     def setUp(self):
@@ -131,13 +131,13 @@ class TestShpfyRefundPaymentStamp(TransactionCase):
     # ------------------------------------------------------------------ #
 
     def _make_gateway(self, code, journal):
-        self.env['shpfy.payment.gateway'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
-            ('shpfy_gateway_code', '=', code),
+        self.env['luumos.shopify.payment.gateway'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
+            ('luumos_shopify_gateway_code', '=', code),
         ]).unlink()
-        return self.env['shpfy.payment.gateway'].create({
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_gateway_code': code,
+        return self.env['luumos.shopify.payment.gateway'].create({
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_gateway_code': code,
             'journal_id': journal.id,
         })
 
@@ -148,15 +148,15 @@ class TestShpfyRefundPaymentStamp(TransactionCase):
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
             'company_id': self.company.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': ORDER_GID,
-            'shpfy_order_number': '#2077',
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': ORDER_GID,
+            'luumos_shopify_order_number': '#2077',
             'order_line': [(0, 0, {
                 'product_id': self.product.id, 'name': 'Practice Skirt',
                 'product_uom_qty': 1, 'price_unit': PRICE,
             })],
         })
-        self.Mapper._shpfy_set(self.instance, order, 'order', ORDER_GID)
+        self.Mapper._luumos_shopify_set(self.instance, order, 'order', ORDER_GID)
         order.action_confirm()
         credit_note = self.env['account.move'].create({
             'move_type': 'out_refund',
@@ -182,21 +182,21 @@ class TestShpfyRefundPaymentStamp(TransactionCase):
         return order, credit_note
 
     def _process(self, fixture):
-        line = self.env['shpfy.refund.queue.line'].create({
-            'shpfy_queue_id': self.refund_queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.refund.queue.line'].create({
+            'luumos_shopify_queue_id': self.refund_queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'refund',
             'direction': 'inbound',
             'external_id': REFUND_GID,
             'payload': json.dumps({'body': {}}),
         })
         data = json.loads(json.dumps(fixture))
-        self.patch(type(line), '_shpfy_hydrate', lambda self, _d=data: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda self, _d=data: _d)
         line._process_inbound()
         return line
 
     def _credit_note(self):
-        return self.Mapper._shpfy_resolve(self.instance, 'refund', REFUND_GID)
+        return self.Mapper._luumos_shopify_resolve(self.instance, 'refund', REFUND_GID)
 
     # ------------------------------------------------------------------ #
     #  The adopted credit note gets paid                                  #
@@ -249,17 +249,17 @@ class TestShpfyRefundPaymentStamp(TransactionCase):
 
         payment = self._credit_note().matched_payment_ids
         self.assertEqual(len(payment), 1)
-        self.assertEqual(payment.shpfy_instance_id, self.instance)
-        self.assertEqual(payment.shpfy_order_id, order)
-        self.assertEqual(payment.shpfy_order_number, '#2077')
-        self.assertEqual(payment.shpfy_payment_id, TXN_GID)
-        self.assertEqual(payment.shpfy_gateway, 'shopify_payments')
-        self.assertEqual(payment.shpfy_authorization_key, AUTH_CODE)
-        self.assertEqual(payment.shpfy_gateway_payment_id, CHARGE_ID,
+        self.assertEqual(payment.luumos_shopify_instance_id, self.instance)
+        self.assertEqual(payment.luumos_shopify_order_id, order)
+        self.assertEqual(payment.luumos_shopify_order_number, '#2077')
+        self.assertEqual(payment.luumos_shopify_payment_id, TXN_GID)
+        self.assertEqual(payment.luumos_shopify_gateway, 'shopify_payments')
+        self.assertEqual(payment.luumos_shopify_authorization_key, AUTH_CODE)
+        self.assertEqual(payment.luumos_shopify_gateway_payment_id, CHARGE_ID,
                          'the gateway charge id comes out of receiptJson')
-        self.assertEqual(payment.shpfy_initial_payment_id, PARENT_TXN_GID,
+        self.assertEqual(payment.luumos_shopify_initial_payment_id, PARENT_TXN_GID,
                          'a refund points back at the transaction it reverses')
-        self.assertTrue(payment.shpfy_initial_sync_date)
+        self.assertTrue(payment.luumos_shopify_initial_sync_date)
 
     def test_each_split_payment_carries_its_own_transaction(self):
         self._make_gateway('shopify_payments', self.journal)
@@ -274,10 +274,10 @@ class TestShpfyRefundPaymentStamp(TransactionCase):
         payments = self._credit_note().matched_payment_ids
         self.assertEqual(len(payments), 2)
         self.assertEqual(
-            {p.shpfy_gateway for p in payments}, {'shopify_payments', 'paypal'},
+            {p.luumos_shopify_gateway for p in payments}, {'shopify_payments', 'paypal'},
             'each split payment keeps the gateway that sent ITS money back')
         self.assertEqual(
-            len({p.shpfy_payment_id for p in payments}), 2,
+            len({p.luumos_shopify_payment_id for p in payments}), 2,
             'two transactions → two distinct transaction ids, never a shared one')
 
     def test_a_refund_without_transactions_still_attributes_its_payment(self):
@@ -288,17 +288,17 @@ class TestShpfyRefundPaymentStamp(TransactionCase):
 
         payment = self._credit_note().matched_payment_ids
         self.assertEqual(len(payment), 1)
-        self.assertEqual(payment.shpfy_instance_id, self.instance)
-        self.assertEqual(payment.shpfy_order_id, order,
+        self.assertEqual(payment.luumos_shopify_instance_id, self.instance)
+        self.assertEqual(payment.luumos_shopify_order_id, order,
                          'even with no transaction to stamp from, the order is known')
 
     def test_the_cancel_and_removal_flows_stamp_their_refund_payment(self):
         """The shared registrar (order cancel / item removal) stamps too."""
         self._make_gateway('shopify_payments', self.journal)
         order, credit_note = self._order_with_open_credit_note()
-        credit_note.shpfy_order_id = order.id
+        credit_note.luumos_shopify_order_id = order.id
 
-        paid = self.env['shpfy.payment.match.mixin']._shpfy_register_refund_payment(
+        paid = self.env['luumos.shopify.payment.match.mixin']._luumos_shopify_register_refund_payment(
             self.instance, credit_note,
             {'amount': PRICE, 'gateway': 'shopify_payments', 'gid': REFUND_GID},
             'shopify_payments', 'Shopify cancel refund',
@@ -307,9 +307,9 @@ class TestShpfyRefundPaymentStamp(TransactionCase):
         self.assertAlmostEqual(paid, PRICE, places=2)
         payment = credit_note.matched_payment_ids
         self.assertEqual(len(payment), 1)
-        self.assertEqual(payment.shpfy_instance_id, self.instance)
-        self.assertEqual(payment.shpfy_order_id, order)
-        self.assertEqual(payment.shpfy_gateway, 'shopify_payments')
+        self.assertEqual(payment.luumos_shopify_instance_id, self.instance)
+        self.assertEqual(payment.luumos_shopify_order_id, order)
+        self.assertEqual(payment.luumos_shopify_gateway, 'shopify_payments')
 
     def test_refund_hydrate_selects_the_transaction_detail(self):
         """Stamping is only as good as what REFUND_HYDRATE asks Shopify for."""

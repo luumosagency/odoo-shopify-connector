@@ -16,7 +16,7 @@ dev MCP ``validate`` tool.
 REQUESTED_ORDER_EDIT_MIN_VERSION = '2026-10'
 
 ORDERS_WITH_EDIT_REQUESTS = """
-query shpfyOrdersWithEditRequests($first: Int!, $after: String) {
+query luumosShopifyOrdersWithEditRequests($first: Int!, $after: String) {
   orders(first: $first, after: $after, query: "requested_order_edit_status:requested") {
     pageInfo { hasNextPage endCursor }
     nodes {
@@ -43,7 +43,7 @@ query shpfyOrdersWithEditRequests($first: Int!, $after: String) {
 """
 
 REQUESTED_ORDER_EDIT_RESOLVE = """
-mutation shpfyRequestedOrderEditResolve($id: ID!) {
+mutation luumosShopifyRequestedOrderEditResolve($id: ID!) {
   requestedOrderEditResolve(input: {id: $id}) {
     requestedOrderEdit { id status }
     userErrors { field message }

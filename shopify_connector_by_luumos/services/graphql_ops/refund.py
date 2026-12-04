@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 """Refund entity GraphQL operations.
 
-Fetch-by-GID used by ``shpfy.refund.queue.line._shpfy_hydrate_query()``.
+Fetch-by-GID used by ``luumos.shopify.refund.queue.line._luumos_shopify_hydrate_query()``.
 
 A Shopify ``Refund`` is the financial record of money returned to a customer for
 an order. The inbound handler turns it into an Odoo credit note
 (``account.move`` reversal of the order's posted invoice), keeping only the
-refunded lines, and dedups on the refund GID via ``shpfy.external.id`` ('refund').
+refunded lines, and dedups on the refund GID via ``luumos.shopify.external.id`` ('refund').
 
 Validated against the Shopify Admin GraphQL schema (2026-04) via shopify-dev-mcp
 (``validate_graphql_codeblocks`` → SUCCESS). Required scopes:

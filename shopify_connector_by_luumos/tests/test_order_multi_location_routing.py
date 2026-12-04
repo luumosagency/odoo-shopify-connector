@@ -38,18 +38,18 @@ def _fo(gid, location_gid, line_gids, status='OPEN', remaining=1):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyMultiLocationRouting(TransactionCase):
+class TestLuumosShopifyMultiLocationRouting(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Routing Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'routing-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'routing-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
         cls.wh_a = cls.env['stock.warehouse'].search(
             [('company_id', '=', cls.company.id)], limit=1)
@@ -57,10 +57,10 @@ class TestShpfyMultiLocationRouting(TransactionCase):
             'name': 'Routing Second WH', 'code': 'RTG', 'company_id': cls.company.id,
         })
         for warehouse, gid in ((cls.wh_a, LOC_A), (cls.wh_b, LOC_B)):
-            cls.env['shpfy.location.mapping'].create({
-                'shpfy_instance_id': cls.instance.id,
-                'shpfy_location_id': gid,
-                'shpfy_location_name': 'Loc %s' % warehouse.code,
+            cls.env['luumos.shopify.location.mapping'].create({
+                'luumos_shopify_instance_id': cls.instance.id,
+                'luumos_shopify_location_id': gid,
+                'luumos_shopify_location_name': 'Loc %s' % warehouse.code,
                 'warehouse_id': warehouse.id,
             })
         cls.partner = cls.env['res.partner'].create({'name': 'Routing Customer'})
@@ -70,7 +70,7 @@ class TestShpfyMultiLocationRouting(TransactionCase):
         cls.product_b = cls.env['product.product'].create({
             'name': 'Routing Widget B', 'type': 'consu', 'list_price': 20.0,
         })
-        cls.Queue = cls.env['shpfy.order.queue.line']
+        cls.Queue = cls.env['luumos.shopify.order.queue.line']
 
     # -- helpers -------------------------------------------------------- #
 
@@ -78,23 +78,23 @@ class TestShpfyMultiLocationRouting(TransactionCase):
         """A freshly imported order: two lines, both on the default warehouse."""
         return self.env['sale.order'].create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'warehouse_id': self.wh_a.id,
             'order_line': [
                 (0, 0, {'product_id': self.product_a.id, 'product_uom_qty': 1,
-                        'shpfy_line_id': LINE_A}),
+                        'luumos_shopify_line_id': LINE_A}),
                 (0, 0, {'product_id': self.product_b.id, 'product_uom_qty': 1,
-                        'shpfy_line_id': LINE_B}),
+                        'luumos_shopify_line_id': LINE_B}),
             ],
         })
 
     def _route(self, order, nodes):
-        self.Queue._shpfy_route_lines_by_location(
+        self.Queue._luumos_shopify_route_lines_by_location(
             self.instance, order, {'fulfillmentOrders': {'nodes': nodes}})
 
     def _logs(self):
-        return self.env['shpfy.log'].search(
-            [('shpfy_instance_id', '=', self.instance.id)], order='id desc')
+        return self.env['luumos.shopify.log'].search(
+            [('luumos_shopify_instance_id', '=', self.instance.id)], order='id desc')
 
     # -- the split ------------------------------------------------------ #
 
@@ -129,7 +129,7 @@ class TestShpfyMultiLocationRouting(TransactionCase):
         """End to end: split, confirm, then stamp — no delivery is left blank.
 
         This is the whole point of the split. Pairing happens by assigned
-        location in `_shpfy_match_fulfillment_orders`, which could only ever
+        location in `_luumos_shopify_match_fulfillment_orders`, which could only ever
         stamp one of the two fulfillment orders while Odoo had one delivery.
         """
         order = self._order()
@@ -137,11 +137,11 @@ class TestShpfyMultiLocationRouting(TransactionCase):
         self._route(order, nodes)
         order.action_confirm()
 
-        self.Queue._shpfy_stamp_fulfillment_orders(
+        self.Queue._luumos_shopify_stamp_fulfillment_orders(
             self.instance, order, {'fulfillmentOrders': {'nodes': nodes}})
 
         stamped = {
-            p.picking_type_id.warehouse_id: p.shpfy_fulfillment_order_id
+            p.picking_type_id.warehouse_id: p.luumos_shopify_fulfillment_order_id
             for p in order.picking_ids
         }
         self.assertEqual(stamped, {self.wh_a: FO_A, self.wh_b: FO_B})

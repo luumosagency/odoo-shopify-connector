@@ -3,7 +3,7 @@
 
 The payments list answered "has that refund gone through?". These
 mirrors answer the same question of the operations, which nothing in Odoo could
-until now: ``stock.picking.shpfy_last_status`` is OUR sync result, not
+until now: ``stock.picking.luumos_shopify_last_status`` is OUR sync result, not
 Shopify's, so a parcel in transit and a return still only requested both looked
 like silence.
 
@@ -91,39 +91,39 @@ def _returns(status='REQUESTED', quantity=2):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOrderOperations(TransactionCase):
+class TestLuumosShopifyOrderOperations(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Order Operations Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'order-ops-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'order-ops-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        cls.queue = cls.env['shpfy.order.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.order.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
-        cls.fulfillment_queue = cls.env['shpfy.fulfillment.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.fulfillment_queue = cls.env['luumos.shopify.fulfillment.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
-        cls.return_queue = cls.env['shpfy.return.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.return_queue = cls.env['luumos.shopify.return.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
-        cls.Mapper = cls.env['shpfy.external.id']
-        cls.Ful = cls.env['shpfy.order.fulfillment']
-        cls.Ret = cls.env['shpfy.order.return']
-        cls.Op = cls.env['shpfy.order.fulfillment.order']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
+        cls.Ful = cls.env['luumos.shopify.order.fulfillment']
+        cls.Ret = cls.env['luumos.shopify.order.return']
+        cls.Op = cls.env['luumos.shopify.order.fulfillment.order']
 
         cls.partner = cls.env['res.partner'].create({
             'name': 'Operations Customer',
             'email': 'ops.customer@example.ch',
             'customer_rank': 1,
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
 
         cls.tax = cls.env['account.tax'].create({
             'name': 'CH VAT 8.1% (ops test)',
@@ -149,8 +149,8 @@ class TestShpfyOrderOperations(TransactionCase):
             'list_price': 27.66,
             'taxes_id': [(6, 0, cls.tax.ids)],
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product1, 'variant', VARIANT_GID_1)
-        cls.Mapper._shpfy_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product1, 'variant', VARIANT_GID_1)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
 
     # ---- helpers -------------------------------------------------------- #
 
@@ -163,20 +163,20 @@ class TestShpfyOrderOperations(TransactionCase):
             data['returns'] = returns
         if fulfillment_orders is not None:
             data['fulfillmentOrders'] = fulfillment_orders
-        line = self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': ORDER_GID,
             'payload': json.dumps({'body': {}}),
         })
-        self.patch(type(line), '_shpfy_hydrate', lambda self, _d=data: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda self, _d=data: _d)
         return line
 
     def _import(self, **kwargs):
         self._make_line(**kwargs)._process_inbound()
-        return self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        return self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
 
     def _deliveries(self, order):
         return self.Ful.search([('order_id', '=', order.id)])
@@ -196,16 +196,16 @@ class TestShpfyOrderOperations(TransactionCase):
             'location_id': self.env.ref('stock.stock_location_customers').id,
             'location_dest_id': self.env.ref('stock.stock_location_stock').id,
             'sale_id': order.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_return_id': RETURN_GID,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_return_id': RETURN_GID,
         })
-        self.Mapper._shpfy_set(self.instance, picking, 'return', RETURN_GID)
+        self.Mapper._luumos_shopify_set(self.instance, picking, 'return', RETURN_GID)
         return picking
 
     def _make_return_line(self, body):
-        return self.env['shpfy.return.queue.line'].create({
-            'shpfy_queue_id': self.return_queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.return.queue.line'].create({
+            'luumos_shopify_queue_id': self.return_queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'return',
             'direction': 'inbound',
             'external_id': body.get('id'),
@@ -229,17 +229,17 @@ class TestShpfyOrderOperations(TransactionCase):
                          'nothing has shipped, so there is no fulfillment')
         rows = self._operations(order)
         self.assertEqual(len(rows), 1)
-        self.assertEqual(rows.shpfy_external_id, FO_GID)
+        self.assertEqual(rows.luumos_shopify_external_id, FO_GID)
         self.assertEqual(rows.status, 'open')
         self.assertEqual(rows.request_status, 'unsubmitted')
-        self.assertEqual(rows.shpfy_location_name, 'Example Store AG')
-        self.assertEqual(rows.shpfy_delivery_method, 'Shipping')
+        self.assertEqual(rows.luumos_shopify_location_name, 'Example Store AG')
+        self.assertEqual(rows.luumos_shopify_delivery_method, 'Shipping')
 
     def test_the_live_location_name_wins_over_the_frozen_one(self):
         """``assignedLocation.name`` is the address as it was; the link is now."""
         order = self._import(
             fulfillment_orders=_fulfillment_orders(location='Warehouse 3PL'))
-        self.assertEqual(self._operations(order).shpfy_location_name,
+        self.assertEqual(self._operations(order).luumos_shopify_location_name,
                          'Warehouse 3PL')
 
     def test_an_operation_that_moves_updates_its_own_row(self):
@@ -266,7 +266,7 @@ class TestShpfyOrderOperations(TransactionCase):
         order = self._import(fulfillment_orders=payload)
         rows = self._operations(order)
         self.assertEqual(len(rows), 2)
-        self.assertEqual(sorted(rows.mapped('shpfy_location_name')),
+        self.assertEqual(sorted(rows.mapped('luumos_shopify_location_name')),
                          ['Example Store AG', 'Warehouse 3PL'])
 
     def test_a_body_without_fulfillment_orders_leaves_them_alone(self):
@@ -285,14 +285,14 @@ class TestShpfyOrderOperations(TransactionCase):
         rows = self._operations(order)
         self.assertEqual(len(rows), 1)
         self.assertFalse(rows.status)
-        self.assertEqual(rows.shpfy_external_id, FO_GID)
+        self.assertEqual(rows.luumos_shopify_external_id, FO_GID)
 
     def test_the_operation_row_links_the_odoo_transfer(self):
         """The picking already carries the fulfillment-order GID — use it."""
         order = self._import(fulfillment_orders=_fulfillment_orders())
         picking = order.picking_ids.filtered(lambda p: p.state != 'cancel')[:1]
         self.assertTrue(picking, 'the imported order has a transfer to link')
-        picking.sudo().write({'shpfy_fulfillment_order_id': FO_GID})
+        picking.sudo().write({'luumos_shopify_fulfillment_order_id': FO_GID})
 
         order = self._import(fulfillment_orders=_fulfillment_orders())
         self.assertEqual(self._operations(order).picking_id, picking)
@@ -301,11 +301,11 @@ class TestShpfyOrderOperations(TransactionCase):
         """A later payload that cannot resolve the transfer must not undo it."""
         order = self._import(fulfillment_orders=_fulfillment_orders())
         picking = order.picking_ids.filtered(lambda p: p.state != 'cancel')[:1]
-        picking.sudo().write({'shpfy_fulfillment_order_id': FO_GID})
+        picking.sudo().write({'luumos_shopify_fulfillment_order_id': FO_GID})
         order = self._import(fulfillment_orders=_fulfillment_orders())
         self.assertEqual(self._operations(order).picking_id, picking)
 
-        picking.sudo().write({'shpfy_fulfillment_order_id': False})
+        picking.sudo().write({'luumos_shopify_fulfillment_order_id': False})
         order = self._import(fulfillment_orders=_fulfillment_orders(status='CLOSED'))
         rows = self._operations(order)
         self.assertEqual(rows.status, 'closed', 'the status still moves')
@@ -321,10 +321,10 @@ class TestShpfyOrderOperations(TransactionCase):
         order = self._import(fulfillments=_fulfillments())
         rows = self._deliveries(order)
         self.assertEqual(len(rows), 1)
-        self.assertEqual(rows.shpfy_external_id, FULFILLMENT_GID)
-        self.assertEqual(rows.shpfy_name, '#1001.1')
+        self.assertEqual(rows.luumos_shopify_external_id, FULFILLMENT_GID)
+        self.assertEqual(rows.luumos_shopify_name, '#1001.1')
         self.assertEqual(rows.status, 'success')
-        self.assertEqual(rows.shpfy_location_name, 'Warehouse 3PL')
+        self.assertEqual(rows.luumos_shopify_location_name, 'Warehouse 3PL')
 
     def test_the_delivery_status_is_what_shopify_displays(self):
         """IN_TRANSIT is the line a human reads; SUCCESS alone says nothing."""
@@ -354,7 +354,7 @@ class TestShpfyOrderOperations(TransactionCase):
         rows = self._deliveries(order)
         self.assertEqual(len(rows), 1, 'the row is updated, not duplicated')
         self.assertEqual(rows.display_status, 'delivered')
-        self.assertTrue(rows.shpfy_delivered_at)
+        self.assertTrue(rows.luumos_shopify_delivered_at)
 
     def test_a_body_without_fulfillments_leaves_the_deliveries_alone(self):
         """A thin webhook is not Shopify saying the order never shipped."""
@@ -378,7 +378,7 @@ class TestShpfyOrderOperations(TransactionCase):
         order = self._import(fulfillments=_fulfillments())
         picking = order.picking_ids.filtered(lambda p: p.state != 'cancel')[:1]
         self.assertTrue(picking, 'the imported order has a delivery to link')
-        picking.sudo().write({'shpfy_fulfillment_id': FULFILLMENT_GID})
+        picking.sudo().write({'luumos_shopify_fulfillment_id': FULFILLMENT_GID})
 
         order = self._import(fulfillments=_fulfillments())
         self.assertEqual(self._deliveries(order).picking_id, picking)
@@ -392,10 +392,10 @@ class TestShpfyOrderOperations(TransactionCase):
         order = self._import(returns=_returns())
         rows = self._returns_of(order)
         self.assertEqual(len(rows), 1)
-        self.assertEqual(rows.shpfy_external_id, RETURN_GID)
-        self.assertEqual(rows.shpfy_name, '#1001-R1')
+        self.assertEqual(rows.luumos_shopify_external_id, RETURN_GID)
+        self.assertEqual(rows.luumos_shopify_name, '#1001-R1')
         self.assertEqual(rows.status, 'requested')
-        self.assertEqual(rows.shpfy_total_quantity, 2)
+        self.assertEqual(rows.luumos_shopify_total_quantity, 2)
 
     def test_a_closed_return_updates_its_own_row(self):
         """REQUESTED → CLOSED is the whole point of keeping the row."""
@@ -441,9 +441,9 @@ class TestShpfyOrderOperations(TransactionCase):
                               'url': 'https://track/JJD0100'}],
             'fulfillmentLineItems': {'nodes': []},
         }
-        line = self.env['shpfy.fulfillment.queue.line'].create({
-            'shpfy_queue_id': self.fulfillment_queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.fulfillment.queue.line'].create({
+            'luumos_shopify_queue_id': self.fulfillment_queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'fulfillment',
             'direction': 'inbound',
             'external_id': FULFILLMENT_GID_2,
@@ -460,11 +460,11 @@ class TestShpfyOrderOperations(TransactionCase):
         """The import knew the picking; a later thin webhook must not undo it."""
         order = self._import()
         picking = order.picking_ids.filtered(lambda p: p.state != 'cancel')[:1]
-        row = self.Ful._shpfy_upsert(
+        row = self.Ful._luumos_shopify_upsert(
             self.instance, order, _fulfillments()[0], picking=picking)
         self.assertEqual(row.picking_id, picking)
 
-        self.Ful._shpfy_upsert(self.instance, order, {
+        self.Ful._luumos_shopify_upsert(self.instance, order, {
             'id': FULFILLMENT_GID, 'status': 'SUCCESS', 'displayStatus': 'DELIVERED',
         })
         self.assertEqual(row.picking_id, picking, 'the proved link survives')
@@ -480,7 +480,7 @@ class TestShpfyOrderOperations(TransactionCase):
         """
         order = self._import()
         picking = self._make_return_picking(order)
-        self.Ret._shpfy_upsert(self.instance, order, {
+        self.Ret._luumos_shopify_upsert(self.instance, order, {
             'id': RETURN_GID, 'name': '#1001-R1', 'status': 'REQUESTED',
             'totalQuantity': 2,
         }, picking=picking)
@@ -502,8 +502,8 @@ class TestShpfyOrderOperations(TransactionCase):
 
     def test_the_mirrors_are_read_only_for_everyone_but_a_manager(self):
         """A record of someone else's truth: nobody edits it in passing."""
-        for model in ('shpfy.order.fulfillment.order',
-                      'shpfy.order.fulfillment', 'shpfy.order.return'):
+        for model in ('luumos.shopify.order.fulfillment.order',
+                      'luumos.shopify.order.fulfillment', 'luumos.shopify.order.return'):
             access = self.env['ir.model.access'].search([
                 ('model_id.model', '=', model),
                 ('group_id', '=', self.env.ref('base.group_user').id),

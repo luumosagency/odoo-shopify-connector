@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Credit note form: Shopify Refund tab (mirror of the luumos.shopify.external.id
+         'refund' mapping). Hidden on every move that carries no Shopify refund
+         link — ordinary customer invoices have no Shopify identity of their own. -->
+    <record id="view_move_form_luumos_shopify" model="ir.ui.view">
+        <field name="name">account.move.form.luumos_shopify</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <!-- Close the Shopify return this credit note pays for. Manual
+                 and ungated, like the transfer buttons; the
+                 per-instance switch governs the automatic trigger on posting.
+                 One credit note can span SEVERAL returns — the queue
+                 splits it. -->
+            <xpath expr="//header" position="inside">
+                <field name="luumos_shopify_instance_id" invisible="1"/>
+                <field name="luumos_shopify_can_close_return" invisible="1"/>
+                <!-- Not keyed on luumos_shopify_instance_id: that is stamped only once
+                     the refund is recorded, so a fresh credit note would
+                     never show the button. -->
+                <button name="action_luumos_shopify_close_return" type="object"
+                        string="Close and Refund" class="luumos_shopify_button"
+                        invisible="not luumos_shopify_can_close_return"/>
+            </xpath>
+            <xpath expr="//page[@id='other_tab']" position="after">
+                <page string="Shopify Refund" name="shopify_refund"
+                      invisible="not luumos_shopify_refund_id and not luumos_shopify_instance_id">
+                    <group>
+                        <group string="Link">
+                            <field name="luumos_shopify_instance_id" readonly="1"/>
+                            <field name="luumos_shopify_refund_id" readonly="1"/>
+                            <field name="luumos_shopify_order_id" readonly="1"/>
+                        </group>
+                        <group string="Sync">
+                            <field name="luumos_shopify_initial_sync_date" readonly="1"/>
+                            <field name="luumos_shopify_last_sync_date" readonly="1"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

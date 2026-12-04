@@ -56,22 +56,22 @@ class _FakeMarkPaidClient:
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOrderPayLater(TransactionCase):
+class TestLuumosShopifyOrderPayLater(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Pay Later Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'pay-later-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
-            'shpfy_pay_later_sync': True,
+            'luumos_shopify_shop_domain': 'pay-later-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
+            'luumos_shopify_pay_later_sync': True,
         })
-        cls.queue = cls.env['shpfy.order.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.order.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
         cls.partner = cls.env['res.partner'].create({'name': 'Tanzschule Beispiel'})
         cls.product = cls.env['product.product'].create({
@@ -95,10 +95,10 @@ class TestShpfyOrderPayLater(TransactionCase):
         return self.env['sale.order'].create({
             'partner_id': self.partner.id,
             'company_id': self.company.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': ORDER_GID,
-            'shpfy_financial_status': 'PENDING',
-            'shpfy_pay_later': pay_later,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': ORDER_GID,
+            'luumos_shopify_financial_status': 'PENDING',
+            'luumos_shopify_pay_later': pay_later,
             'order_line': [(0, 0, {
                 'product_id': self.product.id,
                 'product_uom_qty': 2,
@@ -110,8 +110,8 @@ class TestShpfyOrderPayLater(TransactionCase):
     def _imported(self, **kw):
         """A pay-later order as the import leaves it: confirmed and invoiced."""
         order = self._make_order(**kw)
-        order._shpfy_apply_payment_workflow(
-            self.env['shpfy.payment.gateway'], 'PENDING', transactions=[])
+        order._luumos_shopify_apply_payment_workflow(
+            self.env['luumos.shopify.payment.gateway'], 'PENDING', transactions=[])
         return order
 
     @staticmethod
@@ -127,16 +127,16 @@ class TestShpfyOrderPayLater(TransactionCase):
         ).create(vals).action_create_payments()
 
     def _mark_paid_lines(self, order):
-        return self.env['shpfy.order.queue.line'].search([
+        return self.env['luumos.shopify.order.queue.line'].search([
             ('res_model', '=', 'sale.order'), ('res_id', '=', order.id),
             ('direction', '=', 'outbound'),
             ('source_event_id', '=like', 'op:mark_paid:%'),
         ])
 
     def _manual_gateway(self):
-        return self.env['shpfy.payment.gateway'].create({
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_gateway_code': 'manual',
+        return self.env['luumos.shopify.payment.gateway'].create({
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_gateway_code': 'manual',
             'auto_create_invoice': True,
             'auto_validate_picking': False,
             'journal_id': self.journal.id,
@@ -147,7 +147,7 @@ class TestShpfyOrderPayLater(TransactionCase):
     # ------------------------------------------------------------------ #
 
     def test_detects_pay_later_from_the_body(self):
-        Line = self.env['shpfy.order.queue.line']
+        Line = self.env['luumos.shopify.order.queue.line']
         cases = [
             ({'displayFinancialStatus': 'PENDING', 'transactions': []}, True),
             ({'financial_status': 'pending', 'payment_gateway_names': []}, True),
@@ -161,8 +161,8 @@ class TestShpfyOrderPayLater(TransactionCase):
               'payment_gateway_names': ['bank_deposit']}, False),
         ]
         for body, expected in cases:
-            vals = Line._shpfy_order_header_vals(self.instance, ORDER_GID, body)
-            self.assertEqual(vals.get('shpfy_pay_later', False), expected, body)
+            vals = Line._luumos_shopify_order_header_vals(self.instance, ORDER_GID, body)
+            self.assertEqual(vals.get('luumos_shopify_pay_later', False), expected, body)
 
     # ------------------------------------------------------------------ #
     #  Invoice on import                                                  #
@@ -177,7 +177,7 @@ class TestShpfyOrderPayLater(TransactionCase):
         self.assertEqual(invoice.payment_state, 'not_paid')
 
     def test_switch_off_leaves_the_order_uninvoiced(self):
-        self.instance.shpfy_pay_later_sync = False
+        self.instance.luumos_shopify_pay_later_sync = False
         order = self._imported()
         self.assertEqual(order.state, 'sale')
         self.assertFalse(self._invoices(order))
@@ -205,13 +205,13 @@ class TestShpfyOrderPayLater(TransactionCase):
 
     def test_nothing_queued_when_switch_off(self):
         order = self._imported()
-        self.instance.shpfy_pay_later_sync = False
+        self.instance.luumos_shopify_pay_later_sync = False
         self._pay(self._invoices(order))
         self.assertFalse(self._mark_paid_lines(order))
 
     def test_nothing_queued_when_already_paid_in_shopify(self):
         order = self._imported()
-        order.shpfy_financial_status = 'PAID'
+        order.luumos_shopify_financial_status = 'PAID'
         self._pay(self._invoices(order))
         self.assertFalse(self._mark_paid_lines(order))
 
@@ -224,7 +224,7 @@ class TestShpfyOrderPayLater(TransactionCase):
         invoice = self._invoices(order)
         self._pay(invoice)
         payments = invoice.matched_payment_ids
-        summary = order._shpfy_apply_payment_workflow(
+        summary = order._luumos_shopify_apply_payment_workflow(
             self._manual_gateway(), 'PAID', transactions=[])
         self.assertEqual(invoice.matched_payment_ids, payments)
         self.assertEqual(summary['payments_registered'], 0)
@@ -233,7 +233,7 @@ class TestShpfyOrderPayLater(TransactionCase):
         """The old habit: paid in Shopify by hand before the bank reconciliation."""
         order = self._imported()
         invoice = self._invoices(order)
-        summary = order._shpfy_apply_payment_workflow(
+        summary = order._luumos_shopify_apply_payment_workflow(
             self._manual_gateway(), 'PAID', transactions=[])
         self.assertIn('pay-later-payment-booked-in-odoo', summary['skipped'])
         self.assertEqual(invoice.payment_state, 'not_paid')
@@ -250,7 +250,7 @@ class TestShpfyOrderPayLater(TransactionCase):
 
     def _patch_client(self, **kwargs):
         fake = _FakeMarkPaidClient(**kwargs)
-        self.patch(type(self.instance), '_shpfy_get_client', lambda inst: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda inst: fake)
         return fake
 
     def test_handler_marks_paid_and_stamps_the_transaction(self):
@@ -258,11 +258,11 @@ class TestShpfyOrderPayLater(TransactionCase):
         fake = self._patch_client()
         result = line._process_outbound()
         self.assertEqual(fake.mutations(), [{'input': {'id': ORDER_GID}}])
-        self.assertEqual(order.shpfy_financial_status, 'PAID')
-        txn = self.env['shpfy.order.transaction'].search([
+        self.assertEqual(order.luumos_shopify_financial_status, 'PAID')
+        txn = self.env['luumos.shopify.order.transaction'].search([
             ('order_id', '=', order.id)])
-        self.assertEqual(txn.shpfy_external_id, MANUAL_TXN_GID)
-        self.assertEqual(txn.shpfy_gateway, 'manual')
+        self.assertEqual(txn.luumos_shopify_external_id, MANUAL_TXN_GID)
+        self.assertEqual(txn.luumos_shopify_gateway, 'manual')
         self.assertIn(MANUAL_TXN_GID, result['summary'])
         self.assertIn(MANUAL_TXN_GID, order.message_ids[:1].body)
 
@@ -272,7 +272,7 @@ class TestShpfyOrderPayLater(TransactionCase):
         result = line._process_outbound()
         self.assertFalse(fake.mutations())
         self.assertIn('already paid', result['summary'])
-        self.assertEqual(order.shpfy_financial_status, 'PAID')
+        self.assertEqual(order.luumos_shopify_financial_status, 'PAID')
 
     def test_handler_skips_a_cancelled_order(self):
         _order, line = self._paid_line()
@@ -289,7 +289,7 @@ class TestShpfyOrderPayLater(TransactionCase):
 
     def test_export_re_request_does_not_take_over_the_line(self):
         order, line = self._paid_line()
-        other = self.env['shpfy.order.queue.line']._shpfy_enqueue(
+        other = self.env['luumos.shopify.order.queue.line']._luumos_shopify_enqueue(
             self.instance, direction='outbound', res_model='sale.order',
             res_id=order.id, external_id=ORDER_GID, trigger_source='hook')
         self.assertNotEqual(other, line)

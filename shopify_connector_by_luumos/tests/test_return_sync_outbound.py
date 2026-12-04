@@ -26,8 +26,8 @@ from odoo import fields
 from odoo.tests import TransactionCase, tagged
 
 from odoo.addons.shopify_connector_by_luumos.services.graphql_client import ShopifyAPIError
-from odoo.addons.shopify_connector_by_luumos.models.mixins.shpfy_queue_constants import (
-    SHPFY_QUEUE_LINE_MODELS, SHPFY_READY_SYNCS,
+from odoo.addons.shopify_connector_by_luumos.models.mixins.luumos_shopify_queue_constants import (
+    LUUMOS_SHOPIFY_QUEUE_LINE_MODELS, LUUMOS_SHOPIFY_READY_SYNCS,
 )
 
 ORDER_GID = 'gid://shopify/Order/5007777777777'
@@ -229,7 +229,7 @@ class _FakeReturnClient:
         self.calls.append((query, variables))
         # Checked BEFORE the plain create / process: the exchange operation
         # names carry those as a prefix.
-        if 'shpfyReturnCreateExchange' in query:
+        if 'luumosShopifyReturnCreateExchange' in query:
             items = variables['returnInput']['returnLineItems']
             self._remember_exchange(variables['returnInput']['exchangeLineItems'])
             node = self.created_return
@@ -244,7 +244,7 @@ class _FakeReturnClient:
                 'return': None if self.create_errors else node,
                 'userErrors': self.create_errors,
             }}}
-        if 'shpfyReturnProcessExchange' in query:
+        if 'luumosShopifyReturnProcessExchange' in query:
             refunds = self.exchange_refunds
             if refunds is None:
                 # The normal shape: Shopify ALWAYS mints a Refund record on an
@@ -261,13 +261,13 @@ class _FakeReturnClient:
                     'refunds': {'edges': [{'node': n} for n in refunds]}},
                 'userErrors': self.process_exchange_errors,
             }}}
-        if 'shpfyReturnExchangeState' in query:
+        if 'luumosShopifyReturnExchangeState' in query:
             node = _created_return(RETURN_A, [(RLI_A, FLI_A, 1)],
                                    status=self.state_status)
             node['exchangeLineItems'] = {
                 'nodes': self._exchange_nodes(released=self.state_released)}
             return {'data': {'return': node}}
-        if 'shpfyExchangePricing' in query:
+        if 'luumosShopifyExchangePricing' in query:
             return {'data': {
                 'order': {'id': ORDER_GID, 'name': '#SHPFTEST',
                           'currencyCode': 'CHF',
@@ -278,7 +278,7 @@ class _FakeReturnClient:
                     'currencyCode': self.pricing_currency}}}
                     for gid, price in self.pricing.items()],
             }}
-        if 'shpfyReturnProcessRefund' in query:
+        if 'luumosShopifyReturnProcessRefund' in query:
             refunds = self.process_refunds
             if refunds is None and 'financialTransfer' not in variables['processInput']:
                 # No money sent — Shopify still books the returned
@@ -305,18 +305,18 @@ class _FakeReturnClient:
                            'refunds': {'edges': [{'node': n} for n in refunds]}},
                 'userErrors': self.process_errors,
             }}}
-        if 'shpfyReturnClose' in query:
+        if 'luumosShopifyReturnClose' in query:
             return {'data': {'closeReturn': {
                 'return': {'id': variables['returnId'],
                            'status': 'CLOSED' if self.close_ok else 'OPEN'},
                 'userErrors': self.close_errors,
             }}}
-        if 'shpfyReturnCancel' in query:
+        if 'luumosShopifyReturnCancel' in query:
             return {'data': {'returnCancel': {
                 'return': {'id': variables['returnId'], 'status': self.cancel_status},
                 'userErrors': self.cancel_errors,
             }}}
-        if 'shpfyReturnSyncState' in query:
+        if 'luumosShopifyReturnSyncState' in query:
             if self.return_missing:
                 return {'data': {'return': None}}
             order = {'id': ORDER_GID, 'name': '#SHPFTEST'}
@@ -334,7 +334,7 @@ class _FakeReturnClient:
                 node['exchangeLineItems'] = {'nodes': [
                     {'id': 'gid://shopify/ExchangeLineItem/1'}]}
             return {'data': {'return': node}}
-        if 'shpfyReturnCreate' in query:
+        if 'luumosShopifyReturnCreate' in query:
             items = variables['returnInput']['returnLineItems']
             node = self.created_return
             if node is None:
@@ -345,7 +345,7 @@ class _FakeReturnClient:
                 'return': None if self.create_errors else node,
                 'userErrors': self.create_errors,
             }}}
-        if 'shpfyOrderFulfillmentLineItems' in query:
+        if 'luumosShopifyOrderFulfillmentLineItems' in query:
             nodes = [{'id': fli, 'quantity': 1, 'lineItem': {'id': li}}
                      for li, fli in self.fulfillment_map.items()]
             return {'data': {'order': {
@@ -353,11 +353,11 @@ class _FakeReturnClient:
                 'fulfillments': [{'id': 'gid://shopify/Fulfillment/3001',
                                   'status': 'SUCCESS',
                                   'fulfillmentLineItems': {'nodes': nodes}}]}}}
-        if 'shpfyOrderOpenReturns' in query:
+        if 'luumosShopifyOrderOpenReturns' in query:
             return {'data': {'order': {
                 'id': ORDER_GID, 'name': '#SHPFTEST',
                 'returns': {'nodes': self.open_returns}}}}
-        if 'shpfyOrderRefunds' in query:
+        if 'luumosShopifyOrderRefunds' in query:
             return {'data': {'order': {
                 'id': ORDER_GID, 'name': '#SHPFTEST', 'refunds': self.order_refunds}}}
         raise AssertionError('unexpected query: %s' % query[:80])
@@ -375,14 +375,14 @@ class _ReturnSyncCase(TransactionCase):
         chf = cls.env.ref('base.CHF')
         chf.active = True
         cls.env.company.currency_id = chf
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Return Sync Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'return-sync-test.myshopify.com',
-            'shpfy_currency_code': cls.env.company.currency_id.name,
+            'luumos_shopify_shop_domain': 'return-sync-test.myshopify.com',
+            'luumos_shopify_currency_code': cls.env.company.currency_id.name,
         })
-        cls.Mapper = cls.env['shpfy.external.id']
-        cls.Line = cls.env['shpfy.return.queue.line']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
+        cls.Line = cls.env['luumos.shopify.return.queue.line']
         cls.partner = cls.env['res.partner'].create({'name': 'Return Customer'})
         cls.shoe = cls.env['product.product'].create({
             'name': 'Fuego Dance Shoe', 'default_code': 'FUEGO-1', 'type': 'consu',
@@ -400,9 +400,9 @@ class _ReturnSyncCase(TransactionCase):
             'name': 'Shopify Payments RS', 'type': 'bank', 'code': 'RSTST',
             'company_id': cls.env.company.id,
         })
-        cls.env['shpfy.payment.gateway'].create({
-            'shpfy_instance_id': cls.instance.id,
-            'shpfy_gateway_code': 'shopify_payments',
+        cls.env['luumos.shopify.payment.gateway'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
+            'luumos_shopify_gateway_code': 'shopify_payments',
             'journal_id': cls.journal.id,
         })
 
@@ -411,10 +411,10 @@ class _ReturnSyncCase(TransactionCase):
     def _order(self, lines=None):
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': ORDER_GID,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': ORDER_GID,
         })
-        self.Mapper._shpfy_set(self.instance, order, 'order', ORDER_GID)
+        self.Mapper._luumos_shopify_set(self.instance, order, 'order', ORDER_GID)
         for vals in (lines or [{'product_id': self.shoe.id, 'product_uom_qty': 1,
                                 'price_unit': 130.0}]):
             self.env['sale.order.line'].create(dict(vals, order_id=order.id))
@@ -426,8 +426,8 @@ class _ReturnSyncCase(TransactionCase):
         ).create({'journal_id': self.journal.id}).action_create_payments()
         # The money-in transaction the refund is charged back to.
         payment = invoice.matched_payment_ids[:1]
-        payment.write({'shpfy_order_id': order.id, 'shpfy_payment_id': SALE_TXN,
-                       'shpfy_instance_id': self.instance.id})
+        payment.write({'luumos_shopify_order_id': order.id, 'luumos_shopify_payment_id': SALE_TXN,
+                       'luumos_shopify_instance_id': self.instance.id})
         return order, invoice
 
     def _credit_line(self, order, product, price, return_gid, rli_gid, qty=1):
@@ -436,8 +436,8 @@ class _ReturnSyncCase(TransactionCase):
             'product_id': product.id,
             'product_uom_qty': -qty,
             'price_unit': price,
-            'shpfy_return_id': return_gid,
-            'shpfy_return_line_id': rli_gid,
+            'luumos_shopify_return_id': return_gid,
+            'luumos_shopify_return_line_id': rli_gid,
         })
 
     def _credit_note(self, order):
@@ -463,17 +463,17 @@ class _ReturnSyncCase(TransactionCase):
             }) for sol in negatives],
         })
         note.action_post()
-        note.shpfy_order_id = order.id
+        note.luumos_shopify_order_id = order.id
         return note
 
     def _run(self, line, **fake_kwargs):
         fake = _FakeReturnClient(**fake_kwargs)
-        self.patch(type(self.instance), '_shpfy_get_client', lambda inst: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda inst: fake)
         return line._process_outbound(), fake
 
     def _run_raises(self, line, **fake_kwargs):
         fake = _FakeReturnClient(**fake_kwargs)
-        self.patch(type(self.instance), '_shpfy_get_client', lambda inst: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda inst: fake)
         with self.assertRaises(ShopifyAPIError) as caught:
             line._process_outbound()
         return caught.exception, fake
@@ -484,13 +484,13 @@ class _ReturnSyncCase(TransactionCase):
         for query, _vars in fake.calls:
             # The exchange names carry the plain ones as a PREFIX, so they
             # have to be tested first.
-            for marker in ('shpfyReturnCreateExchange', 'shpfyReturnProcessExchange',
-                           'shpfyReturnExchangeState', 'shpfyExchangePricing',
-                           'shpfyReturnProcessRefund', 'shpfyReturnClose',
-                           'shpfyReturnCancel', 'shpfyReturnSyncState',
-                           'shpfyOrderRefunds', 'shpfyReturnCreate',
-                           'shpfyOrderFulfillmentLineItems',
-                           'shpfyOrderOpenReturns'):
+            for marker in ('luumosShopifyReturnCreateExchange', 'luumosShopifyReturnProcessExchange',
+                           'luumosShopifyReturnExchangeState', 'luumosShopifyExchangePricing',
+                           'luumosShopifyReturnProcessRefund', 'luumosShopifyReturnClose',
+                           'luumosShopifyReturnCancel', 'luumosShopifyReturnSyncState',
+                           'luumosShopifyOrderRefunds', 'luumosShopifyReturnCreate',
+                           'luumosShopifyOrderFulfillmentLineItems',
+                           'luumosShopifyOrderOpenReturns'):
                 if marker in query:
                     names.append(marker)
                     break
@@ -498,11 +498,11 @@ class _ReturnSyncCase(TransactionCase):
 
     def _raw_line(self, payload, res_model='account.move', res_id=None,
                   external_id=RETURN_A):
-        queue = self.env['shpfy.return.queue'].create({
-            'shpfy_instance_id': self.instance.id, 'trigger_source': 'manual'})
+        queue = self.env['luumos.shopify.return.queue'].create({
+            'luumos_shopify_instance_id': self.instance.id, 'trigger_source': 'manual'})
         return self.Line.create({
-            'shpfy_queue_id': queue.id,
-            'shpfy_instance_id': self.instance.id,
+            'luumos_shopify_queue_id': queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'return',
             'direction': 'outbound',
             'res_model': res_model,
@@ -515,12 +515,12 @@ class _ReturnSyncCase(TransactionCase):
         order, _invoice = self._order()
         self._credit_line(order, self.shoe, 130.0, RETURN_A, RLI_A)
         note = self._credit_note(order)
-        lines, problems = self.Line._shpfy_enqueue_close(self.instance, note)
+        lines, problems = self.Line._luumos_shopify_enqueue_close(self.instance, note)
         return order, note, lines, problems
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyReturnSyncClose(_ReturnSyncCase):
+class TestLuumosShopifyReturnSyncClose(_ReturnSyncCase):
 
     # -- the split --------------------------------------------- #
 
@@ -545,7 +545,7 @@ class TestShpfyReturnSyncClose(_ReturnSyncCase):
         self._credit_line(order, self.smove, 120.0, RETURN_B, RLI_B)
         note = self._credit_note(order)
 
-        lines, problems = self.Line._shpfy_enqueue_close(self.instance, note)
+        lines, problems = self.Line._luumos_shopify_enqueue_close(self.instance, note)
         self.assertEqual(len(lines), 2, 'one queue line per Shopify return')
         self.assertEqual(problems, [])
         by_return = {json.loads(l.payload)['return_gid']: json.loads(l.payload)
@@ -571,7 +571,7 @@ class TestShpfyReturnSyncClose(_ReturnSyncCase):
         })
         note = self._credit_note(order)
 
-        lines, _problems = self.Line._shpfy_enqueue_close(self.instance, note)
+        lines, _problems = self.Line._luumos_shopify_enqueue_close(self.instance, note)
         total = sum(json.loads(l.payload)['amount'] for l in lines)
         self.assertAlmostEqual(total, note.amount_total, places=2,
                                msg='the returns must account for the whole note')
@@ -585,11 +585,11 @@ class TestShpfyReturnSyncClose(_ReturnSyncCase):
         self._credit_line(order, self.shoe, 130.0, RETURN_A, RLI_A)
         self._credit_line(order, self.smove, 120.0, RETURN_B, RLI_B)
         note = self._credit_note(order)
-        lines, _problems = self.Line._shpfy_enqueue_close(self.instance, note)
+        lines, _problems = self.Line._luumos_shopify_enqueue_close(self.instance, note)
         first = lines.filtered(lambda l: json.loads(l.payload)['return_gid'] == RETURN_A)
 
         _result, fake = self._run(first)
-        sent = [v for q, v in fake.calls if 'shpfyReturnProcessRefund' in q][0]
+        sent = [v for q, v in fake.calls if 'luumosShopifyReturnProcessRefund' in q][0]
         amount = float(sent['processInput']['financialTransfer']['issueRefund']
                        ['orderTransactions'][0]['transactionAmount']['amount'])
         self.assertAlmostEqual(amount, 130.0, places=2)
@@ -602,10 +602,10 @@ class TestShpfyReturnSyncClose(_ReturnSyncCase):
         _order, _note, lines, _p = self._one_return_setup()
         _result, fake = self._run(lines)
         ops = self._ops(fake)
-        self.assertIn('shpfyReturnProcessRefund', ops)
-        self.assertIn('shpfyReturnClose', ops)
-        self.assertLess(ops.index('shpfyReturnProcessRefund'),
-                        ops.index('shpfyReturnClose'))
+        self.assertIn('luumosShopifyReturnProcessRefund', ops)
+        self.assertIn('luumosShopifyReturnClose', ops)
+        self.assertLess(ops.index('luumosShopifyReturnProcessRefund'),
+                        ops.index('luumosShopifyReturnClose'))
 
     def test_no_matching_refund_means_the_return_is_not_closed(self):
         """Closing a return whose refund never landed leaves the
@@ -613,22 +613,22 @@ class TestShpfyReturnSyncClose(_ReturnSyncCase):
         _order, _note, lines, _p = self._one_return_setup()
         exc, fake = self._run_raises(lines, process_refunds=[])
         self.assertIn('no refund matching', str(exc))
-        self.assertNotIn('shpfyReturnClose', self._ops(fake))
+        self.assertNotIn('luumosShopifyReturnClose', self._ops(fake))
 
     def test_a_zero_refund_is_not_treated_as_payment(self):
         _order, _note, lines, _p = self._one_return_setup()
         _exc, fake = self._run_raises(
             lines, process_refunds=[_refund_node(REFUND_A, 0.0, txn_amount=0.0)])
-        self.assertNotIn('shpfyReturnClose', self._ops(fake))
+        self.assertNotIn('luumosShopifyReturnClose', self._ops(fake))
 
     # -- the money leg --------------------------------------------------- #
 
     def test_the_refund_is_stamped_on_the_credit_note(self):
         _order, note, lines, _p = self._one_return_setup()
         self._run(lines)
-        self.assertEqual(note.shpfy_refund_id, REFUND_A)
-        self.assertIn(REFUND_A, note._shpfy_refund_gids())
-        self.assertTrue(self.Mapper._shpfy_resolve(self.instance, 'refund', REFUND_A))
+        self.assertEqual(note.luumos_shopify_refund_id, REFUND_A)
+        self.assertIn(REFUND_A, note._luumos_shopify_refund_gids())
+        self.assertTrue(self.Mapper._luumos_shopify_resolve(self.instance, 'refund', REFUND_A))
 
     def test_the_refund_payment_is_registered_so_the_note_is_paid(self):
         """The connector owns the money leg: the returning refunds/create webhook now
@@ -644,20 +644,20 @@ class TestShpfyReturnSyncClose(_ReturnSyncCase):
         Shopify has long closed the return."""
         order, _note, lines, _p = self._one_return_setup()
         negative = order.order_line.filtered(lambda l: l.product_uom_qty < 0)
-        self.assertFalse(negative.shpfy_return_status)
+        self.assertFalse(negative.luumos_shopify_return_status)
         self._run(lines)
-        self.assertEqual(negative.shpfy_return_status, 'CLOSED')
+        self.assertEqual(negative.luumos_shopify_return_status, 'CLOSED')
 
     def test_nothing_is_sent_without_a_parent_transaction(self):
         order, _invoice = self._order()
         self.env['account.payment'].search(
-            [('shpfy_order_id', '=', order.id)]).write({'shpfy_payment_id': False})
+            [('luumos_shopify_order_id', '=', order.id)]).write({'luumos_shopify_payment_id': False})
         self._credit_line(order, self.shoe, 130.0, RETURN_A, RLI_A)
         note = self._credit_note(order)
-        lines, _p = self.Line._shpfy_enqueue_close(self.instance, note)
+        lines, _p = self.Line._luumos_shopify_enqueue_close(self.instance, note)
         exc, fake = self._run_raises(lines)
         self.assertIn('parent transaction', str(exc))
-        self.assertNotIn('shpfyReturnProcessRefund', self._ops(fake))
+        self.assertNotIn('luumosShopifyReturnProcessRefund', self._ops(fake))
 
     # -- an unpaid order closes without money ----------------------------- #
 
@@ -665,10 +665,10 @@ class TestShpfyReturnSyncClose(_ReturnSyncCase):
         """An invoice order nobody has paid: posted invoice, no payment at all."""
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': ORDER_GID,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': ORDER_GID,
         })
-        self.Mapper._shpfy_set(self.instance, order, 'order', ORDER_GID)
+        self.Mapper._luumos_shopify_set(self.instance, order, 'order', ORDER_GID)
         self.env['sale.order.line'].create({
             'order_id': order.id, 'product_id': self.shoe.id,
             'product_uom_qty': 1, 'price_unit': 130.0, 'tax_id': [(6, 0, [])]})
@@ -677,21 +677,21 @@ class TestShpfyReturnSyncClose(_ReturnSyncCase):
         invoice.action_post()
         self._credit_line(order, self.shoe, 100.0, RETURN_A, RLI_A)
         note = self._credit_note(order)
-        lines, _p = self.Line._shpfy_enqueue_close(self.instance, note)
+        lines, _p = self.Line._luumos_shopify_enqueue_close(self.instance, note)
         return order, invoice, note, lines
 
     def test_an_unpaid_order_is_processed_without_money_and_closed(self):
         order, invoice, note, lines = self._unpaid_setup()
         _result, fake = self._run(lines, received=0.0)
         ops = self._ops(fake)
-        self.assertEqual(ops, ['shpfyReturnSyncState', 'shpfyReturnProcessRefund',
-                               'shpfyReturnClose'])
-        process = [v for q, v in fake.calls if 'shpfyReturnProcessRefund' in q][0]
+        self.assertEqual(ops, ['luumosShopifyReturnSyncState', 'luumosShopifyReturnProcessRefund',
+                               'luumosShopifyReturnClose'])
+        process = [v for q, v in fake.calls if 'luumosShopifyReturnProcessRefund' in q][0]
         self.assertNotIn('financialTransfer', process['processInput'])
         # Stamped, so the refunds webhook adopts it instead of minting a note.
-        self.assertEqual(note.shpfy_refund_id, REFUND_A)
+        self.assertEqual(note.luumos_shopify_refund_id, REFUND_A)
         negative = order.order_line.filtered(lambda l: l.product_uom_qty < 0)
-        self.assertEqual(negative.shpfy_return_status, 'CLOSED')
+        self.assertEqual(negative.luumos_shopify_return_status, 'CLOSED')
 
     def test_an_unpaid_close_applies_the_note_to_the_open_invoice(self):
         _order, invoice, note, lines = self._unpaid_setup()
@@ -709,21 +709,21 @@ class TestShpfyReturnSyncClose(_ReturnSyncCase):
         _order, _invoice, note, lines = self._unpaid_setup()
         exc, fake = self._run_raises(lines, received=50.0)
         self.assertIn('parent transaction', str(exc))
-        self.assertNotIn('shpfyReturnProcessRefund', self._ops(fake))
-        self.assertFalse(note.shpfy_refund_id)
+        self.assertNotIn('luumosShopifyReturnProcessRefund', self._ops(fake))
+        self.assertFalse(note.luumos_shopify_refund_id)
 
     def test_an_unknown_received_amount_still_refuses(self):
         _order, _invoice, _note, lines = self._unpaid_setup()
         exc, fake = self._run_raises(lines)
         self.assertIn('parent transaction', str(exc))
-        self.assertNotIn('shpfyReturnProcessRefund', self._ops(fake))
+        self.assertNotIn('luumosShopifyReturnProcessRefund', self._ops(fake))
 
     def test_an_exchange_on_an_unpaid_order_is_never_processed_without_money(self):
         _order, _invoice, note, lines = self._unpaid_setup()
         exc, fake = self._run_raises(lines, received=0.0, state_exchange=True)
         self.assertIn('is an exchange', str(exc))
-        self.assertNotIn('shpfyReturnProcessRefund', self._ops(fake))
-        self.assertFalse(note.shpfy_refund_id)
+        self.assertNotIn('luumosShopifyReturnProcessRefund', self._ops(fake))
+        self.assertFalse(note.luumos_shopify_refund_id)
 
     def test_a_rejected_moneyless_process_does_not_close(self):
         _order, _invoice, note, lines = self._unpaid_setup()
@@ -731,15 +731,15 @@ class TestShpfyReturnSyncClose(_ReturnSyncCase):
             lines, received=0.0,
             process_errors=[{'field': ['returnLineItems'], 'message': 'nope'}])
         self.assertIn('unpaid order', str(exc))
-        self.assertNotIn('shpfyReturnClose', self._ops(fake))
-        self.assertFalse(note.shpfy_refund_id)
+        self.assertNotIn('luumosShopifyReturnClose', self._ops(fake))
+        self.assertFalse(note.luumos_shopify_refund_id)
 
     def test_a_paid_order_never_takes_the_moneyless_path(self):
         """A parent transaction exists: the money leg runs exactly as before,
         whatever the received amount says."""
         _order, _note, lines, _p = self._one_return_setup()
         _result, fake = self._run(lines, received=0.0)
-        process = [v for q, v in fake.calls if 'shpfyReturnProcessRefund' in q][0]
+        process = [v for q, v in fake.calls if 'luumosShopifyReturnProcessRefund' in q][0]
         self.assertIn('financialTransfer', process['processInput'])
 
     # -- never twice, and recover the orphan ----------------------------- #
@@ -752,21 +752,21 @@ class TestShpfyReturnSyncClose(_ReturnSyncCase):
         exc, fake = self._run_raises(lines, state_exchange=True)
         self.assertIn('is an exchange', str(exc))
         ops = self._ops(fake)
-        self.assertNotIn('shpfyReturnProcessRefund', ops)
-        self.assertNotIn('shpfyReturnClose', ops)
+        self.assertNotIn('luumosShopifyReturnProcessRefund', ops)
+        self.assertNotIn('luumosShopifyReturnClose', ops)
 
     def test_a_return_shopify_already_closed_is_not_refunded_again(self):
         _order, note, lines, _p = self._one_return_setup()
         _result, fake = self._run(lines, status='CLOSED')
-        self.assertNotIn('shpfyReturnProcessRefund', self._ops(fake))
-        self.assertFalse(note.shpfy_refund_id)
+        self.assertNotIn('luumosShopifyReturnProcessRefund', self._ops(fake))
+        self.assertFalse(note.luumos_shopify_refund_id)
 
     def test_a_replay_after_a_successful_close_sends_no_second_refund(self):
         _order, _note, lines, _p = self._one_return_setup()
         self._run(lines)
         # Shopify now reports the return CLOSED, which is what a replay sees.
         _result, fake = self._run(lines, status='CLOSED')
-        self.assertNotIn('shpfyReturnProcessRefund', self._ops(fake))
+        self.assertNotIn('luumosShopifyReturnProcessRefund', self._ops(fake))
 
     def test_an_orphan_refund_is_recovered_when_process_reports_an_error(self):
         """returnProcess can commit the refund and THEN reject its own
@@ -779,22 +779,22 @@ class TestShpfyReturnSyncClose(_ReturnSyncCase):
                              'message': 'Return line item was not found.'}],
             process_refunds=[],
             order_refunds=[_refund_node(REFUND_B, amount)])
-        self.assertEqual(note.shpfy_refund_id, REFUND_B)
-        self.assertIn('shpfyReturnClose', self._ops(fake))
+        self.assertEqual(note.luumos_shopify_refund_id, REFUND_B)
+        self.assertIn('luumosShopifyReturnClose', self._ops(fake))
 
     def test_an_orphan_refund_owned_by_a_sibling_note_is_not_claimed(self):
         order, note, lines, _p = self._one_return_setup()
         # A second credit note on the same order already owns that refund.
         sibling = note.copy()
-        sibling.write({'shpfy_refund_id': REFUND_B, 'shpfy_order_id': order.id})
+        sibling.write({'luumos_shopify_refund_id': REFUND_B, 'luumos_shopify_order_id': order.id})
         exc, fake = self._run_raises(
             lines,
             process_errors=[{'message': 'Return line item was not found.'}],
             process_refunds=[],
             order_refunds=[_refund_node(REFUND_B, note.amount_total)])
         self.assertIn('failed', str(exc))
-        self.assertFalse(note.shpfy_refund_id)
-        self.assertNotIn('shpfyReturnClose', self._ops(fake))
+        self.assertFalse(note.luumos_shopify_refund_id)
+        self.assertNotIn('luumosShopifyReturnClose', self._ops(fake))
 
     # -- close failure after the money moved ----------------------------- #
 
@@ -805,10 +805,10 @@ class TestShpfyReturnSyncClose(_ReturnSyncCase):
         result, _fake = self._run(
             lines, close_ok=False,
             close_errors=[{'message': 'Return could not be closed.'}])
-        self.assertEqual(note.shpfy_refund_id, REFUND_A, 'the stamp must survive')
+        self.assertEqual(note.luumos_shopify_refund_id, REFUND_A, 'the stamp must survive')
         self.assertIn('returnClose failed', result['summary'])
         finish = self.Line.search([
-            ('shpfy_instance_id', '=', self.instance.id),
+            ('luumos_shopify_instance_id', '=', self.instance.id),
             ('payload', 'like', '"finish"')])
         self.assertTrue(finish, 'a Finish line must be queued to close it later')
 
@@ -822,7 +822,7 @@ class TestShpfyReturnSyncClose(_ReturnSyncCase):
             'product_uom_qty': -1, 'price_unit': 25.0,
         })
         note = self._credit_note(order)
-        lines, problems = self.Line._shpfy_enqueue_close(self.instance, note)
+        lines, problems = self.Line._luumos_shopify_enqueue_close(self.instance, note)
         self.assertEqual(len(lines), 1)
         self.assertTrue(any('proration' in p for p in problems), problems)
         self.assertFalse(any('PRODUCT lines' in p for p in problems), problems)
@@ -839,7 +839,7 @@ class TestShpfyReturnSyncClose(_ReturnSyncCase):
             'product_uom_qty': -1, 'price_unit': 120.0,
         })
         note = self._credit_note(order)
-        _lines, problems = self.Line._shpfy_enqueue_close(self.instance, note)
+        _lines, problems = self.Line._luumos_shopify_enqueue_close(self.instance, note)
         blob = ' '.join(problems)
         self.assertIn('PRODUCT lines', blob)
         self.assertIn('SMOVE Sneaker', blob)
@@ -858,20 +858,20 @@ class TestShpfyReturnSyncClose(_ReturnSyncCase):
         refund['totalRefundedSet']['shopMoney'] = {
             'amount': '999.99', 'currencyCode': 'XXX'}
         _result, fake = self._run(lines, process_refunds=[refund])
-        self.assertEqual(note.shpfy_refund_id, REFUND_A)
-        self.assertIn('shpfyReturnClose', self._ops(fake))
+        self.assertEqual(note.luumos_shopify_refund_id, REFUND_A)
+        self.assertIn('luumosShopifyReturnClose', self._ops(fake))
 
     def test_a_refund_still_reading_zero_matches_on_its_transactions(self):
         """totalRefundedSet reads 0.00 until the gateway settles."""
         _order, note, lines, _p = self._one_return_setup()
         refund = _refund_node(REFUND_A, note.amount_total, total=0.0)
         _result, fake = self._run(lines, process_refunds=[refund])
-        self.assertEqual(note.shpfy_refund_id, REFUND_A)
-        self.assertIn('shpfyReturnClose', self._ops(fake))
+        self.assertEqual(note.luumos_shopify_refund_id, REFUND_A)
+        self.assertIn('luumosShopifyReturnClose', self._ops(fake))
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyReturnSyncSplitRefund(_ReturnSyncCase):
+class TestLuumosShopifyReturnSyncSplitRefund(_ReturnSyncCase):
     """One refund split across the order's payments.
 
     Policy: every part goes back where it came from, gift card and
@@ -882,7 +882,7 @@ class TestShpfyReturnSyncSplitRefund(_ReturnSyncCase):
 
     @staticmethod
     def _sent(fake):
-        process = [v for q, v in fake.calls if 'shpfyReturnProcessRefund' in q][0]
+        process = [v for q, v in fake.calls if 'luumosShopifyReturnProcessRefund' in q][0]
         return [(p['parentId'], float(p['transactionAmount']['amount']))
                 for p in process['processInput']['financialTransfer']
                 ['issueRefund']['orderTransactions']]
@@ -894,15 +894,15 @@ class TestShpfyReturnSyncSplitRefund(_ReturnSyncCase):
             _txn(PAYPAL_TXN, 'SALE', 90.0, gateway='paypal'),
         ])
         self.assertEqual(self._sent(fake), [(PAYPAL_TXN, 90.0), (GIFT_TXN, 40.0)])
-        self.assertIn('shpfyReturnClose', self._ops(fake))
-        self.assertEqual(note.shpfy_refund_id, REFUND_A)
+        self.assertIn('luumosShopifyReturnClose', self._ops(fake))
+        self.assertEqual(note.luumos_shopify_refund_id, REFUND_A)
 
     def test_a_gift_card_only_order_is_refunded_to_the_gift_card(self):
         _order, note, lines, _p = self._one_return_setup()
         _result, fake = self._run(lines, transactions=[
             _txn(GIFT_TXN, 'SALE', 140.0, gateway='gift_card')])
         self.assertEqual(self._sent(fake), [(GIFT_TXN, 130.0)])
-        self.assertEqual(note.shpfy_refund_id, REFUND_A)
+        self.assertEqual(note.luumos_shopify_refund_id, REFUND_A)
 
     def test_one_covering_cash_payment_still_takes_it_all(self):
         _order, _note, lines, _p = self._one_return_setup()
@@ -921,8 +921,8 @@ class TestShpfyReturnSyncSplitRefund(_ReturnSyncCase):
                  gateway='paypal', parent=PAYPAL_TXN),
         ])
         self.assertIn('50.00 short', str(exc))
-        self.assertNotIn('shpfyReturnProcessRefund', self._ops(fake))
-        self.assertFalse(note.shpfy_refund_id)
+        self.assertNotIn('luumosShopifyReturnProcessRefund', self._ops(fake))
+        self.assertFalse(note.luumos_shopify_refund_id)
 
     def test_a_failed_earlier_refund_does_not_count(self):
         _order, _note, lines, _p = self._one_return_setup()
@@ -950,10 +950,10 @@ class TestShpfyReturnSyncSplitRefund(_ReturnSyncCase):
     def test_an_unpaid_order_still_closes_without_money(self):
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': ORDER_GID,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': ORDER_GID,
         })
-        self.Mapper._shpfy_set(self.instance, order, 'order', ORDER_GID)
+        self.Mapper._luumos_shopify_set(self.instance, order, 'order', ORDER_GID)
         self.env['sale.order.line'].create({
             'order_id': order.id, 'product_id': self.shoe.id,
             'product_uom_qty': 1, 'price_unit': 130.0, 'tax_id': [(6, 0, [])]})
@@ -961,11 +961,11 @@ class TestShpfyReturnSyncSplitRefund(_ReturnSyncCase):
         order._create_invoices().action_post()
         self._credit_line(order, self.shoe, 100.0, RETURN_A, RLI_A)
         note = self._credit_note(order)
-        lines, _p = self.Line._shpfy_enqueue_close(self.instance, note)
+        lines, _p = self.Line._luumos_shopify_enqueue_close(self.instance, note)
         _result, fake = self._run(lines, received=0.0, transactions=[])
-        process = [v for q, v in fake.calls if 'shpfyReturnProcessRefund' in q][0]
+        process = [v for q, v in fake.calls if 'luumosShopifyReturnProcessRefund' in q][0]
         self.assertNotIn('financialTransfer', process['processInput'])
-        self.assertIn('shpfyReturnClose', self._ops(fake))
+        self.assertIn('luumosShopifyReturnClose', self._ops(fake))
 
     def test_a_split_refund_matches_on_the_sum_of_its_transactions(self):
         """While the gateways settle, totalRefundedSet reads 0.00 and no
@@ -977,12 +977,12 @@ class TestShpfyReturnSyncSplitRefund(_ReturnSyncCase):
             _txn('gid://shopify/OrderTransaction/6602', 'REFUND', 40.0,
                  gateway='gift_card'),
         ]
-        self.assertTrue(lines._shpfy_refund_matches(node, 130.0, 'CHF'))
-        self.assertFalse(lines._shpfy_refund_matches(node, 131.0, 'CHF'))
+        self.assertTrue(lines._luumos_shopify_refund_matches(node, 130.0, 'CHF'))
+        self.assertFalse(lines._luumos_shopify_refund_matches(node, 131.0, 'CHF'))
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyReturnSyncExtraRefunds(_ReturnSyncCase):
+class TestLuumosShopifyReturnSyncExtraRefunds(_ReturnSyncCase):
     """The second refund of a split close, which the id map cannot hold."""
 
     def _two_return_note(self):
@@ -993,7 +993,7 @@ class TestShpfyReturnSyncExtraRefunds(_ReturnSyncCase):
         self._credit_line(order, self.shoe, 130.0, RETURN_A, RLI_A)
         self._credit_line(order, self.smove, 120.0, RETURN_B, RLI_B)
         note = self._credit_note(order)
-        lines, _p = self.Line._shpfy_enqueue_close(self.instance, note)
+        lines, _p = self.Line._luumos_shopify_enqueue_close(self.instance, note)
         return order, note, lines
 
     def test_the_second_refund_is_recorded_beside_the_first(self):
@@ -1002,10 +1002,10 @@ class TestShpfyReturnSyncExtraRefunds(_ReturnSyncCase):
             fake = _FakeReturnClient(process_refunds=[_refund_node(
                 [REFUND_A, REFUND_B][index],
                 json.loads(line.payload)['amount'])])
-            self.patch(type(self.instance), '_shpfy_get_client', lambda inst, f=fake: f)
+            self.patch(type(self.instance), '_luumos_shopify_get_client', lambda inst, f=fake: f)
             line._process_outbound()
-        self.assertEqual(note._shpfy_refund_gids(), {REFUND_A, REFUND_B})
-        self.assertTrue(note.shpfy_extra_refund_ids)
+        self.assertEqual(note._luumos_shopify_refund_gids(), {REFUND_A, REFUND_B})
+        self.assertTrue(note.luumos_shopify_extra_refund_ids)
 
     def test_both_refunds_together_settle_the_credit_note(self):
         _order, note, lines = self._two_return_note()
@@ -1013,7 +1013,7 @@ class TestShpfyReturnSyncExtraRefunds(_ReturnSyncCase):
             fake = _FakeReturnClient(process_refunds=[_refund_node(
                 [REFUND_A, REFUND_B][index],
                 json.loads(line.payload)['amount'])])
-            self.patch(type(self.instance), '_shpfy_get_client', lambda inst, f=fake: f)
+            self.patch(type(self.instance), '_luumos_shopify_get_client', lambda inst, f=fake: f)
             line._process_outbound()
         note.invalidate_recordset(['payment_state', 'amount_residual'])
         self.assertIn(note.payment_state, ('paid', 'in_payment'))
@@ -1026,14 +1026,14 @@ class TestShpfyReturnSyncExtraRefunds(_ReturnSyncCase):
             fake = _FakeReturnClient(process_refunds=[_refund_node(
                 [REFUND_A, REFUND_B][index],
                 json.loads(line.payload)['amount'])])
-            self.patch(type(self.instance), '_shpfy_get_client', lambda inst, f=fake: f)
+            self.patch(type(self.instance), '_luumos_shopify_get_client', lambda inst, f=fake: f)
             line._process_outbound()
         before = self.env['account.move'].search_count([('move_type', '=', 'out_refund')])
 
-        refund_line = self.env['shpfy.refund.queue.line'].create({
-            'shpfy_queue_id': self.env['shpfy.refund.queue'].create({
-                'shpfy_instance_id': self.instance.id}).id,
-            'shpfy_instance_id': self.instance.id,
+        refund_line = self.env['luumos.shopify.refund.queue.line'].create({
+            'luumos_shopify_queue_id': self.env['luumos.shopify.refund.queue'].create({
+                'luumos_shopify_instance_id': self.instance.id}).id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'refund',
             'direction': 'inbound',
             'external_id': REFUND_B,
@@ -1047,13 +1047,13 @@ class TestShpfyReturnSyncExtraRefunds(_ReturnSyncCase):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyReturnSyncCancelAndFinish(_ReturnSyncCase):
+class TestLuumosShopifyReturnSyncCancelAndFinish(_ReturnSyncCase):
 
     def test_cancel_sends_return_cancel_and_accepts_only_canceled(self):
         line = self._raw_line({'type': 'cancel', 'return_gid': RETURN_A},
                               res_model='sale.order', res_id=None)
         result, fake = self._run(line)
-        self.assertIn('shpfyReturnCancel', self._ops(fake))
+        self.assertIn('luumosShopifyReturnCancel', self._ops(fake))
         self.assertIn('Cancelled Shopify return', result['summary'])
 
     def test_cancel_refuses_a_status_other_than_canceled(self):
@@ -1066,12 +1066,12 @@ class TestShpfyReturnSyncCancelAndFinish(_ReturnSyncCase):
         line = self._raw_line({'type': 'cancel', 'return_gid': RETURN_A})
         exc, fake = self._run_raises(line, status='CLOSED')
         self.assertIn('CLOSED', str(exc))
-        self.assertNotIn('shpfyReturnCancel', self._ops(fake))
+        self.assertNotIn('luumosShopifyReturnCancel', self._ops(fake))
 
     def test_cancel_is_idempotent_on_an_already_cancelled_return(self):
         line = self._raw_line({'type': 'cancel', 'return_gid': RETURN_A})
         result, fake = self._run(line, status='CANCELED')
-        self.assertNotIn('shpfyReturnCancel', self._ops(fake))
+        self.assertNotIn('luumosShopifyReturnCancel', self._ops(fake))
         self.assertIn('already cancelled', result['summary'])
 
     def test_finish_closes_the_return_without_touching_money(self):
@@ -1079,8 +1079,8 @@ class TestShpfyReturnSyncCancelAndFinish(_ReturnSyncCase):
                                'reason': 'timeout'})
         result, fake = self._run(line)
         ops = self._ops(fake)
-        self.assertIn('shpfyReturnClose', ops)
-        self.assertNotIn('shpfyReturnProcessRefund', ops)
+        self.assertIn('luumosShopifyReturnClose', ops)
+        self.assertNotIn('luumosShopifyReturnProcessRefund', ops)
         self.assertIn('Closed Shopify return', result['summary'])
 
     def test_finish_retries_when_the_close_still_fails(self):
@@ -1101,7 +1101,7 @@ class TestShpfyReturnSyncCancelAndFinish(_ReturnSyncCase):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyReturnSyncCreate(_ReturnSyncCase):
+class TestLuumosShopifyReturnSyncCreate(_ReturnSyncCase):
     """Odoo raised the return; Shopify has to be told.
 
     ``returnCreate`` is the one mutation here that cannot be replayed: every
@@ -1115,7 +1115,7 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
         """A confirmed, invoiced order whose lines carry their LineItem GIDs."""
         order, invoice = self._order(lines=lines)
         for sol, line_gid in zip(order.order_line, (LI_A, LI_B)):
-            sol.shpfy_line_id = line_gid
+            sol.luumos_shopify_line_id = line_gid
         return order, invoice
 
     def _returned(self, order, product=None, price=130.0, qty=1, origin=None,
@@ -1128,9 +1128,9 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
             'product_id': (product or self.shoe).id,
             'product_uom_qty': -qty,
             'price_unit': price,
-            'shpfy_return_origin_line_id': origin.id,
-            'shpfy_return_reason': reason,
-            'shpfy_return_note': note or False,
+            'luumos_shopify_return_origin_line_id': origin.id,
+            'luumos_shopify_return_reason': reason,
+            'luumos_shopify_return_note': note or False,
         })
 
     def _return_picking(self, order, sale_lines):
@@ -1159,7 +1159,7 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
         order, _invoice = self._sold()
         negative = self._returned(order, **kwargs)
         picking = self._return_picking(order, negative) if with_picking else None
-        line, problems = self.Line._shpfy_enqueue_create(
+        line, problems = self.Line._luumos_shopify_enqueue_create(
             self.instance, negative, picking=picking)
         return order, negative, picking, line, problems
 
@@ -1172,7 +1172,7 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
         self.assertEqual(problems, [])
         _result, fake = self._run(line)
         self.assertEqual(self._ops(fake),
-                         ['shpfyOrderFulfillmentLineItems', 'shpfyReturnCreate'])
+                         ['luumosShopifyOrderFulfillmentLineItems', 'luumosShopifyReturnCreate'])
         sent = fake.calls[-1][1]['returnInput']
         self.assertEqual(sent['orderId'], ORDER_GID)
         self.assertEqual(sent['returnLineItems'], [{
@@ -1194,7 +1194,7 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
         of an empty field was rejected — 'Could not coerce value false to
         String' — on every return with a free-text reason."""
         _order, negative, _picking, line, _p = self._create_setup()
-        self.assertFalse(negative.shpfy_return_note)
+        self.assertFalse(negative.luumos_shopify_return_note)
         _result, fake = self._run(line)
         sent = fake.calls[-1][1]['returnInput']['returnLineItems'][0]
         self.assertIs(type(sent['returnReasonNote']), str)
@@ -1215,7 +1215,7 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
     def test_a_shipping_fee_is_sent_when_there_is_one(self):
         order, _invoice = self._sold()
         negative = self._returned(order)
-        line, _problems = self.Line._shpfy_enqueue_create(
+        line, _problems = self.Line._luumos_shopify_enqueue_create(
             self.instance, negative, return_shipping_fee=9.9)
         _result, fake = self._run(line)
         self.assertEqual(
@@ -1227,9 +1227,9 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
     def test_the_new_return_ids_land_on_the_credit_lines(self):
         _order, negative, _picking, line, _p = self._create_setup()
         self._run(line)
-        self.assertEqual(negative.shpfy_return_id, RETURN_A)
-        self.assertEqual(negative.shpfy_return_line_id, RLI_A)
-        self.assertEqual(negative.shpfy_return_status, 'OPEN')
+        self.assertEqual(negative.luumos_shopify_return_id, RETURN_A)
+        self.assertEqual(negative.luumos_shopify_return_line_id, RLI_A)
+        self.assertEqual(negative.luumos_shopify_return_status, 'OPEN')
 
     def test_the_picking_is_mapped_so_the_returns_webhook_cannot_duplicate_it(self):
         """The inbound return queue dedups ONLY on this map. Without it the
@@ -1237,17 +1237,17 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
         transfer for the return we just asked it to make."""
         _order, _negative, picking, line, _p = self._create_setup()
         self._run(line)
-        self.assertEqual(picking.shpfy_return_id, RETURN_A)
+        self.assertEqual(picking.luumos_shopify_return_id, RETURN_A)
         self.assertEqual(
-            self.Mapper._shpfy_resolve(self.instance, 'return', RETURN_A), picking)
+            self.Mapper._luumos_shopify_resolve(self.instance, 'return', RETURN_A), picking)
 
     def test_the_receiving_move_gets_the_return_line_id(self):
         _order, negative, picking, line, _p = self._create_setup()
         self._run(line)
         move = picking.move_ids[:1]
-        self.assertEqual(move.shpfy_return_line_id, RLI_A)
-        self.assertEqual(move.shpfy_return_sale_line_id,
-                         negative.shpfy_return_origin_line_id)
+        self.assertEqual(move.luumos_shopify_return_line_id, RLI_A)
+        self.assertEqual(move.luumos_shopify_return_sale_line_id,
+                         negative.luumos_shopify_return_origin_line_id)
 
     def test_a_stamping_failure_reports_trouble_instead_of_raising(self):
         """Raising would roll the savepoint back — including the only record
@@ -1258,7 +1258,7 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
         def _boom(*args, **kwargs):
             raise ValueError('stamping blew up')
 
-        self.patch(type(self.Line), '_shpfy_stamp_created_return', _boom)
+        self.patch(type(self.Line), '_luumos_shopify_stamp_created_return', _boom)
         result, _fake = self._run(line)
         self.assertIn('stamping the ids onto Odoo failed', result['summary'])
 
@@ -1278,7 +1278,7 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
         customer was never refunded. The create stamps the GIDs and queues
         the close itself."""
         self._active()
-        self.instance.shpfy_return_sync_outbound = True
+        self.instance.luumos_shopify_return_sync_outbound = True
         order, _negative, _picking, line, _p = self._create_setup()
         note = self._credit_note(order)
         self.assertFalse(self._close_lines_of(note))
@@ -1295,24 +1295,24 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
         self.assertFalse(self._close_lines_of(note))
 
     def test_a_fresh_note_shows_the_close_button_once_the_return_exists(self):
-        """shpfy_instance_id is stamped only when the refund is recorded, so
+        """luumos_shopify_instance_id is stamped only when the refund is recorded, so
         keying the button on it hid it on exactly the notes that need it."""
         self._active()
         order, _negative, _picking, line, _p = self._create_setup()
         note = self._credit_note(order)
-        self.assertFalse(note.shpfy_instance_id)
-        self.assertFalse(note.shpfy_can_close_return)
+        self.assertFalse(note.luumos_shopify_instance_id)
+        self.assertFalse(note.luumos_shopify_can_close_return)
         self._run(line)
-        note.invalidate_recordset(['shpfy_can_close_return'])
-        self.assertTrue(note.shpfy_can_close_return)
+        note.invalidate_recordset(['luumos_shopify_can_close_return'])
+        self.assertTrue(note.luumos_shopify_can_close_return)
 
     # -- never twice ---------------------------------------------------- #
 
     def test_a_line_already_returned_on_shopify_is_never_sent_again(self):
         _order, negative, _picking, line, _p = self._create_setup()
-        negative.write({'shpfy_return_id': RETURN_B, 'shpfy_return_line_id': RLI_B})
+        negative.write({'luumos_shopify_return_id': RETURN_B, 'luumos_shopify_return_line_id': RLI_B})
         _result, fake = self._run(line)
-        self.assertNotIn('shpfyReturnCreate', self._ops(fake))
+        self.assertNotIn('luumosShopifyReturnCreate', self._ops(fake))
 
     def test_a_half_stamped_batch_refuses_rather_than_splitting_the_return(self):
         """The race the enqueue-time filter cannot catch: the batch was clean
@@ -1326,26 +1326,26 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
         ])
         first = self._returned(order)
         second = self._returned(order, product=self.smove, price=120.0)
-        line, _problems = self.Line._shpfy_enqueue_create(
+        line, _problems = self.Line._luumos_shopify_enqueue_create(
             self.instance, first | second)
-        second.write({'shpfy_return_id': RETURN_B, 'shpfy_return_line_id': RLI_B})
+        second.write({'luumos_shopify_return_id': RETURN_B, 'luumos_shopify_return_line_id': RLI_B})
         exc, fake = self._run_raises(line)
         self.assertIn('already returned on Shopify', str(exc))
-        self.assertNotIn('shpfyReturnCreate', self._ops(fake))
+        self.assertNotIn('luumosShopifyReturnCreate', self._ops(fake))
 
     def test_enqueue_skips_a_line_shopify_already_returned_and_says_so(self):
         order, _invoice = self._sold()
         negative = self._returned(order)
-        negative.write({'shpfy_return_id': RETURN_B, 'shpfy_return_line_id': RLI_B})
-        line, problems = self.Line._shpfy_enqueue_create(self.instance, negative)
+        negative.write({'luumos_shopify_return_id': RETURN_B, 'luumos_shopify_return_line_id': RLI_B})
+        line, problems = self.Line._luumos_shopify_enqueue_create(self.instance, negative)
         self.assertFalse(line)
         self.assertTrue(any('Already returned' in p for p in problems), problems)
 
     def test_a_second_press_of_the_same_batch_dedups(self):
         order, _invoice = self._sold()
         negative = self._returned(order)
-        first, _p = self.Line._shpfy_enqueue_create(self.instance, negative)
-        again, _p = self.Line._shpfy_enqueue_create(self.instance, negative)
+        first, _p = self.Line._luumos_shopify_enqueue_create(self.instance, negative)
+        again, _p = self.Line._luumos_shopify_enqueue_create(self.instance, negative)
         self.assertEqual(first, again)
 
     def test_a_different_batch_on_the_same_order_gets_its_own_line(self):
@@ -1356,8 +1356,8 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
             {'product_id': self.shoe.id, 'product_uom_qty': 1, 'price_unit': 130.0},
             {'product_id': self.smove.id, 'product_uom_qty': 1, 'price_unit': 120.0},
         ])
-        first, _p = self.Line._shpfy_enqueue_create(self.instance, self._returned(order))
-        second, _p = self.Line._shpfy_enqueue_create(
+        first, _p = self.Line._luumos_shopify_enqueue_create(self.instance, self._returned(order))
+        second, _p = self.Line._luumos_shopify_enqueue_create(
             self.instance, self._returned(order, product=self.smove, price=120.0))
         self.assertTrue(first and second)
         self.assertNotEqual(first, second)
@@ -1367,11 +1367,11 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
     def test_a_line_not_linked_to_what_it_was_sold_on_names_that(self):
         order, _invoice = self._sold()
         negative = self._returned(order)
-        negative.shpfy_return_origin_line_id.shpfy_line_id = False
-        line, _p = self.Line._shpfy_enqueue_create(self.instance, negative)
+        negative.luumos_shopify_return_origin_line_id.luumos_shopify_line_id = False
+        line, _p = self.Line._luumos_shopify_enqueue_create(self.instance, negative)
         exc, fake = self._run_raises(line)
         self.assertIn('not linked back to the line it was sold on', str(exc))
-        self.assertNotIn('shpfyReturnCreate', self._ops(fake))
+        self.assertNotIn('luumosShopifyReturnCreate', self._ops(fake))
 
     def test_an_order_shopify_never_fulfilled_names_that_instead(self):
         """One vague message for both would hide the one that matters —
@@ -1379,7 +1379,7 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
         _order, _neg, _picking, line, _p = self._create_setup()
         exc, fake = self._run_raises(line, fulfillment_map={})
         self.assertIn('no fulfillment line item', str(exc))
-        self.assertNotIn('shpfyReturnCreate', self._ops(fake))
+        self.assertNotIn('luumosShopifyReturnCreate', self._ops(fake))
 
     # -- the return a returns app already made --------------------------- #
 
@@ -1394,10 +1394,10 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
             create_errors=[{'field': ['returnLineItems'],
                             'message': 'Invalid quantity for return line item.'}],
             open_returns=[_created_return(RETURN_B, [(RLI_B, FLI_A, 1)])])
-        self.assertIn('shpfyOrderOpenReturns', self._ops(fake))
-        self.assertEqual(negative.shpfy_return_id, RETURN_B)
-        self.assertEqual(negative.shpfy_return_line_id, RLI_B)
-        self.assertEqual(picking.shpfy_return_id, RETURN_B)
+        self.assertIn('luumosShopifyOrderOpenReturns', self._ops(fake))
+        self.assertEqual(negative.luumos_shopify_return_id, RETURN_B)
+        self.assertEqual(negative.luumos_shopify_return_line_id, RLI_B)
+        self.assertEqual(picking.luumos_shopify_return_id, RETURN_B)
         self.assertIn('adopted its ids', result['summary'])
 
     def test_adoption_needs_every_line_matched_or_the_line_fails(self):
@@ -1409,14 +1409,14 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
         ])
         first = self._returned(order)
         second = self._returned(order, product=self.smove, price=120.0)
-        line, _p = self.Line._shpfy_enqueue_create(self.instance, first | second)
+        line, _p = self.Line._luumos_shopify_enqueue_create(self.instance, first | second)
         exc, _fake = self._run_raises(
             line,
             create_errors=[{'message': 'Invalid quantity for return line item.'}],
             open_returns=[_created_return(RETURN_B, [(RLI_B, FLI_A, 1)])])
         self.assertIn('failed and Shopify created no return', str(exc))
-        self.assertFalse(first.shpfy_return_line_id)
-        self.assertFalse(second.shpfy_return_line_id)
+        self.assertFalse(first.luumos_shopify_return_line_id)
+        self.assertFalse(second.luumos_shopify_return_line_id)
 
     def test_a_closed_return_is_never_adopted(self):
         _order, negative, _picking, line, _p = self._create_setup()
@@ -1426,15 +1426,15 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
             open_returns=[_created_return(RETURN_B, [(RLI_B, FLI_A, 1)],
                                           status='CLOSED')])
         self.assertIn('failed and Shopify created no return', str(exc))
-        self.assertFalse(negative.shpfy_return_id)
+        self.assertFalse(negative.luumos_shopify_return_id)
 
     def test_any_other_user_error_fails_without_adopting(self):
         _order, negative, _picking, line, _p = self._create_setup()
         exc, fake = self._run_raises(
             line, create_errors=[{'message': 'Return line item was not found.'}])
-        self.assertNotIn('shpfyOrderOpenReturns', self._ops(fake))
+        self.assertNotIn('luumosShopifyOrderOpenReturns', self._ops(fake))
         self.assertIn('Return line item was not found', str(exc))
-        self.assertFalse(negative.shpfy_return_id)
+        self.assertFalse(negative.luumos_shopify_return_id)
 
 
     # -- returns carrying a bare numeric ``shopify_line_id`` copy --------- #
@@ -1455,7 +1455,7 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
             'product_uom_qty': -qty,
             'price_unit': price,
             'shopify_line_id': legacy_id,
-            'shpfy_return_reason': 'SIZE_TOO_SMALL',
+            'luumos_shopify_return_reason': 'SIZE_TOO_SMALL',
         })
 
     def test_a_migrated_return_line_finds_its_origin_through_the_legacy_copy(self):
@@ -1464,8 +1464,8 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
         self._require_legacy_column()
         order, _invoice = self._sold()
         negative = self._migrated(order, LI_A.rsplit('/', 1)[-1])
-        self.assertFalse(negative.shpfy_return_origin_line_id)
-        line, problems = self.Line._shpfy_enqueue_create(self.instance, negative)
+        self.assertFalse(negative.luumos_shopify_return_origin_line_id)
+        line, problems = self.Line._luumos_shopify_enqueue_create(self.instance, negative)
         self.assertEqual(problems, [])
         _result, fake = self._run(line)
         self.assertEqual(fake.calls[-1][1]['returnInput']['returnLineItems'], [{
@@ -1480,23 +1480,23 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
         order, _invoice = self._sold()
         negative = self._migrated(order, LI_A.rsplit('/', 1)[-1])
         picking = self._return_picking(order, negative)
-        line, _p = self.Line._shpfy_enqueue_create(
+        line, _p = self.Line._luumos_shopify_enqueue_create(
             self.instance, negative, picking=picking)
         self._run(line)
-        self.assertEqual(negative.shpfy_return_id, RETURN_A)
-        self.assertEqual(negative.shpfy_return_line_id, RLI_A)
+        self.assertEqual(negative.luumos_shopify_return_id, RETURN_A)
+        self.assertEqual(negative.luumos_shopify_return_line_id, RLI_A)
         move = picking.move_ids[:1]
-        self.assertEqual(move.shpfy_return_line_id, RLI_A)
-        self.assertEqual(move.shpfy_return_sale_line_id, order.order_line[:1])
+        self.assertEqual(move.luumos_shopify_return_line_id, RLI_A)
+        self.assertEqual(move.luumos_shopify_return_sale_line_id, order.order_line[:1])
 
     def test_a_migrated_line_also_matches_on_ept_s_own_column(self):
         """The positive line need not have been through the GID backfill
         for the PAIRING to be readable — only for the payload."""
         self._require_legacy_column()
         order, _invoice = self._sold()
-        order.order_line[:1].write({'shpfy_line_id': False, 'shopify_line_id': '5001'})
+        order.order_line[:1].write({'luumos_shopify_line_id': False, 'shopify_line_id': '5001'})
         negative = self._migrated(order, '5001')
-        self.assertEqual(negative._shpfy_return_origin(), order.order_line[:1])
+        self.assertEqual(negative._luumos_shopify_return_origin(), order.order_line[:1])
 
     def test_a_legacy_id_on_a_different_product_is_not_an_origin(self):
         """The same column can hold OTHER id spaces — ShippingLine ids on
@@ -1508,7 +1508,7 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
             {'product_id': self.smove.id, 'product_uom_qty': 1, 'price_unit': 120.0},
         ])
         negative = self._migrated(order, LI_B.rsplit('/', 1)[-1])
-        self.assertFalse(negative._shpfy_return_origin())
+        self.assertFalse(negative._luumos_shopify_return_origin())
 
     def test_two_candidates_resolve_to_nothing_rather_than_the_wrong_one(self):
         """A wrong id is worse than a blank one: where the copy really is
@@ -1520,11 +1520,11 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
         ])
         order.order_line.write({'shopify_line_id': '5001'})
         negative = self._migrated(order, '5001')
-        self.assertFalse(negative._shpfy_return_origin())
-        line, _p = self.Line._shpfy_enqueue_create(self.instance, negative)
+        self.assertFalse(negative._luumos_shopify_return_origin())
+        line, _p = self.Line._luumos_shopify_enqueue_create(self.instance, negative)
         exc, fake = self._run_raises(line)
         self.assertIn('not linked back to the line it was sold on', str(exc))
-        self.assertNotIn('shpfyReturnCreate', self._ops(fake))
+        self.assertNotIn('luumosShopifyReturnCreate', self._ops(fake))
 
     def test_the_native_link_is_never_overruled_by_a_legacy_copy(self):
         self._require_legacy_column()
@@ -1534,14 +1534,14 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
         ])
         negative = self._returned(order)
         negative.shopify_line_id = LI_B.rsplit('/', 1)[-1]
-        self.assertEqual(negative._shpfy_return_origin(), order.order_line[:1])
+        self.assertEqual(negative._luumos_shopify_return_origin(), order.order_line[:1])
 
     def test_a_positive_line_never_resolves_an_origin_of_its_own(self):
         """The id sits on BOTH rows; only the sign tells them apart."""
         self._require_legacy_column()
         order, _invoice = self._sold()
         order.order_line[:1].shopify_line_id = '5001'
-        self.assertFalse(order.order_line[:1]._shpfy_return_origin())
+        self.assertFalse(order.order_line[:1]._luumos_shopify_return_origin())
 
     def test_a_migrated_line_can_also_adopt_the_return_shopify_already_has(self):
         """The return already exists on Shopify, so the
@@ -1550,18 +1550,18 @@ class TestShpfyReturnSyncCreate(_ReturnSyncCase):
         order, _invoice = self._sold()
         negative = self._migrated(order, LI_A.rsplit('/', 1)[-1])
         picking = self._return_picking(order, negative)
-        line, _p = self.Line._shpfy_enqueue_create(
+        line, _p = self.Line._luumos_shopify_enqueue_create(
             self.instance, negative, picking=picking)
         result, _fake = self._run(
             line,
             create_errors=[{'message': 'Invalid quantity for return line item.'}],
             open_returns=[_created_return(RETURN_B, [(RLI_B, FLI_A, 1)])])
-        self.assertEqual(negative.shpfy_return_line_id, RLI_B)
+        self.assertEqual(negative.luumos_shopify_return_line_id, RLI_B)
         self.assertIn('adopted its ids', result['summary'])
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyReturnSyncExchange(_ReturnSyncCase):
+class TestLuumosShopifyReturnSyncExchange(_ReturnSyncCase):
     """Goods for goods, and no money moves.
 
     An exchange is a ``create`` that also carries ``exchangeLineItems`` and then
@@ -1576,7 +1576,7 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.Mapper._shpfy_set(cls.instance, cls.smove, 'variant', VARIANT_SMOVE)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.smove, 'variant', VARIANT_SMOVE)
         # The replacement is priced BY MARKET and the market follows the
         # delivery country, so an exchange cannot be built without one.
         cls.partner.country_id = cls.env.ref('base.ch')
@@ -1605,7 +1605,7 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
     def _sold(self, lines=None):
         order, invoice = self._order(lines=lines)
         for sol, line_gid in zip(order.order_line, (LI_A, LI_B)):
-            sol.shpfy_line_id = line_gid
+            sol.luumos_shopify_line_id = line_gid
         return order, invoice
 
     def _returned(self, order, product=None, price=130.0, qty=1):
@@ -1616,8 +1616,8 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
             'product_id': (product or self.shoe).id,
             'product_uom_qty': -qty,
             'price_unit': price,
-            'shpfy_return_origin_line_id': origin.id,
-            'shpfy_return_reason': 'SIZE_TOO_SMALL',
+            'luumos_shopify_return_origin_line_id': origin.id,
+            'luumos_shopify_return_reason': 'SIZE_TOO_SMALL',
         })
 
     def _return_picking(self, order, sale_lines):
@@ -1657,18 +1657,18 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
             early = self._line({
                 'order_id': order.id, 'product_id': self.discount.id,
                 'product_uom_qty': 1, 'price_unit': -discount,
-                'shpfy_exchange_return_picking_id': picking.id if tag_discount else False,
+                'luumos_shopify_exchange_return_picking_id': picking.id if tag_discount else False,
             })
         product_line = self._line({
             'order_id': order.id, 'product_id': self.smove.id,
             'product_uom_qty': 1, 'price_unit': price,
-            'shpfy_exchange_return_picking_id': picking.id,
+            'luumos_shopify_exchange_return_picking_id': picking.id,
         })
         if discount and adjacent:
             self._line({
                 'order_id': order.id, 'product_id': self.discount.id,
                 'product_uom_qty': 1, 'price_unit': -discount,
-                'shpfy_exchange_return_picking_id': picking.id if tag_discount else False,
+                'luumos_shopify_exchange_return_picking_id': picking.id if tag_discount else False,
             })
         return product_line, early
 
@@ -1678,13 +1678,13 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         picking = self._return_picking(order, negative)
         replacement, _early = self._replacement(
             order, picking, price=price, discount=discount, **kwargs)
-        line, problems = self.Line._shpfy_enqueue_exchange(
+        line, problems = self.Line._luumos_shopify_enqueue_exchange(
             self.instance, negative, picking=picking)
         return order, negative, picking, replacement, line, problems
 
     def _finish_lines(self, kind):
         return self.Line.search([
-            ('shpfy_instance_id', '=', self.instance.id),
+            ('luumos_shopify_instance_id', '=', self.instance.id),
             ('payload', 'like', '"%s"' % kind)])
 
     # -- what goes out -------------------------------------------------- #
@@ -1694,10 +1694,10 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         self.assertEqual(problems, [])
         _result, fake = self._run(line)
         self.assertEqual(self._ops(fake)[:3], [
-            'shpfyOrderFulfillmentLineItems', 'shpfyExchangePricing',
-            'shpfyReturnCreateExchange'])
+            'luumosShopifyOrderFulfillmentLineItems', 'luumosShopifyExchangePricing',
+            'luumosShopifyReturnCreateExchange'])
         sent = [call for call in fake.calls
-                if 'shpfyReturnCreateExchange' in call[0]][0][1]['returnInput']
+                if 'luumosShopifyReturnCreateExchange' in call[0]][0][1]['returnInput']
         self.assertEqual(sent['returnLineItems'][0]['fulfillmentLineItemId'], FLI_A)
         self.assertEqual(sent['exchangeLineItems'],
                          [{'variantId': VARIANT_SMOVE, 'quantity': 1}])
@@ -1707,7 +1707,7 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         and anything extra would be money the shopper is not owed."""
         _o, _n, _p, _r, line, _problems = self._exchange_setup()
         _result, fake = self._run(line)
-        sent = [c for c in fake.calls if 'shpfyReturnCreateExchange' in c[0]][0][1]
+        sent = [c for c in fake.calls if 'luumosShopifyReturnCreateExchange' in c[0]][0][1]
         self.assertNotIn('appliedDiscount',
                          sent['returnInput']['exchangeLineItems'][0])
 
@@ -1717,7 +1717,7 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         are billed a discount they were already granted."""
         _o, _n, _p, _r, line, _problems = self._exchange_setup(discount=11.4)
         _result, fake = self._run(line)
-        sent = [c for c in fake.calls if 'shpfyReturnCreateExchange' in c[0]][0][1]
+        sent = [c for c in fake.calls if 'luumosShopifyReturnCreateExchange' in c[0]][0][1]
         applied = sent['returnInput']['exchangeLineItems'][0]['appliedDiscount']
         # A fixed 2dp STRING: no float repr (11.399999999999999) may reach
         # Shopify.
@@ -1731,7 +1731,7 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         _o, _n, _p, _r, line, _problems = self._exchange_setup(
             discount=5.0, adjacent=False)
         result, fake = self._run(line)
-        sent = [c for c in fake.calls if 'shpfyReturnCreateExchange' in c[0]][0][1]
+        sent = [c for c in fake.calls if 'luumosShopifyReturnCreateExchange' in c[0]][0][1]
         self.assertEqual(
             sent['returnInput']['exchangeLineItems'][0]['appliedDiscount'][
                 'value']['amount']['amount'], '5.00')
@@ -1741,7 +1741,7 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         _o, _n, _p, _r, line, _problems = self._exchange_setup(
             discount=5.0, tag_discount=False)
         _result, fake = self._run(line)
-        sent = [c for c in fake.calls if 'shpfyReturnCreateExchange' in c[0]][0][1]
+        sent = [c for c in fake.calls if 'luumosShopifyReturnCreateExchange' in c[0]][0][1]
         self.assertNotIn('appliedDiscount',
                          sent['returnInput']['exchangeLineItems'][0])
 
@@ -1753,7 +1753,7 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         payout on a swap."""
         _o, _n, _p, _r, line, _problems = self._exchange_setup(discount=-5.0)
         result, fake = self._run(line)
-        sent = [c for c in fake.calls if 'shpfyReturnCreateExchange' in c[0]][0][1]
+        sent = [c for c in fake.calls if 'luumosShopifyReturnCreateExchange' in c[0]][0][1]
         self.assertNotIn('appliedDiscount',
                          sent['returnInput']['exchangeLineItems'][0])
         self.assertIn('residual credit', result['summary'])
@@ -1764,8 +1764,8 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         self.env['ir.config_parameter'].sudo().set_param(DISCOUNT_PARAM, 'none')
         _o, _n, _p, _r, line, _problems = self._exchange_setup(discount=11.4)
         _result, fake = self._run(line)
-        self.assertNotIn('shpfyExchangePricing', self._ops(fake))
-        sent = [c for c in fake.calls if 'shpfyReturnCreateExchange' in c[0]][0][1]
+        self.assertNotIn('luumosShopifyExchangePricing', self._ops(fake))
+        sent = [c for c in fake.calls if 'luumosShopifyReturnCreateExchange' in c[0]][0][1]
         self.assertNotIn('appliedDiscount',
                          sent['returnInput']['exchangeLineItems'][0])
 
@@ -1776,7 +1776,7 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         self.env['ir.config_parameter'].sudo().set_param(DISCOUNT_PARAM, 'full')
         _o, _n, _p, _r, line, _problems = self._exchange_setup()
         _result, fake = self._run(line)
-        sent = [c for c in fake.calls if 'shpfyReturnCreateExchange' in c[0]][0][1]
+        sent = [c for c in fake.calls if 'luumosShopifyReturnCreateExchange' in c[0]][0][1]
         self.assertEqual(
             sent['returnInput']['exchangeLineItems'][0]['appliedDiscount'][
                 'value'], {'percentage': 100.0})
@@ -1785,7 +1785,7 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         """Guessing which of `none` and `full` was meant would be guessing with
         the shopper's money."""
         self.env['ir.config_parameter'].sudo().set_param(DISCOUNT_PARAM, 'compputed')
-        self.assertEqual(self.Line._shpfy_exchange_discount_mode(), 'computed')
+        self.assertEqual(self.Line._luumos_shopify_exchange_discount_mode(), 'computed')
 
     # -- refusing BEFORE anything is sent ------------------------------- #
 
@@ -1801,31 +1801,31 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         self._line({
             'order_id': order.id, 'product_id': unmapped.id,
             'product_uom_qty': 1, 'price_unit': 130.0,
-            'shpfy_exchange_return_picking_id': picking.id})
-        line, _p = self.Line._shpfy_enqueue_exchange(
+            'luumos_shopify_exchange_return_picking_id': picking.id})
+        line, _p = self.Line._luumos_shopify_enqueue_exchange(
             self.instance, negative, picking=picking)
         exc, fake = self._run_raises(line)
         self.assertIn('no Shopify variant is mapped', str(exc))
-        self.assertNotIn('shpfyReturnCreateExchange', self._ops(fake))
+        self.assertNotIn('luumosShopifyReturnCreateExchange', self._ops(fake))
 
     def test_no_replacement_line_at_all_refuses(self):
         order, _invoice = self._sold()
         negative = self._returned(order)
         picking = self._return_picking(order, negative)
-        line, _p = self.Line._shpfy_enqueue_exchange(
+        line, _p = self.Line._luumos_shopify_enqueue_exchange(
             self.instance, negative, picking=picking)
         exc, fake = self._run_raises(line)
         self.assertIn('no replacement sale order line', str(exc))
-        self.assertNotIn('shpfyReturnCreateExchange', self._ops(fake))
+        self.assertNotIn('luumosShopifyReturnCreateExchange', self._ops(fake))
 
     def test_a_tagged_line_with_nothing_to_ship_is_skipped(self):
         """``quantity`` is ``Int!`` and the goods coming BACK travel as
         returnLineItems. Sending a negative one would be rejected after the
         rest of the payload was already accepted."""
         _o, negative, picking, _r, line, _problems = self._exchange_setup()
-        negative.shpfy_exchange_return_picking_id = picking
+        negative.luumos_shopify_exchange_return_picking_id = picking
         _result, fake = self._run(line)
-        sent = [c for c in fake.calls if 'shpfyReturnCreateExchange' in c[0]][0][1]
+        sent = [c for c in fake.calls if 'luumosShopifyReturnCreateExchange' in c[0]][0][1]
         self.assertEqual(sent['returnInput']['exchangeLineItems'],
                          [{'variantId': VARIANT_SMOVE, 'quantity': 1}])
 
@@ -1836,7 +1836,7 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         exc, fake = self._run_raises(line, pricing={VARIANT_SMOVE: 125.0})
         self.assertIn('does not list the replacement at Odoo', str(exc))
         self.assertIn('Odoo 130.00 vs Shopify 125.00', str(exc))
-        self.assertNotIn('shpfyReturnCreateExchange', self._ops(fake))
+        self.assertNotIn('luumosShopifyReturnCreateExchange', self._ops(fake))
 
     def test_a_presentment_currency_odoo_does_not_price_in_refuses(self):
         """An EUR order on a CHF store. Sending CHF figures as EUR leaves
@@ -1859,37 +1859,37 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         self.partner.country_id = False
         exc, fake = self._run_raises(line)
         self.assertIn('carries no country', str(exc))
-        self.assertNotIn('shpfyExchangePricing', self._ops(fake))
+        self.assertNotIn('luumosShopifyExchangePricing', self._ops(fake))
 
     def test_the_replay_guard_covers_the_exchange_too(self):
         _o, negative, _p, _r, line, _problems = self._exchange_setup()
-        negative.write({'shpfy_return_id': RETURN_B, 'shpfy_return_line_id': RLI_B})
+        negative.write({'luumos_shopify_return_id': RETURN_B, 'luumos_shopify_return_line_id': RLI_B})
         result, fake = self._run(line)
         self.assertIn('already carries a Shopify return line', result['summary'])
-        self.assertNotIn('shpfyReturnCreateExchange', self._ops(fake))
+        self.assertNotIn('luumosShopifyReturnCreateExchange', self._ops(fake))
 
     def test_enqueueing_an_exchange_needs_the_return_transfer(self):
         """There is no other link between the goods coming back and the goods
         going out."""
         order, _invoice = self._sold()
         negative = self._returned(order)
-        line, problems = self.Line._shpfy_enqueue_exchange(
+        line, problems = self.Line._luumos_shopify_enqueue_exchange(
             self.instance, negative, picking=None)
         self.assertFalse(line)
         self.assertTrue(any('return transfer' in p for p in problems), problems)
 
     def test_a_bridge_can_add_its_own_exchange_lines(self):
-        """``_shpfy_exchange_replacement_lines`` is an extension point: a
+        """``_luumos_shopify_exchange_replacement_lines`` is an extension point: a
         returns-app bridge adds the lines it tagged its own way."""
         _o, _n, picking, _r, line, _problems = self._exchange_setup()
         Queue = type(self.Line)
-        original = Queue._shpfy_exchange_replacement_lines
+        original = Queue._luumos_shopify_exchange_replacement_lines
         seen = []
 
         def extended(rec, order, pick):
             seen.append(pick)
             return original(rec, order, pick)
-        self.patch(Queue, '_shpfy_exchange_replacement_lines', extended)
+        self.patch(Queue, '_luumos_shopify_exchange_replacement_lines', extended)
         result, _fake = self._run(line)
         self.assertTrue(seen)
         self.assertIn('Created Shopify exchange return', result['summary'])
@@ -1906,9 +1906,9 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
             line,
             create_errors=[{'message': 'Invalid quantity for return line item.'}],
             open_returns=[_created_return(RETURN_B, [(RLI_B, FLI_A, 1)])])
-        self.assertNotIn('shpfyOrderOpenReturns', self._ops(fake))
+        self.assertNotIn('luumosShopifyOrderOpenReturns', self._ops(fake))
         self.assertIn('failed and Shopify created no return', str(exc))
-        self.assertFalse(negative.shpfy_return_id)
+        self.assertFalse(negative.luumos_shopify_return_id)
 
     # -- processing: no money, ever -------------------------------------- #
 
@@ -1918,7 +1918,7 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         _o, _n, _p, _r, line, _problems = self._exchange_setup()
         _result, fake = self._run(line)
         sent = [c for c in fake.calls
-                if 'shpfyReturnProcessExchange' in c[0]][0][1]['processInput']
+                if 'luumosShopifyReturnProcessExchange' in c[0]][0][1]['processInput']
         self.assertNotIn('financialTransfer', sent)
         self.assertEqual(sent['returnLineItems'], [{'id': RLI_A, 'quantity': 1}])
 
@@ -1929,17 +1929,17 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         _o, _n, _p, _r, line, _problems = self._exchange_setup()
         _result, fake = self._run(line)
         sent = [c for c in fake.calls
-                if 'shpfyReturnProcessExchange' in c[0]][0][1]['processInput']
+                if 'luumosShopifyReturnProcessExchange' in c[0]][0][1]['processInput']
         self.assertEqual(sent['exchangeLineItems'],
                          [{'id': ELI_A, 'quantity': 1}])
 
     def test_the_whole_swap_ends_closed(self):
         _o, negative, picking, _r, line, _problems = self._exchange_setup()
         result, fake = self._run(line)
-        self.assertEqual(self._ops(fake)[-1], 'shpfyReturnClose')
+        self.assertEqual(self._ops(fake)[-1], 'luumosShopifyReturnClose')
         self.assertIn('and closed it', result['summary'])
-        self.assertEqual(negative.shpfy_return_id, RETURN_A)
-        self.assertEqual(picking.shpfy_return_id, RETURN_A)
+        self.assertEqual(negative.luumos_shopify_return_id, RETURN_A)
+        self.assertEqual(picking.luumos_shopify_return_id, RETURN_A)
 
     def test_a_refund_that_moved_money_is_an_alarm_and_the_return_stays_open(self):
         _o, _n, _p, _r, line, _problems = self._exchange_setup()
@@ -1952,7 +1952,7 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
                                         'amountSet': {'shopMoney': {
                                             'amount': '130.00'}}}]}}])
         self.assertIn('moved money on an EXCHANGE', result['summary'])
-        self.assertNotIn('shpfyReturnClose', self._ops(fake))
+        self.assertNotIn('luumosShopifyReturnClose', self._ops(fake))
         self.assertFalse(self._finish_lines('exchange_finish'),
                          'a money alarm must never be retried automatically')
 
@@ -1962,19 +1962,19 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         a half-finished return in the shopper's account."""
         _o, _n, _p, _r, line, _problems = self._exchange_setup()
         result, fake = self._run(line)
-        self.assertIn('shpfyReturnClose', self._ops(fake))
+        self.assertIn('luumosShopifyReturnClose', self._ops(fake))
         self.assertNotIn('moved money', result['summary'])
 
     # -- the stamp that keeps the replacement from doubling -------------- #
 
     def test_the_replacement_gets_its_order_line_id_from_the_process_response(self):
-        """The order import dedups on shpfy_line_id. An import that wins the
+        """The order import dedups on luumos_shopify_line_id. An import that wins the
         race leaves a duplicate sale line, a second stock move, a duplicate
         invoice and a doubled order total. The create response cannot
         carry the id — Shopify mints the order line only on release."""
         _o, _n, _p, replacement, line, _problems = self._exchange_setup()
         _result, fake = self._run(line)
-        self.assertEqual(replacement.shpfy_line_id, NEW_LI + '1')
+        self.assertEqual(replacement.luumos_shopify_line_id, NEW_LI + '1')
         self.assertFalse(
             [node for node in fake._exchange_nodes(released=False)
              if node['lineItems']],
@@ -1986,9 +1986,9 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         be replayed, so the only useful thing left is to say so loudly."""
         _o, _n, _p, replacement, line, _problems = self._exchange_setup()
         result, fake = self._run(line, new_line_ids=[])
-        self.assertFalse(replacement.shpfy_line_id)
+        self.assertFalse(replacement.luumos_shopify_line_id)
         self.assertIn('no new order line id came back', result['summary'])
-        self.assertIn('shpfyReturnClose', self._ops(fake))
+        self.assertIn('luumosShopifyReturnClose', self._ops(fake))
 
     def test_a_per_line_reading_of_the_discount_leaves_the_return_open(self):
         """The admin labels appliedDiscount "per unit", the API documents only
@@ -2000,17 +2000,17 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         self._line({
             'order_id': order.id, 'product_id': self.smove.id,
             'product_uom_qty': 2, 'price_unit': 130.0,
-            'shpfy_exchange_return_picking_id': picking.id})
+            'luumos_shopify_exchange_return_picking_id': picking.id})
         self._line({
             'order_id': order.id, 'product_id': self.discount.id,
             'product_uom_qty': 1, 'price_unit': -20.0,
-            'shpfy_exchange_return_picking_id': picking.id})
-        line, _p = self.Line._shpfy_enqueue_exchange(
+            'luumos_shopify_exchange_return_picking_id': picking.id})
+        line, _p = self.Line._luumos_shopify_enqueue_exchange(
             self.instance, negative, picking=picking)
         result, fake = self._run(line, discount_is_per_line=True)
         self.assertIn('Exchange discount arithmetic is off', result['summary'])
         self.assertIn('PER-LINE reading', result['summary'])
-        self.assertNotIn('shpfyReturnClose', self._ops(fake))
+        self.assertNotIn('luumosShopifyReturnClose', self._ops(fake))
 
     # -- the retry lane -------------------------------------------------- #
 
@@ -2022,11 +2022,11 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         result, fake = self._run(
             line, process_exchange_errors=[{'message': 'Return is not processable.'}])
         self.assertIn('returnProcess rejected the exchange', result['summary'])
-        self.assertNotIn('shpfyReturnClose', self._ops(fake))
-        self.assertFalse(replacement.shpfy_line_id,
+        self.assertNotIn('luumosShopifyReturnClose', self._ops(fake))
+        self.assertFalse(replacement.luumos_shopify_line_id,
                          'the create response carries no order line id')
         # The ids survive: they are the only record the return exists.
-        self.assertEqual(negative.shpfy_return_id, RETURN_A)
+        self.assertEqual(negative.luumos_shopify_return_id, RETURN_A)
         retry = self._finish_lines('exchange_finish')
         self.assertTrue(retry, 'the process/close step must be re-queued')
         self.assertEqual(retry.external_id, RETURN_A)
@@ -2037,11 +2037,11 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         retry = self._finish_lines('exchange_finish')
         result, fake = self._run(retry, exchange_seed=[(VARIANT_SMOVE, 1, 0.0)])
         ops = self._ops(fake)
-        self.assertNotIn('shpfyReturnCreateExchange', ops)
-        self.assertEqual(ops, ['shpfyReturnExchangeState',
-                               'shpfyReturnProcessExchange', 'shpfyReturnClose'])
+        self.assertNotIn('luumosShopifyReturnCreateExchange', ops)
+        self.assertEqual(ops, ['luumosShopifyReturnExchangeState',
+                               'luumosShopifyReturnProcessExchange', 'luumosShopifyReturnClose'])
         sent = [c for c in fake.calls
-                if 'shpfyReturnProcessExchange' in c[0]][0][1]['processInput']
+                if 'luumosShopifyReturnProcessExchange' in c[0]][0][1]['processInput']
         self.assertEqual(sent['exchangeLineItems'], [{'id': ELI_A, 'quantity': 1}])
         self.assertNotIn('financialTransfer', sent)
         self.assertIn('Closed Shopify exchange return', result['summary'])
@@ -2057,7 +2057,7 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         _result, fake = self._run(retry, exchange_seed=[(VARIANT_SMOVE, 1, 0.0)],
                                   state_released=True)
         sent = [c for c in fake.calls
-                if 'shpfyReturnProcessExchange' in c[0]][0][1]['processInput']
+                if 'luumosShopifyReturnProcessExchange' in c[0]][0][1]['processInput']
         self.assertNotIn('exchangeLineItems', sent)
 
     def test_the_retry_lane_is_a_no_op_on_a_return_already_closed(self):
@@ -2066,7 +2066,7 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
         retry = self._finish_lines('exchange_finish')
         result, fake = self._run(retry, state_status='CLOSED')
         self.assertIn('is already CLOSED', result['summary'])
-        self.assertEqual(self._ops(fake), ['shpfyReturnExchangeState'])
+        self.assertEqual(self._ops(fake), ['luumosShopifyReturnExchangeState'])
 
     def test_the_retry_lane_raises_so_it_gets_another_attempt(self):
         """Nothing was written that a rollback would destroy — the process step
@@ -2092,7 +2092,7 @@ class TestShpfyReturnSyncExchange(_ReturnSyncCase):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyReturnQueueMerged(_ReturnSyncCase):
+class TestLuumosShopifyReturnQueueMerged(_ReturnSyncCase):
     """One queue carries the whole return leg (18.0.2.71.0).
 
     `Shopify → Queues` used to list "Returns" and "Return Sync" side by side —
@@ -2102,15 +2102,15 @@ class TestShpfyReturnQueueMerged(_ReturnSyncCase):
     """
 
     def _queue(self, trigger_source):
-        return self.env['shpfy.return.queue'].create({
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.return.queue'].create({
+            'luumos_shopify_instance_id': self.instance.id,
             'trigger_source': trigger_source,
         })
 
     def _line(self, direction, trigger_source):
         return self.Line.create({
-            'shpfy_queue_id': self._queue(trigger_source).id,
-            'shpfy_instance_id': self.instance.id,
+            'luumos_shopify_queue_id': self._queue(trigger_source).id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'return',
             'direction': direction,
             'res_model': 'account.move',
@@ -2121,26 +2121,26 @@ class TestShpfyReturnQueueMerged(_ReturnSyncCase):
     def test_one_model_carries_both_directions(self):
         self.assertTrue(hasattr(self.Line, '_process_inbound'))
         self.assertTrue(hasattr(self.Line, '_process_outbound'))
-        self.assertNotIn('shpfy.return.sync.queue', self.env,
+        self.assertNotIn('luumos.shopify.return.sync.queue', self.env,
                          'the retired header model must be gone')
-        self.assertNotIn('shpfy.return.sync.queue.line', self.env,
+        self.assertNotIn('luumos.shopify.return.sync.queue.line', self.env,
                          'the retired line model must be gone')
 
     def test_one_entity_type_one_toggle_one_drain_cron(self):
-        self.assertEqual(self.Line._shpfy_entity_type, 'return')
-        self.assertEqual(self.Line._shpfy_header_model, 'shpfy.return.queue')
-        self.assertEqual(self.Line._shpfy_sync_param,
+        self.assertEqual(self.Line._luumos_shopify_entity_type, 'return')
+        self.assertEqual(self.Line._luumos_shopify_header_model, 'luumos.shopify.return.queue')
+        self.assertEqual(self.Line._luumos_shopify_sync_param,
                          'shopify_connector_by_luumos.sync_return')
-        self.assertEqual(self.Line._shpfy_drain_cron,
-                         'shopify_connector_by_luumos.ir_cron_shpfy_drain_return')
-        self.assertIn('return', SHPFY_READY_SYNCS)
-        self.assertNotIn('return_sync', SHPFY_READY_SYNCS)
-        self.assertNotIn('shpfy.return.sync.queue.line', SHPFY_QUEUE_LINE_MODELS)
-        self.assertIn('shpfy.return.queue.line', SHPFY_QUEUE_LINE_MODELS)
+        self.assertEqual(self.Line._luumos_shopify_drain_cron,
+                         'shopify_connector_by_luumos.ir_cron_luumos_shopify_drain_return')
+        self.assertIn('return', LUUMOS_SHOPIFY_READY_SYNCS)
+        self.assertNotIn('return_sync', LUUMOS_SHOPIFY_READY_SYNCS)
+        self.assertNotIn('luumos.shopify.return.sync.queue.line', LUUMOS_SHOPIFY_QUEUE_LINE_MODELS)
+        self.assertIn('luumos.shopify.return.queue.line', LUUMOS_SHOPIFY_QUEUE_LINE_MODELS)
 
     def test_the_drain_cron_runs_the_merged_queue(self):
-        cron = self.env.ref(self.Line._shpfy_drain_cron)
-        self.assertEqual(cron.model_id.model, 'shpfy.return.queue.line')
+        cron = self.env.ref(self.Line._luumos_shopify_drain_cron)
+        self.assertEqual(cron.model_id.model, 'luumos.shopify.return.queue.line')
 
     def test_an_outbound_outcome_reports_on_the_linked_record(self):
         # Not a manual batch: the mixin's own opt-in would not cover this one,
@@ -2148,12 +2148,12 @@ class TestShpfyReturnQueueMerged(_ReturnSyncCase):
         for source in ('hook', 'cron', 'webhook'):
             with self.subTest(trigger_source=source):
                 self.assertTrue(
-                    self._line('outbound', source)._shpfy_chatter_wanted(),
+                    self._line('outbound', source)._luumos_shopify_chatter_wanted(),
                     'an outbound return outcome belongs on the linked record')
 
     def test_an_imported_return_stays_off_the_record_s_chatter(self):
         for source in ('webhook', 'cron', 'bulk'):
             with self.subTest(trigger_source=source):
                 self.assertFalse(
-                    self._line('inbound', source)._shpfy_chatter_wanted(),
+                    self._line('inbound', source)._luumos_shopify_chatter_wanted(),
                     'a bulk import must not post a note per imported return')

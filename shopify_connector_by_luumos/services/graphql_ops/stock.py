@@ -4,7 +4,7 @@
 Two directions share this module:
 
 * OUTBOUND (Odoo → Shopify) already lives inline in
-  ``shpfy.stock.queue.line._process_outbound`` as ``inventorySetQuantities`` —
+  ``luumos.shopify.stock.queue.line._process_outbound`` as ``inventorySetQuantities`` —
   left there untouched.
 * INBOUND (Shopify → Odoo) needs to read the current ``available`` quantity for
   one inventory item at one location. ``inventory_levels/update`` webhooks are
@@ -21,7 +21,7 @@ Validated against the Shopify Admin GraphQL schema (2026-04) via
 # inbound handler filters `inventoryLevels.edges` by the mapped location GID.
 # Bind $id to the InventoryItem GID (gid://shopify/InventoryItem/<n>).
 INVENTORY_ITEM_HYDRATE = """
-query shpfyInventoryItemById($id: ID!) {
+query luumosShopifyInventoryItemById($id: ID!) {
     inventoryItem(id: $id) {
         id
         sku
@@ -52,7 +52,7 @@ query shpfyInventoryItemById($id: ID!) {
 # InventoryLevel GID. Bind $id to gid://shopify/InventoryLevel/<n>?inventory_item_id=<m>.
 # Used when a webhook hands us the level GID rather than only the item GID.
 INVENTORY_LEVEL_HYDRATE = """
-query shpfyInventoryLevelById($id: ID!) {
+query luumosShopifyInventoryLevelById($id: ID!) {
     inventoryLevel(id: $id) {
         id
         quantities(names: ["available", "on_hand", "committed", "reserved"]) {
@@ -76,7 +76,7 @@ query shpfyInventoryLevelById($id: ID!) {
 # `userErrors` here is a plain `UserError` — it has `field` and `message`, and
 # NO `code`.
 INVENTORY_ACTIVATE = """
-mutation shpfyInventoryActivate(
+mutation luumosShopifyInventoryActivate(
     $inventoryItemId: ID!, $locationId: ID!, $available: Int, $idempotencyKey: String!
 ) {
     inventoryActivate(
@@ -98,7 +98,7 @@ mutation shpfyInventoryActivate(
 # `pageInfo.endCursor` while `hasNextPage`. `item.sku` is only for the operator
 # log line — the match is on the InventoryItem GID.
 LOCATION_INVENTORY_LEVELS = """
-query shpfyLocationInventoryLevels($id: ID!, $cursor: String) {
+query luumosShopifyLocationInventoryLevels($id: ID!, $cursor: String) {
     location(id: $id) {
         id
         name
@@ -122,7 +122,7 @@ query shpfyLocationInventoryLevels($id: ID!, $cursor: String) {
 # the read-only "Compare Stock per Location" report. 100 per page, not
 # 250: the variant per node keeps the page under Shopify's single-query cost.
 LOCATION_INVENTORY_COMPARISON = """
-query shpfyLocationInventoryComparison($id: ID!, $cursor: String) {
+query luumosShopifyLocationInventoryComparison($id: ID!, $cursor: String) {
     location(id: $id) {
         id
         name

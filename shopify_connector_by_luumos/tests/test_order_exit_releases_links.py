@@ -18,17 +18,17 @@ RETURN_GID = 'gid://shopify/Return/4829511834'
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOrderExitReleasesLinks(TransactionCase):
+class TestLuumosShopifyOrderExitReleasesLinks(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Exit Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'exit-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'exit-test.myshopify.com',
         })
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
         cls.partner = cls.env['res.partner'].create({'name': 'Exit Customer'})
 
     def _order(self, name):
@@ -54,19 +54,19 @@ class TestShpfyOrderExitReleasesLinks(TransactionCase):
         """A delivery stamped the way the import stamps a fulfilled order."""
         picking = self._picking(name, order=order)
         picking.write({
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_fulfillment_id': FULFILLMENT_GID,
-            'shpfy_fulfillment_order_id': FULFILLMENT_ORDER_GID,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_fulfillment_id': FULFILLMENT_GID,
+            'luumos_shopify_fulfillment_order_id': FULFILLMENT_ORDER_GID,
         })
-        self.Mapper._shpfy_set(
+        self.Mapper._luumos_shopify_set(
             self.instance, picking, 'fulfillment', FULFILLMENT_GID)
-        self.Mapper._shpfy_set(
+        self.Mapper._luumos_shopify_set(
             self.instance, picking, 'fulfillment_order', FULFILLMENT_ORDER_GID)
         return picking
 
     def _rows(self, picking, external_type):
         return self.Mapper.search([
-            ('shpfy_instance_id', '=', self.instance.id),
+            ('luumos_shopify_instance_id', '=', self.instance.id),
             ('res_model', '=', 'stock.picking'),
             ('res_id', '=', picking.id),
             ('external_type', '=', external_type),
@@ -81,12 +81,12 @@ class TestShpfyOrderExitReleasesLinks(TransactionCase):
         order._action_cancel()
 
         self.assertEqual(order.state, 'cancel')
-        self.assertFalse(picking.shpfy_fulfillment_id)
-        self.assertFalse(picking.shpfy_fulfillment_order_id)
+        self.assertFalse(picking.luumos_shopify_fulfillment_id)
+        self.assertFalse(picking.luumos_shopify_fulfillment_order_id)
         self.assertFalse(self._rows(picking, 'fulfillment'))
         self.assertFalse(self._rows(picking, 'fulfillment_order'))
         self.assertFalse(
-            self.Mapper._shpfy_resolve(
+            self.Mapper._luumos_shopify_resolve(
                 self.instance, 'fulfillment', FULFILLMENT_GID),
             'the Shopify fulfillment is unclaimed again')
 
@@ -97,7 +97,7 @@ class TestShpfyOrderExitReleasesLinks(TransactionCase):
         order.unlink()
 
         self.assertTrue(picking.exists(), 'the delivery outlives the order')
-        self.assertFalse(picking.shpfy_fulfillment_id)
+        self.assertFalse(picking.luumos_shopify_fulfillment_id)
         self.assertFalse(self._rows(picking, 'fulfillment'))
 
     def test_the_reimport_claims_the_freed_fulfillment(self):
@@ -108,13 +108,13 @@ class TestShpfyOrderExitReleasesLinks(TransactionCase):
         order.unlink()
 
         fresh = self._picking('EXIT/OUT/REIMPORT/2', order=self._order('EXIT/SO/2'))
-        row = self.Mapper._shpfy_set(
+        row = self.Mapper._luumos_shopify_set(
             self.instance, fresh, 'fulfillment', FULFILLMENT_GID)
 
         self.assertEqual(row.res_id, fresh.id)
         self.assertEqual(
             self.Mapper.search_count([
-                ('shpfy_instance_id', '=', self.instance.id),
+                ('luumos_shopify_instance_id', '=', self.instance.id),
                 ('external_type', '=', 'fulfillment'),
                 ('external_id', '=', FULFILLMENT_GID),
             ]), 1)
@@ -123,7 +123,7 @@ class TestShpfyOrderExitReleasesLinks(TransactionCase):
         """Nothing re-creates a return link, so it is not released."""
         order = self._order('EXIT/RETURN')
         picking = self._fulfilled('EXIT/IN/RETURN', order)
-        self.Mapper._shpfy_set(self.instance, picking, 'return', RETURN_GID)
+        self.Mapper._luumos_shopify_set(self.instance, picking, 'return', RETURN_GID)
 
         order._action_cancel()
 
@@ -149,14 +149,14 @@ class TestShpfyOrderExitReleasesLinks(TransactionCase):
 
     def test_the_echo_guard_prefers_the_orders_own_delivery(self):
         orphan = self._picking('EXIT/OUT/ORPHAN')
-        orphan.write({'shpfy_fulfillment_id': FULFILLMENT_GID})
-        self.Mapper._shpfy_set(
+        orphan.write({'luumos_shopify_fulfillment_id': FULFILLMENT_GID})
+        self.Mapper._luumos_shopify_set(
             self.instance, orphan, 'fulfillment', FULFILLMENT_GID)
         order = self._order('EXIT/ECHO')
         own = self._picking('EXIT/OUT/ECHO', order=order)
-        own.write({'shpfy_fulfillment_id': FULFILLMENT_GID})
+        own.write({'luumos_shopify_fulfillment_id': FULFILLMENT_GID})
 
-        linked = self.env['shpfy.fulfillment.queue.line']._shpfy_linked_picking(
+        linked = self.env['luumos.shopify.fulfillment.queue.line']._luumos_shopify_linked_picking(
             self.instance, FULFILLMENT_GID, order)
 
         self.assertEqual(linked, own)
@@ -164,11 +164,11 @@ class TestShpfyOrderExitReleasesLinks(TransactionCase):
     def test_an_orphaned_stamp_is_not_an_echo(self):
         """No delivery of this order carries it → the fulfillment is new."""
         orphan = self._picking('EXIT/OUT/ORPHAN2')
-        orphan.write({'shpfy_fulfillment_id': FULFILLMENT_GID})
-        self.Mapper._shpfy_set(
+        orphan.write({'luumos_shopify_fulfillment_id': FULFILLMENT_GID})
+        self.Mapper._luumos_shopify_set(
             self.instance, orphan, 'fulfillment', FULFILLMENT_GID)
 
-        linked = self.env['shpfy.fulfillment.queue.line']._shpfy_linked_picking(
+        linked = self.env['luumos.shopify.fulfillment.queue.line']._luumos_shopify_linked_picking(
             self.instance, FULFILLMENT_GID, self._order('EXIT/ECHO2'))
 
         self.assertFalse(linked)
@@ -178,7 +178,7 @@ class TestShpfyOrderExitReleasesLinks(TransactionCase):
         other = self._order('EXIT/OTHER')
         held = self._fulfilled('EXIT/OUT/OTHER', other)
 
-        linked = self.env['shpfy.fulfillment.queue.line']._shpfy_linked_picking(
+        linked = self.env['luumos.shopify.fulfillment.queue.line']._luumos_shopify_linked_picking(
             self.instance, FULFILLMENT_GID, self._order('EXIT/ECHO3'))
 
         self.assertEqual(linked, held)

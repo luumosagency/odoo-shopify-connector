@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Unit tests for the fulfillment outbound handler + split.
 
-No network: the instance's ``_shpfy_get_client`` is patched to a fake client
+No network: the instance's ``_luumos_shopify_get_client`` is patched to a fake client
 whose ``execute`` dispatches on the query string (fulfillment-orders fetch vs
 ``fulfillmentCreateV2`` vs ``fulfillmentOrderSplit``) and returns canned Admin
 GraphQL responses. We assert the business rules:
@@ -9,7 +9,7 @@ GraphQL responses. We assert the business rules:
 * a validated picking produces one ``fulfillmentCreateV2`` whose
   ``lineItemsByFulfillmentOrder`` targets the matched FulfillmentOrderLineItem,
 * tracking (number/url/company) is built from the picking's carrier,
-* the fulfillment GID is written to the picking + ``shpfy.external.id``,
+* the fulfillment GID is written to the picking + ``luumos.shopify.external.id``,
 * a partial picking only fulfils the shipped quantity (capped at remaining),
 * a picking with no Shopify order mapping is a clean no-op (never raises),
 * userErrors dead-letter the line,
@@ -17,7 +17,7 @@ GraphQL responses. We assert the business rules:
   rewrites the backorder's fulfillment-order GID,
 * the backorder path: two pickings on one order build two disjoint
   fulfillments, each scoped to its own subset (the split falls out per-picking),
-* ``action_shpfy_merge_fulfillment_orders`` folds two un-shipped deliveries'
+* ``action_luumos_shopify_merge_fulfillment_orders`` folds two un-shipped deliveries'
   fulfillment orders into one via ``fulfillmentOrderMerge`` and repoints them,
 * merge is refused (``UserError``, no call) once any delivery is already
   fulfilled — a Fulfillment is immutable and cannot be merged on Shopify,
@@ -171,27 +171,27 @@ def _split_response():
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyFulfillment(TransactionCase):
+class TestLuumosShopifyFulfillment(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Fulfillment Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'fulfillment-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'fulfillment-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
         # Enable the fulfillment sync flag so the enqueue hook would fire.
         cls.env['ir.config_parameter'].sudo().set_param(
             'shopify_connector_by_luumos.sync_fulfillment', '1')
 
-        cls.queue = cls.env['shpfy.fulfillment.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.fulfillment.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
 
         # Product + mapped variant.
         cls.product = cls.env['product.product'].create({
@@ -199,13 +199,13 @@ class TestShpfyFulfillment(TransactionCase):
             'default_code': 'FF-SKU-1',
             'type': 'consu',
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product, 'variant', VARIANT_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product, 'variant', VARIANT_GID)
         cls.product2 = cls.env['product.product'].create({
             'name': 'Fulfil Test Widget 2',
             'default_code': 'FF-SKU-2',
             'type': 'consu',
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
 
         # Carrier with a Shopify override name + tracking template.
         cls.carrier_product = cls.env['product.product'].create({
@@ -215,7 +215,7 @@ class TestShpfyFulfillment(TransactionCase):
             'name': 'DHL Odoo',
             'delivery_type': 'fixed',
             'product_id': cls.carrier_product.id,
-            'shpfy_carrier_name': 'DHL',
+            'luumos_shopify_carrier_name': 'DHL',
         })
 
         cls.partner = cls.env['res.partner'].create({'name': 'Fulfil Customer'})
@@ -225,11 +225,11 @@ class TestShpfyFulfillment(TransactionCase):
     def _make_order(self, mapped=True):
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
+            'luumos_shopify_instance_id': self.instance.id,
         })
         if mapped:
-            order.shpfy_external_id = ORDER_GID
-            self.Mapper._shpfy_set(self.instance, order, 'order', ORDER_GID)
+            order.luumos_shopify_external_id = ORDER_GID
+            self.Mapper._luumos_shopify_set(self.instance, order, 'order', ORDER_GID)
         return order
 
     def _make_picking(self, order, qty=2, done=True, with_tracking=True, product=None):
@@ -262,9 +262,9 @@ class TestShpfyFulfillment(TransactionCase):
         return picking, move
 
     def _make_line(self, picking):
-        return self.env['shpfy.fulfillment.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.fulfillment.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'fulfillment',
             'direction': 'outbound',
             'res_model': 'stock.picking',
@@ -272,7 +272,7 @@ class TestShpfyFulfillment(TransactionCase):
         })
 
     def _patch_client(self, client):
-        self.patch(type(self.instance), '_shpfy_get_client', lambda _self: client)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda _self: client)
 
     # -- tests ---------------------------------------------------------- #
 
@@ -287,10 +287,10 @@ class TestShpfyFulfillment(TransactionCase):
 
         self.assertIn('actual_cost', result)
         # Fulfillment GID written back to picking + mapping.
-        self.assertEqual(picking.shpfy_fulfillment_id, FULFILLMENT_GID)
-        self.assertEqual(picking.shpfy_fulfillment_order_id, FO_GID)
+        self.assertEqual(picking.luumos_shopify_fulfillment_id, FULFILLMENT_GID)
+        self.assertEqual(picking.luumos_shopify_fulfillment_order_id, FO_GID)
         self.assertEqual(
-            self.Mapper._shpfy_resolve(self.instance, 'fulfillment', FULFILLMENT_GID),
+            self.Mapper._luumos_shopify_resolve(self.instance, 'fulfillment', FULFILLMENT_GID),
             picking)
 
         # Inspect the create call variables.
@@ -308,7 +308,7 @@ class TestShpfyFulfillment(TransactionCase):
 
     def test_the_customer_gets_the_shipping_email_by_default(self):
         """Fulfillments notify the customer by default (notifyCustomer=True)."""
-        self.assertTrue(self.instance.shpfy_notify_customer)
+        self.assertTrue(self.instance.luumos_shopify_notify_customer)
         order = self._make_order()
         picking, _move = self._make_picking(order, qty=2)
         line = self._make_line(picking)
@@ -321,7 +321,7 @@ class TestShpfyFulfillment(TransactionCase):
         self.assertIs(fulfillment['notifyCustomer'], True)
 
     def test_the_shipping_email_can_be_switched_off(self):
-        self.instance.shpfy_notify_customer = False
+        self.instance.luumos_shopify_notify_customer = False
         order = self._make_order()
         picking, _move = self._make_picking(order, qty=2)
         line = self._make_line(picking)
@@ -359,14 +359,14 @@ class TestShpfyFulfillment(TransactionCase):
         result = line._process_outbound()
 
         self.assertEqual(result['actual_cost'], 0)
-        self.assertFalse(picking.shpfy_fulfillment_id)
+        self.assertFalse(picking.luumos_shopify_fulfillment_id)
         # No GraphQL call was made at all (order gid resolved to False first).
         self.assertEqual(client.calls, [])
 
     def test_already_fulfilled_is_skipped(self):
         order = self._make_order()
         picking, _move = self._make_picking(order, qty=2)
-        picking.shpfy_fulfillment_id = 'gid://shopify/Fulfillment/existing'
+        picking.luumos_shopify_fulfillment_id = 'gid://shopify/Fulfillment/existing'
         line = self._make_line(picking)
         client = _FakeClient(_fo_response(), _create_response())
         self._patch_client(client)
@@ -387,7 +387,7 @@ class TestShpfyFulfillment(TransactionCase):
 
         with self.assertRaises(Exception):
             line._process_outbound()
-        self.assertFalse(picking.shpfy_fulfillment_id)
+        self.assertFalse(picking.luumos_shopify_fulfillment_id)
 
     def test_no_matching_fo_line_skips(self):
         """A move whose variant isn't among the FO lines → nothing fulfilled."""
@@ -405,7 +405,7 @@ class TestShpfyFulfillment(TransactionCase):
         result = line._process_outbound()
 
         # FO fetched (cost 5) but no create posted.
-        self.assertFalse(picking.shpfy_fulfillment_id)
+        self.assertFalse(picking.luumos_shopify_fulfillment_id)
         self.assertNotIn(FULFILLMENT_CREATE, [q for q, _v in client.calls])
 
     def test_action_split_transfer_mirrors_shopify(self):
@@ -413,8 +413,8 @@ class TestShpfyFulfillment(TransactionCase):
         order = self._make_order()
         # Un-validated picking with FO GID set, demand 3, done 1 → split.
         picking, move = self._make_picking(order, qty=3, done=False)
-        picking.shpfy_fulfillment_order_id = FO_GID
-        picking.shpfy_instance_id = self.instance.id
+        picking.luumos_shopify_fulfillment_order_id = FO_GID
+        picking.luumos_shopify_instance_id = self.instance.id
         picking.action_confirm()
         move.quantity = 1  # ship 1 of 3 → the rest goes to a backorder
         move.picked = True
@@ -428,10 +428,10 @@ class TestShpfyFulfillment(TransactionCase):
 
         backorder = picking.backorder_ids
         self.assertTrue(backorder, 'a backorder was created')
-        self.assertEqual(backorder.shpfy_fulfillment_order_id, REMAINING_FO_GID,
+        self.assertEqual(backorder.luumos_shopify_fulfillment_order_id, REMAINING_FO_GID,
                          'backorder rewritten to the remaining fulfillment order')
         self.assertEqual(
-            self.Mapper._shpfy_resolve(self.instance, 'fulfillment_order', REMAINING_FO_GID),
+            self.Mapper._luumos_shopify_resolve(self.instance, 'fulfillment_order', REMAINING_FO_GID),
             backorder)
         # The split mutation was actually called.
         self.assertIn(FULFILLMENT_ORDER_SPLIT, [q for q, _v in client.calls])
@@ -460,7 +460,7 @@ class TestShpfyFulfillment(TransactionCase):
             create1['lineItemsByFulfillmentOrder'][0]['fulfillmentOrderLineItems'],
             [{'id': FOLI_GID, 'quantity': 2}],
             'first picking fulfils only its own 2 units (a subset, not the order)')
-        self.assertEqual(picking1.shpfy_fulfillment_id, FULFILLMENT_GID)
+        self.assertEqual(picking1.luumos_shopify_fulfillment_id, FULFILLMENT_GID)
 
         # Second (backorder) delivery ships the remaining 3. The FO now owes 3.
         picking2, _m2 = self._make_picking(order, qty=3)
@@ -477,8 +477,8 @@ class TestShpfyFulfillment(TransactionCase):
             'backorder picking fulfils only the remaining 3 units — its own subset')
         # A DISTINCT second fulfillment — the split is represented by two
         # fulfillments, not one fulfillment covering the whole order.
-        self.assertEqual(picking2.shpfy_fulfillment_id, FULFILLMENT_GID_2)
-        self.assertNotEqual(picking1.shpfy_fulfillment_id, picking2.shpfy_fulfillment_id)
+        self.assertEqual(picking2.luumos_shopify_fulfillment_id, FULFILLMENT_GID_2)
+        self.assertNotEqual(picking1.luumos_shopify_fulfillment_id, picking2.luumos_shopify_fulfillment_id)
 
     def test_merge_combines_two_fulfillment_orders(self):
         """Two un-shipped deliveries of one order → one merged fulfillment order.
@@ -490,27 +490,27 @@ class TestShpfyFulfillment(TransactionCase):
         order = self._make_order()
         picking_a, _ma = self._make_picking(order, qty=2, done=False)
         picking_b, _mb = self._make_picking(order, qty=3, done=False, product=self.product2)
-        picking_a.write({'shpfy_instance_id': self.instance.id,
-                         'shpfy_fulfillment_order_id': FO_GID})
-        picking_b.write({'shpfy_instance_id': self.instance.id,
-                         'shpfy_fulfillment_order_id': REMAINING_FO_GID})
+        picking_a.write({'luumos_shopify_instance_id': self.instance.id,
+                         'luumos_shopify_fulfillment_order_id': FO_GID})
+        picking_b.write({'luumos_shopify_instance_id': self.instance.id,
+                         'luumos_shopify_fulfillment_order_id': REMAINING_FO_GID})
         # Pre-existing per-picking FO mappings (as the outbound handler writes) so
         # the merge exercises the stale-row cleanup on the sibling.
-        self.Mapper._shpfy_set(self.instance, picking_a, 'fulfillment_order', FO_GID)
-        self.Mapper._shpfy_set(self.instance, picking_b, 'fulfillment_order', REMAINING_FO_GID)
+        self.Mapper._luumos_shopify_set(self.instance, picking_a, 'fulfillment_order', FO_GID)
+        self.Mapper._luumos_shopify_set(self.instance, picking_b, 'fulfillment_order', REMAINING_FO_GID)
 
         client = _FakeClient(_fo_response_two_fos(), merge_response=_merge_response())
         self._patch_client(client)
 
-        (picking_a | picking_b).action_shpfy_merge_fulfillment_orders()
+        (picking_a | picking_b).action_luumos_shopify_merge_fulfillment_orders()
 
         # Both deliveries now carry the single merged fulfillment order GID.
-        self.assertEqual(picking_a.shpfy_fulfillment_order_id, MERGED_FO_GID)
-        self.assertEqual(picking_b.shpfy_fulfillment_order_id, MERGED_FO_GID)
+        self.assertEqual(picking_a.luumos_shopify_fulfillment_order_id, MERGED_FO_GID)
+        self.assertEqual(picking_b.luumos_shopify_fulfillment_order_id, MERGED_FO_GID)
         # The external.id mapping (unique per FO GID) points at the primary
         # picking; the sibling's stale FO row is cleared.
         self.assertEqual(
-            self.Mapper._shpfy_resolve(self.instance, 'fulfillment_order', MERGED_FO_GID),
+            self.Mapper._luumos_shopify_resolve(self.instance, 'fulfillment_order', MERGED_FO_GID),
             picking_a)
         self.assertFalse(self.Mapper.search([
             ('res_model', '=', 'stock.picking'), ('res_id', '=', picking_b.id),
@@ -526,23 +526,23 @@ class TestShpfyFulfillment(TransactionCase):
         """A shipped fulfillment cannot be merged — Shopify has no fulfillmentMerge.
 
         The immutability guard: if any selected delivery already carries a
-        shpfy_fulfillment_id, the merge is refused with a UserError and NO
+        luumos_shopify_fulfillment_id, the merge is refused with a UserError and NO
         GraphQL call is made (never a lossy cancel+recreate).
         """
         order = self._make_order()
         picking_a, _ma = self._make_picking(order, qty=2, done=False)
         picking_b, _mb = self._make_picking(order, qty=3, done=False, product=self.product2)
-        picking_a.write({'shpfy_instance_id': self.instance.id,
-                         'shpfy_fulfillment_order_id': FO_GID,
-                         'shpfy_fulfillment_id': FULFILLMENT_GID})
-        picking_b.write({'shpfy_instance_id': self.instance.id,
-                         'shpfy_fulfillment_order_id': REMAINING_FO_GID})
+        picking_a.write({'luumos_shopify_instance_id': self.instance.id,
+                         'luumos_shopify_fulfillment_order_id': FO_GID,
+                         'luumos_shopify_fulfillment_id': FULFILLMENT_GID})
+        picking_b.write({'luumos_shopify_instance_id': self.instance.id,
+                         'luumos_shopify_fulfillment_order_id': REMAINING_FO_GID})
 
         client = _FakeClient(_fo_response_two_fos(), merge_response=_merge_response())
         self._patch_client(client)
 
         with self.assertRaises(UserError):
-            (picking_a | picking_b).action_shpfy_merge_fulfillment_orders()
+            (picking_a | picking_b).action_luumos_shopify_merge_fulfillment_orders()
         self.assertEqual(client.calls, [], 'no merge attempted once a fulfillment exists')
 
     # -- adopting an existing fulfillment ----------------------- #
@@ -562,23 +562,23 @@ class TestShpfyFulfillment(TransactionCase):
             _fo_response(), _fulfillment(tracking=' tn123 ')))
 
         self.assertFalse(self._created(client), 'nothing is sent to Shopify')
-        self.assertEqual(picking.shpfy_fulfillment_id, SHOPIFY_GID)
-        self.assertEqual(picking.shpfy_last_status, 'adopted')
+        self.assertEqual(picking.luumos_shopify_fulfillment_id, SHOPIFY_GID)
+        self.assertEqual(picking.luumos_shopify_last_status, 'adopted')
         self.assertEqual(
-            self.Mapper._shpfy_resolve(self.instance, 'fulfillment', SHOPIFY_GID), picking)
+            self.Mapper._luumos_shopify_resolve(self.instance, 'fulfillment', SHOPIFY_GID), picking)
 
     def test_a_shipment_linked_to_another_delivery_is_skipped(self):
         order = self._make_order()
         other, _m = self._make_picking(order, with_tracking=False)
-        other.shpfy_fulfillment_id = SHOPIFY_GID
+        other.luumos_shopify_fulfillment_id = SHOPIFY_GID
         picking, _move = self._make_picking(order)
         client = self._run(picking, _with_fulfillments(
             _fo_response(remaining=1), _fulfillment(tracking='TN123')))
 
         self.assertFalse(self._created(client), 'the open line is not fulfilled twice')
-        self.assertFalse(picking.shpfy_fulfillment_id)
-        self.assertEqual(picking.shpfy_last_status, 'skipped')
-        self.assertIn(other.name, picking.shpfy_last_error)
+        self.assertFalse(picking.luumos_shopify_fulfillment_id)
+        self.assertEqual(picking.luumos_shopify_last_status, 'skipped')
+        self.assertIn(other.name, picking.luumos_shopify_last_error)
 
     def test_a_fully_fulfilled_order_hands_its_one_fulfillment_over(self):
         picking, _move = self._make_picking(self._make_order(), with_tracking=False)
@@ -586,22 +586,22 @@ class TestShpfyFulfillment(TransactionCase):
             _fo_response(remaining=0), _fulfillment()))
 
         self.assertFalse(self._created(client))
-        self.assertEqual(picking.shpfy_fulfillment_id, SHOPIFY_GID)
+        self.assertEqual(picking.luumos_shopify_fulfillment_id, SHOPIFY_GID)
 
     def test_two_unclaimed_fulfillments_are_not_guessed(self):
         picking, _move = self._make_picking(self._make_order(), with_tracking=False)
         self._run(picking, _with_fulfillments(
             _fo_response(remaining=0), _fulfillment(), _fulfillment(FULFILLMENT_GID_2)))
 
-        self.assertFalse(picking.shpfy_fulfillment_id)
-        self.assertEqual(picking.shpfy_last_status, 'skipped')
+        self.assertFalse(picking.luumos_shopify_fulfillment_id)
+        self.assertEqual(picking.luumos_shopify_last_status, 'skipped')
 
     def test_a_replacement_never_guesses(self):
         picking, _move = self._make_picking(self._make_order(), with_tracking=False)
-        self.patch(type(picking), 'shpfy_delivery_kind', 'replacement')
+        self.patch(type(picking), 'luumos_shopify_delivery_kind', 'replacement')
         self._run(picking, _with_fulfillments(_fo_response(remaining=0), _fulfillment()))
 
-        self.assertFalse(picking.shpfy_fulfillment_id)
+        self.assertFalse(picking.luumos_shopify_fulfillment_id)
 
     def test_open_lines_still_fulfil_next_to_another_shipment(self):
         picking, _move = self._make_picking(self._make_order())
@@ -609,7 +609,7 @@ class TestShpfyFulfillment(TransactionCase):
             _fo_response(), _fulfillment(tracking='OTHER-TN')))
 
         self.assertEqual(len(self._created(client)), 1)
-        self.assertEqual(picking.shpfy_fulfillment_id, FULFILLMENT_GID)
+        self.assertEqual(picking.luumos_shopify_fulfillment_id, FULFILLMENT_GID)
 
     # -- Sync Missed Fulfillments: bounded by "Sweep Since" ------ #
 
@@ -620,19 +620,19 @@ class TestShpfyFulfillment(TransactionCase):
         def _enqueue(pickings):
             nonlocal swept
             swept |= pickings
-        self.patch(type(self.env['stock.picking']), '_shpfy_enqueue_fulfillment', _enqueue)
-        self.env['stock.picking']._shpfy_cron_sync_fulfillments()
-        return swept.filtered(lambda p: p.sale_id.shpfy_instance_id == test.instance)
+        self.patch(type(self.env['stock.picking']), '_luumos_shopify_enqueue_fulfillment', _enqueue)
+        self.env['stock.picking']._luumos_shopify_cron_sync_fulfillments()
+        return swept.filtered(lambda p: p.sale_id.luumos_shopify_instance_id == test.instance)
 
     def test_the_sweep_leaves_an_instance_without_a_start_alone(self):
-        self.instance.shpfy_auto_sync_fulfillments = True
+        self.instance.luumos_shopify_auto_sync_fulfillments = True
         picking, _move = self._make_picking(self._make_order(mapped=False))
         self.assertFalse(self._swept(), 'no start date: nothing historic is swept')
-        self.assertFalse(picking.shpfy_fulfillment_id)
+        self.assertFalse(picking.luumos_shopify_fulfillment_id)
 
     def test_the_sweep_only_takes_deliveries_since_its_start(self):
-        self.instance.write({'shpfy_auto_sync_fulfillments': True,
-                             'shpfy_fulfillment_sweep_since': '2026-11-17 00:00:00'})
+        self.instance.write({'luumos_shopify_auto_sync_fulfillments': True,
+                             'luumos_shopify_fulfillment_sweep_since': '2026-11-17 00:00:00'})
         old, _m = self._make_picking(self._make_order(mapped=False))
         old.date_done = '2025-04-11 07:15:43'
         new, _m = self._make_picking(self._make_order(mapped=False))
@@ -640,8 +640,8 @@ class TestShpfyFulfillment(TransactionCase):
         self.assertEqual(self._swept(), new)
 
     def test_the_sweep_needs_the_instance_flag(self):
-        self.instance.write({'shpfy_auto_sync_fulfillments': False,
-                             'shpfy_fulfillment_sweep_since': '2026-11-17 00:00:00'})
+        self.instance.write({'luumos_shopify_auto_sync_fulfillments': False,
+                             'luumos_shopify_fulfillment_sweep_since': '2026-11-17 00:00:00'})
         new, _m = self._make_picking(self._make_order(mapped=False))
         new.date_done = '2026-11-18 10:00:00'
         self.assertFalse(self._swept())

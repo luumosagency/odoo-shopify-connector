@@ -1,17 +1,17 @@
 # -*- coding: utf-8 -*-
 """Outbound tests for the order-removal + order-replacement queues.
 
-Network-free: the instance's ``_shpfy_get_client`` is patched to a fake whose
+Network-free: the instance's ``_luumos_shopify_get_client`` is patched to a fake whose
 ``execute`` records the (query, variables) and returns canned successes.
 
 Removal — ``_process_outbound`` builds the ``RefundInput`` (order GID + refunded
 LineItem GID + quantity + restockType) and, when a ``credit_note_id`` is present,
-STAMPS the credit note in ``shpfy.external.id`` under ('refund', refund_gid) so
+STAMPS the credit note in ``luumos.shopify.external.id`` under ('refund', refund_gid) so
 the returning ``refunds/create`` webhook adopts THIS credit note (double-CN guard).
 
 Replacement — ``_process_outbound`` runs begin → addVariant → discount → commit
 against the fake keyed by the order GID and writes the committed LineItem GID back
-onto the matching ``sale.order.line.shpfy_line_id``.
+onto the matching ``sale.order.line.luumos_shopify_line_id``.
 """
 import json
 
@@ -124,15 +124,15 @@ class _FakeEditClient:
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOrderRemovalOutbound(TransactionCase):
+class TestLuumosShopifyOrderRemovalOutbound(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Removal Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'removal-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'removal-test.myshopify.com',
         })
         cls.partner = cls.env['res.partner'].create({'name': 'Removal Customer'})
         cls.order = cls.env['sale.order'].create({'partner_id': cls.partner.id})
@@ -140,14 +140,14 @@ class TestShpfyOrderRemovalOutbound(TransactionCase):
             'move_type': 'out_refund',
             'partner_id': cls.partner.id,
         })
-        cls.queue = cls.env['shpfy.order.removal.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.order.removal.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
 
     def _make_line(self, payload):
-        return self.env['shpfy.order.removal.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.order.removal.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order_removal',
             'direction': 'outbound',
             'res_model': 'sale.order',
@@ -158,7 +158,7 @@ class TestShpfyOrderRemovalOutbound(TransactionCase):
 
     def _run(self, line, **fake_kwargs):
         fake = _FakeRefundClient(**fake_kwargs)
-        self.patch(type(self.instance), '_shpfy_get_client', lambda inst: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda inst: fake)
         result = line._process_outbound()
         return result, fake
 
@@ -309,7 +309,7 @@ class TestShpfyOrderRemovalOutbound(TransactionCase):
         })
         before = self._order_notes()
         result, _fake = self._run(line)
-        line._shpfy_mark_done(result)
+        line._luumos_shopify_mark_done(result)
         new_notes = self._order_notes() - before
         self.assertEqual(len(new_notes), 1)
         self.assertIn('Shopify sync done', new_notes.body)
@@ -323,12 +323,12 @@ class TestShpfyOrderRemovalOutbound(TransactionCase):
             ],
         })
         before = self._order_notes()
-        line._shpfy_mark_retry('refundCreate userErrors: boom', retryable=True)
+        line._luumos_shopify_mark_retry('refundCreate userErrors: boom', retryable=True)
         retry_notes = self._order_notes() - before
         self.assertEqual(len(retry_notes), 1)
         self.assertIn('will retry', retry_notes.body)
         self.assertIn('boom', retry_notes.body)
-        line._shpfy_mark_retry('refundCreate userErrors: boom', retryable=False)
+        line._luumos_shopify_mark_retry('refundCreate userErrors: boom', retryable=False)
         dead_notes = self._order_notes() - before - retry_notes
         self.assertEqual(len(dead_notes), 1)
         self.assertIn('FAILED', dead_notes.body)
@@ -343,7 +343,7 @@ class TestShpfyOrderRemovalOutbound(TransactionCase):
         })
         self._run(line)
         # The returning refunds/create webhook must resolve ('refund', gid) → CN.
-        resolved = self.env['shpfy.external.id'].sudo()._shpfy_resolve(
+        resolved = self.env['luumos.shopify.external.id'].sudo()._luumos_shopify_resolve(
             self.instance, 'refund', REFUND_GID)
         self.assertEqual(resolved, self.credit_note)
 
@@ -354,21 +354,21 @@ class TestShpfyOrderRemovalOutbound(TransactionCase):
             ],
         })
         self._run(line)
-        resolved = self.env['shpfy.external.id'].sudo()._shpfy_resolve(
+        resolved = self.env['luumos.shopify.external.id'].sudo()._luumos_shopify_resolve(
             self.instance, 'refund', REFUND_GID)
         self.assertFalse(resolved)
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOrderReplacementOutbound(TransactionCase):
+class TestLuumosShopifyOrderReplacementOutbound(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Replacement Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'replacement-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'replacement-test.myshopify.com',
         })
         cls.partner = cls.env['res.partner'].create({'name': 'Replacement Customer'})
         cls.product = cls.env['product.product'].create({
@@ -380,14 +380,14 @@ class TestShpfyOrderReplacementOutbound(TransactionCase):
             'product_id': cls.product.id,
             'product_uom_qty': 1.0,
         })
-        cls.queue = cls.env['shpfy.order.replacement.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.order.replacement.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
 
     def _make_line(self):
-        return self.env['shpfy.order.replacement.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.order.replacement.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order_replacement',
             'direction': 'outbound',
             'res_model': 'sale.order',
@@ -406,7 +406,7 @@ class TestShpfyOrderReplacementOutbound(TransactionCase):
     def test_runs_edit_sequence_and_writes_back(self):
         line = self._make_line()
         fake = _FakeEditClient()
-        self.patch(type(self.instance), '_shpfy_get_client', lambda inst: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda inst: fake)
         result = line._process_outbound()
 
         # begin → addVariant → addDiscount → commit → line-items re-read (5 calls).
@@ -431,18 +431,18 @@ class TestShpfyOrderReplacementOutbound(TransactionCase):
         self.assertFalse(commit['notifyCustomer'])
 
         # The committed LineItem GID was written back onto the sale line.
-        self.assertEqual(self.sale_line.shpfy_line_id, NEW_LINE_ITEM_GID)
-        self.assertTrue(line.shpfy_order_edit_committed)
+        self.assertEqual(self.sale_line.luumos_shopify_line_id, NEW_LINE_ITEM_GID)
+        self.assertTrue(line.luumos_shopify_order_edit_committed)
         self.assertEqual(result['actual_cost'], 10)
 
     def test_retry_after_commit_skips_edit_and_only_writes_back(self):
         line = self._make_line()
         # Simulate a line that already committed on Shopify but failed write-back:
         # marker set, sale line still unmapped.
-        line.shpfy_order_edit_committed = True
-        self.sale_line.shpfy_line_id = False
+        line.luumos_shopify_order_edit_committed = True
+        self.sale_line.luumos_shopify_line_id = False
         fake = _FakeEditClient()
-        self.patch(type(self.instance), '_shpfy_get_client', lambda inst: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda inst: fake)
         line._process_outbound()
 
         # No edit mutations re-run — only the ORDER_LINE_ITEMS re-read.
@@ -450,29 +450,29 @@ class TestShpfyOrderReplacementOutbound(TransactionCase):
         self.assertFalse(any('orderEditBegin' in q for q in ops))
         self.assertFalse(any('orderEditCommit' in q for q in ops))
         self.assertEqual(len(fake.calls), 1)
-        self.assertEqual(self.sale_line.shpfy_line_id, NEW_LINE_ITEM_GID)
+        self.assertEqual(self.sale_line.luumos_shopify_line_id, NEW_LINE_ITEM_GID)
 
     def test_already_mapped_line_is_idempotent_noop(self):
         line = self._make_line()
-        self.sale_line.shpfy_line_id = 'gid://shopify/LineItem/already'
-        line.shpfy_order_edit_committed = True
+        self.sale_line.luumos_shopify_line_id = 'gid://shopify/LineItem/already'
+        line.luumos_shopify_order_edit_committed = True
         fake = _FakeEditClient()
-        self.patch(type(self.instance), '_shpfy_get_client', lambda inst: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda inst: fake)
         line._process_outbound()
         # Already-mapped sale line → no re-read needed, nothing overwritten.
         self.assertEqual(len(fake.calls), 0)
-        self.assertEqual(self.sale_line.shpfy_line_id, 'gid://shopify/LineItem/already')
+        self.assertEqual(self.sale_line.luumos_shopify_line_id, 'gid://shopify/LineItem/already')
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyRemovalRefundPayment(TestShpfyOrderRemovalOutbound):
+class TestLuumosShopifyRemovalRefundPayment(TestLuumosShopifyOrderRemovalOutbound):
     """A money refund must settle the credit note it was raised for.
 
     The removal flow stamped the credit note with its Shopify refund GID but
     never registered the payment, so a note the customer had ALREADY been
     refunded for stayed open at its full amount and parked a phantom receivable
     The order-cancel flow had always done this; both now share
-    ``shpfy.payment.match.mixin._shpfy_register_refund_payment``.
+    ``luumos.shopify.payment.match.mixin._luumos_shopify_register_refund_payment``.
     """
 
     def _posted_credit_note(self, amount=75.0):

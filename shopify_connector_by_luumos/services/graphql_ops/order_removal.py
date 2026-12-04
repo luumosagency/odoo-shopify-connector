@@ -16,7 +16,7 @@ Validated against the Shopify Admin GraphQL schema (pinned
 # WITHOUT that leg ``refundCreate`` only removes the items and refunds 0.00. The plain ``transactions`` list is read as a
 # fallback when Shopify suggests nothing (e.g. an already fully refunded order).
 ORDER_SUGGESTED_REFUND = """
-query shpfyOrderSuggestedRefund($id: ID!, $refundLineItems: [RefundLineItemInput!]) {
+query luumosShopifyOrderSuggestedRefund($id: ID!, $refundLineItems: [RefundLineItemInput!]) {
     order(id: $id) {
         id
         suggestedRefund(refundLineItems: $refundLineItems, suggestFullRefund: false) {
@@ -50,7 +50,7 @@ query shpfyOrderSuggestedRefund($id: ID!, $refundLineItems: [RefundLineItemInput
 # defines no ``currency`` field and Shopify rejects the whole mutation if one is
 # sent inside the transaction. We
 # read back the refund GID + total so the caller can stamp the Odoo credit note in
-# ``shpfy.external.id`` (the inbound double-CN guard) and report the amount.
+# ``luumos.shopify.external.id`` (the inbound double-CN guard) and report the amount.
 #
 # ``@idempotent(key:)`` is REQUIRED on refundCreate on the store's effective API
 # (same class as inventorySetQuantities): without it Shopify rejects the
@@ -58,7 +58,7 @@ query shpfyOrderSuggestedRefund($id: ID!, $refundLineItems: [RefundLineItemInput
 # provided." The caller passes a STABLE key derived from the work unit so a retry
 # of the same queue line is deduplicated server-side (never a double refund).
 REFUND_CREATE = """
-mutation shpfyRefundCreate($input: RefundInput!, $idempotencyKey: String!) {
+mutation luumosShopifyRefundCreate($input: RefundInput!, $idempotencyKey: String!) {
     refundCreate(input: $input) @idempotent(key: $idempotencyKey) {
         refund {
             id

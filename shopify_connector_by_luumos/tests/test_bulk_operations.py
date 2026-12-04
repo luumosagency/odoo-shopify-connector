@@ -5,7 +5,7 @@ Three seams are exercised without a live Shopify shop:
   * ``reconstruct_tree`` — pure JSONL parent/child reassembly (incl. a variant
     ``__parentId`` case), tested directly.
   * ``run_bulk_query`` — submit -> poll -> stream, with a fake GraphQL client
-    (``_shpfy_get_client`` patched) and the JSONL download seam
+    (``_luumos_shopify_get_client`` patched) and the JSONL download seam
     (``_iter_jsonl_lines`` patched) fed from an in-memory fixture.
 
 The backfill buttons no longer drive a bulk export — see
@@ -68,15 +68,15 @@ class _FakeClient:
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyBulkOperations(TransactionCase):
+class TestLuumosShopifyBulkOperations(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Bulk Backfill Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'bulk-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'bulk-test.myshopify.com',
         })
 
     # -- reconstruct_tree ---------------------------------------------- #
@@ -101,7 +101,7 @@ class TestShpfyBulkOperations(TransactionCase):
 
     def _patch_client(self, poll_script):
         client = _FakeClient(poll_script)
-        self.patch(type(self.instance), '_shpfy_get_client', lambda _self, _c=client: _c)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda _self, _c=client: _c)
         return client
 
     def test_run_bulk_query_submit_poll_stream(self):

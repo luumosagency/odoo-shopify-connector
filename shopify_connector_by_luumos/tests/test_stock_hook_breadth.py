@@ -16,16 +16,16 @@ from odoo.tests import TransactionCase, tagged
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyStockHookBreadth(TransactionCase):
+class TestLuumosShopifyStockHookBreadth(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Hook Breadth Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'hook-breadth.myshopify.com',
-            'shpfy_auto_sync_inventory': True,
+            'luumos_shopify_shop_domain': 'hook-breadth.myshopify.com',
+            'luumos_shopify_auto_sync_inventory': True,
             'state': 'active',
         })
         cls.env['ir.config_parameter'].sudo().set_param(
@@ -33,20 +33,20 @@ class TestShpfyStockHookBreadth(TransactionCase):
         cls.warehouse = cls.env['stock.warehouse'].create({
             'name': 'Breadth WH', 'code': 'BRWH',
             'company_id': cls.env.company.id})
-        cls.env['shpfy.location.mapping'].create({
-            'shpfy_instance_id': cls.instance.id,
-            'shpfy_location_id': 'gid://shopify/Location/62000000555',
+        cls.env['luumos.shopify.location.mapping'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
+            'luumos_shopify_location_id': 'gid://shopify/Location/62000000555',
             'warehouse_id': cls.warehouse.id,
             'export_stock': True,
         })
         cls.variant = cls.env['product.product'].create({
             'name': 'Breadth Widget', 'type': 'consu', 'is_storable': True,
             'default_code': 'BREADTH-1',
-            'shpfy_inventory_item_id': 'gid://shopify/InventoryItem/8801',
+            'luumos_shopify_inventory_item_id': 'gid://shopify/InventoryItem/8801',
         })
 
     def _lines(self):
-        return self.env['shpfy.stock.queue.line'].search_count([
+        return self.env['luumos.shopify.stock.queue.line'].search_count([
             ('res_id', '=', self.variant.id),
             ('res_model', '=', 'product.product'),
             ('direction', '=', 'outbound'),
@@ -79,15 +79,15 @@ class TestShpfyStockHookBreadth(TransactionCase):
     def _drain(self):
         """Mimic the every-minute drain cron: nothing left pending.
 
-        Without this, `_shpfy_enqueue` deliberately collapses a new request
+        Without this, `_luumos_shopify_enqueue` deliberately collapses a new request
         onto the still-pending line for the same (variant, location), so a
         test that counts lines measures the dedup rather than the hook.
         """
-        self.env['shpfy.stock.queue.line'].search(
+        self.env['luumos.shopify.stock.queue.line'].search(
             [('res_id', '=', self.variant.id)]).write({'state': 'done'})
 
     def _pending(self):
-        return self.env['shpfy.stock.queue.line'].search_count([
+        return self.env['luumos.shopify.stock.queue.line'].search_count([
             ('res_id', '=', self.variant.id),
             ('state', 'not in', ('done', 'cancelled')),
         ])
@@ -126,12 +126,12 @@ class TestShpfyStockHookBreadth(TransactionCase):
         """
         self._adjust(10)
         self._deliver(3)
-        line = self.env['shpfy.stock.queue.line'].search(
+        line = self.env['luumos.shopify.stock.queue.line'].search(
             [('res_id', '=', self.variant.id), ('direction', '=', 'outbound')],
             order='id desc', limit=1)
         self.assertEqual(json.loads(line.payload)['available_quantity'], 10)
         self.assertEqual(
-            line._shpfy_stock_target_quantity(self.instance, self.variant, 10), 7)
+            line._luumos_shopify_stock_target_quantity(self.instance, self.variant, 10), 7)
 
     def test_an_adjustment_queues_once_not_twice(self):
         """write() and _apply_inventory must not both fire for one adjustment."""
@@ -164,10 +164,10 @@ class TestShpfyStockHookBreadth(TransactionCase):
             ('location_id', '=', self.warehouse.lot_stock_id.id)]))
         self._receive(2)
         self.assertEqual(self._pending(), 1)
-        line = self.env['shpfy.stock.queue.line'].search(
+        line = self.env['luumos.shopify.stock.queue.line'].search(
             [('res_id', '=', self.variant.id), ('direction', '=', 'outbound')])
         self.assertEqual(
-            line._shpfy_stock_target_quantity(self.instance, self.variant, 0), 2)
+            line._luumos_shopify_stock_target_quantity(self.instance, self.variant, 0), 2)
 
     def test_a_second_receipt_still_exports(self):
         self._receive(2)
@@ -184,7 +184,7 @@ class TestShpfyStockHookBreadth(TransactionCase):
     def test_a_reservation_exports_when_free_to_use_is_published(self):
         """The default. Free To Use is on-hand minus reserved, so reserving
         four units lowers what the storefront may offer."""
-        self.assertEqual(self.instance.shpfy_stock_field, 'free_qty')
+        self.assertEqual(self.instance.luumos_shopify_stock_field, 'free_qty')
         self._adjust(10)
         self._drain()
         self._reserve(4)
@@ -192,7 +192,7 @@ class TestShpfyStockHookBreadth(TransactionCase):
 
     def test_a_reservation_is_ignored_when_on_hand_is_published(self):
         """On Hand counts reserved units too, so nothing Shopify shows moved."""
-        self.instance.shpfy_stock_field = 'qty_available'
+        self.instance.luumos_shopify_stock_field = 'qty_available'
         self._adjust(10)
         self._drain()
         self._reserve(4)
@@ -201,20 +201,20 @@ class TestShpfyStockHookBreadth(TransactionCase):
     def test_an_inactive_shop_does_not_widen_the_hook(self):
         """Only shops actually publishing count — a draft instance set to Free
         To Use must not make every reservation enqueue."""
-        self.instance.shpfy_stock_field = 'qty_available'
-        self.env['shpfy.instance'].create({
+        self.instance.luumos_shopify_stock_field = 'qty_available'
+        self.env['luumos.shopify.instance'].create({
             'name': 'Draft Free-To-Use Shop',
             'company_id': self.env.company.id,
-            'shpfy_shop_domain': 'draft-free-to-use.myshopify.com',
-            'shpfy_stock_field': 'free_qty',
+            'luumos_shopify_shop_domain': 'draft-free-to-use.myshopify.com',
+            'luumos_shopify_stock_field': 'free_qty',
         })
         self.assertNotIn(
             'reserved_quantity',
-            self.env['stock.quant']._shpfy_stock_watched_fields())
+            self.env['stock.quant']._luumos_shopify_stock_watched_fields())
 
     def test_the_parameter_forces_reservations_on(self):
         """For widening the hook without changing what is published."""
-        self.instance.shpfy_stock_field = 'qty_available'
+        self.instance.luumos_shopify_stock_field = 'qty_available'
         self._adjust(10)
         self.env['ir.config_parameter'].sudo().set_param(
             'shopify_connector_by_luumos.stock_hook_watch_reserved', 'True')
@@ -223,11 +223,11 @@ class TestShpfyStockHookBreadth(TransactionCase):
         self.assertEqual(self._pending(), 1)
 
     def test_the_parameter_reads_falsey_strings_as_off(self):
-        self.instance.shpfy_stock_field = 'qty_available'
+        self.instance.luumos_shopify_stock_field = 'qty_available'
         Quant = self.env['stock.quant']
         Param = self.env['ir.config_parameter'].sudo()
         for value in ('', '0', 'False', 'false', 'no', 'off'):
             Param.set_param('shopify_connector_by_luumos.stock_hook_watch_reserved', value)
             self.assertNotIn(
-                'reserved_quantity', Quant._shpfy_stock_watched_fields(),
+                'reserved_quantity', Quant._luumos_shopify_stock_watched_fields(),
                 'value %r should read as off' % value)

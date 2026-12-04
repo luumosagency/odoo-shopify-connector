@@ -4,7 +4,7 @@
 A sale in the shop arrives already fulfilled: the import stamps the Shopify
 fulfillment on the delivery, then validates it in a savepoint. When such a
 validation hits a database timeout, the delivery stays open with only a log
-line. ``stock.picking._shpfy_cron_retry_fulfilled_mirror``
+line. ``stock.picking._luumos_shopify_cron_retry_fulfilled_mirror``
 retries them and gives CC a To-Do after three failed tries.
 """
 from unittest.mock import patch
@@ -23,11 +23,11 @@ class TestFulfilledMirrorRetry(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Mirror Retry Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'mirror-retry.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'mirror-retry.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
         cls.partner = cls.env['res.partner'].create({'name': 'Shop Buyer'})
         cls.product = cls.env['product.product'].create({
@@ -36,24 +36,24 @@ class TestFulfilledMirrorRetry(TransactionCase):
             'invoice_policy': 'order',
         })
         cls.Picking = cls.env['stock.picking']
-        cls.instance_cls = type(cls.env['shpfy.instance'])
+        cls.instance_cls = type(cls.env['luumos.shopify.instance'])
 
     def _stuck_delivery(self, stamp=True):
         """A confirmed order whose delivery the import stamped but did not validate."""
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': ORDER_GID,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': ORDER_GID,
             'order_line': [(0, 0, {
                 'product_id': self.product.id,
                 'product_uom_qty': 1,
-                'shpfy_line_id': LINE_GID,
+                'luumos_shopify_line_id': LINE_GID,
             })],
         })
         order.action_confirm()
         picking = order.picking_ids.filtered(lambda p: p.picking_type_code == 'outgoing')
         if stamp:
-            picking.shpfy_fulfillment_id = FULFILLMENT_GID
+            picking.luumos_shopify_fulfillment_id = FULFILLMENT_GID
         return order, picking
 
     @staticmethod
@@ -75,30 +75,30 @@ class TestFulfilledMirrorRetry(TransactionCase):
         # Fulfillment sync on, so a push to Shopify would show as a queue line.
         self.env['ir.config_parameter'].sudo().set_param(
             'shopify_connector_by_luumos.sync_fulfillment', 'True')
-        self.instance.shpfy_auto_sync_fulfillments = True
-        FulfillmentLine = self.env['shpfy.fulfillment.queue.line']
+        self.instance.luumos_shopify_auto_sync_fulfillments = True
+        FulfillmentLine = self.env['luumos.shopify.fulfillment.queue.line']
         lines_before = FulfillmentLine.search_count([])
         order, picking = self._stuck_delivery()
-        with patch.object(self.instance_cls, '_shpfy_backfill_fetch_order',
+        with patch.object(self.instance_cls, '_luumos_shopify_backfill_fetch_order',
                           return_value=self._fulfilled_body()):
-            self.Picking._shpfy_cron_retry_fulfilled_mirror()
+            self.Picking._luumos_shopify_cron_retry_fulfilled_mirror()
 
         self.assertEqual(picking.state, 'done')
-        self.assertEqual(picking.shpfy_mirror_attempts, 1)
-        self.assertEqual(picking.shpfy_fulfillment_id, FULFILLMENT_GID)
+        self.assertEqual(picking.luumos_shopify_mirror_attempts, 1)
+        self.assertEqual(picking.luumos_shopify_fulfillment_id, FULFILLMENT_GID)
         self.assertEqual(FulfillmentLine.search_count([]), lines_before,
                          'the retry must not send a fulfillment to Shopify')
         self.assertFalse(self._todos(order))
 
     def test_failures_give_one_todo_then_stop(self):
         order, picking = self._stuck_delivery()
-        with patch.object(self.instance_cls, '_shpfy_backfill_fetch_order',
+        with patch.object(self.instance_cls, '_luumos_shopify_backfill_fetch_order',
                           side_effect=Exception('canceling statement due to statement timeout')) as fetch:
             for _run in range(5):
-                self.Picking._shpfy_cron_retry_fulfilled_mirror()
+                self.Picking._luumos_shopify_cron_retry_fulfilled_mirror()
 
         self.assertNotEqual(picking.state, 'done')
-        self.assertEqual(picking.shpfy_mirror_attempts, 3)
+        self.assertEqual(picking.luumos_shopify_mirror_attempts, 3)
         self.assertEqual(fetch.call_count, 3, 'the retry stops after three tries')
         todos = self._todos(order)
         self.assertEqual(len(todos), 1)
@@ -108,18 +108,18 @@ class TestFulfilledMirrorRetry(TransactionCase):
     def test_no_fulfilled_quantity_counts_as_failure(self):
         order, picking = self._stuck_delivery()
         body = dict(self._fulfilled_body(), fulfillments=[])
-        with patch.object(self.instance_cls, '_shpfy_backfill_fetch_order', return_value=body):
-            self.assertFalse(picking._shpfy_retry_fulfilled_mirror())
+        with patch.object(self.instance_cls, '_luumos_shopify_backfill_fetch_order', return_value=body):
+            self.assertFalse(picking._luumos_shopify_retry_fulfilled_mirror())
 
         self.assertNotEqual(picking.state, 'done')
-        self.assertEqual(picking.shpfy_mirror_attempts, 1)
+        self.assertEqual(picking.luumos_shopify_mirror_attempts, 1)
         self.assertFalse(self._todos(order))
 
     def test_unstamped_delivery_is_left_alone(self):
         _order, picking = self._stuck_delivery(stamp=False)
-        with patch.object(self.instance_cls, '_shpfy_backfill_fetch_order') as fetch:
-            found = self.Picking._shpfy_cron_retry_fulfilled_mirror()
+        with patch.object(self.instance_cls, '_luumos_shopify_backfill_fetch_order') as fetch:
+            found = self.Picking._luumos_shopify_cron_retry_fulfilled_mirror()
 
         self.assertNotIn(picking, found)
         self.assertFalse(fetch.called)
-        self.assertEqual(picking.shpfy_mirror_attempts, 0)
+        self.assertEqual(picking.luumos_shopify_mirror_attempts, 0)

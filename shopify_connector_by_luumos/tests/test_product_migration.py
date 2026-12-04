@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Unit tests for the match-only product import (`_shpfy_match_variant`).
+"""Unit tests for the match-only product import (`_luumos_shopify_match_variant`).
 
 The import links existing Odoo variants to Shopify by SKU / barcode without
 creating anything. These tests call the per-variant matcher directly (no
@@ -29,25 +29,25 @@ def _fresh_stats():
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyProductMigration(TransactionCase):
+class TestLuumosShopifyProductMigration(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Product Migration Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'product-migration-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'product-migration-test.myshopify.com',
             'state': 'active',
         })
         cls.Product = cls.env['product.product']
-        cls.Log = cls.env['shpfy.log']
+        cls.Log = cls.env['luumos.shopify.log']
         cls.PRODUCT_GID = 'gid://shopify/Product/7001'
 
     def _match(self, node, match_field='default_code'):
         stats = _fresh_stats()
         assignments = {}
-        self.instance._shpfy_match_variant(
+        self.instance._luumos_shopify_match_variant(
             node, self.PRODUCT_GID, match_field, stats, assignments, self.Log)
         return stats, assignments
 
@@ -62,37 +62,37 @@ class TestShpfyProductMigration(TransactionCase):
             _node(gid, sku='MIG-001', inventory_item_gid='gid://shopify/InventoryItem/1'))
 
         self.assertEqual(stats['matched'], 1)
-        self.assertEqual(variant.shpfy_external_id, gid)
-        self.assertEqual(variant.shpfy_inventory_item_id, 'gid://shopify/InventoryItem/1')
-        self.assertTrue(variant.shpfy_initial_sync_date, 'Initial Sync must be set on match')
-        self.assertTrue(variant.shpfy_last_sync_date, 'Last Sync must be set on match')
+        self.assertEqual(variant.luumos_shopify_external_id, gid)
+        self.assertEqual(variant.luumos_shopify_inventory_item_id, 'gid://shopify/InventoryItem/1')
+        self.assertTrue(variant.luumos_shopify_initial_sync_date, 'Initial Sync must be set on match')
+        self.assertTrue(variant.luumos_shopify_last_sync_date, 'Last Sync must be set on match')
         self.assertEqual(assignments, {variant.product_tmpl_id.id: {self.PRODUCT_GID}})
 
     def test_already_linked_variant_without_dates_is_backfilled(self):
         gid = 'gid://shopify/ProductVariant/2'
-        variant = self._variant('MIG-002', shpfy_external_id=gid)
-        self.assertFalse(variant.shpfy_initial_sync_date)
+        variant = self._variant('MIG-002', luumos_shopify_external_id=gid)
+        self.assertFalse(variant.luumos_shopify_initial_sync_date)
         stats, _ = self._match(_node(gid, sku='MIG-002'))
         self.assertEqual(stats['already_linked'], 1)
         self.assertEqual(stats['matched'], 0)
-        self.assertTrue(variant.shpfy_initial_sync_date, 're-running the import fills the missing stamp')
-        self.assertTrue(variant.shpfy_last_sync_date)
+        self.assertTrue(variant.luumos_shopify_initial_sync_date, 're-running the import fills the missing stamp')
+        self.assertTrue(variant.luumos_shopify_last_sync_date)
 
     def test_already_linked_variant_with_dates_is_left_alone(self):
         gid = 'gid://shopify/ProductVariant/3'
-        variant = self._variant('MIG-003', shpfy_external_id=gid)
-        variant._shpfy_stamp_sync()
-        initial, last = variant.shpfy_initial_sync_date, variant.shpfy_last_sync_date
+        variant = self._variant('MIG-003', luumos_shopify_external_id=gid)
+        variant._luumos_shopify_stamp_sync()
+        initial, last = variant.luumos_shopify_initial_sync_date, variant.luumos_shopify_last_sync_date
         self._match(_node(gid, sku='MIG-003'))
-        self.assertEqual(variant.shpfy_initial_sync_date, initial)
-        self.assertEqual(variant.shpfy_last_sync_date, last, 'match-only re-run is not a sync')
+        self.assertEqual(variant.luumos_shopify_initial_sync_date, initial)
+        self.assertEqual(variant.luumos_shopify_last_sync_date, last, 'match-only re-run is not a sync')
 
     def test_conflicting_gid_is_kept_and_not_stamped(self):
-        variant = self._variant('MIG-004', shpfy_external_id='gid://shopify/ProductVariant/old')
+        variant = self._variant('MIG-004', luumos_shopify_external_id='gid://shopify/ProductVariant/old')
         stats, _ = self._match(_node('gid://shopify/ProductVariant/new', sku='MIG-004'))
         self.assertEqual(stats['conflicts'], 1)
-        self.assertEqual(variant.shpfy_external_id, 'gid://shopify/ProductVariant/old')
-        self.assertFalse(variant.shpfy_initial_sync_date)
+        self.assertEqual(variant.luumos_shopify_external_id, 'gid://shopify/ProductVariant/old')
+        self.assertFalse(variant.luumos_shopify_initial_sync_date)
 
     def test_unknown_sku_is_skipped(self):
         stats, _ = self._match(_node('gid://shopify/ProductVariant/5', sku='NOPE-005'))

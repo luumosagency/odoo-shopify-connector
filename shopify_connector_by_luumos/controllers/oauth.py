@@ -2,9 +2,9 @@
 """Shopify OAuth install/callback controllers.
 
 Flow (Partner-dashboard custom-distribution app):
-    1. Admin clicks "Install" on a shpfy.instance form
-       → action_shpfy_open_install builds an authorize URL and creates
-         a shpfy.oauth.flow row holding the state nonce.
+    1. Admin clicks "Install" on a luumos.shopify.instance form
+       → action_luumos_shopify_open_install builds an authorize URL and creates
+         a luumos.shopify.oauth.flow row holding the state nonce.
     2. Shopify redirects merchant back to /shopify/oauth/callback with
        ?code=...&shop=...&state=...&hmac=...
     3. We verify the state nonce + Shopify HMAC over the query string,
@@ -41,9 +41,9 @@ def _verify_oauth_hmac(query_params, secret):
 class ShopifyOAuthController(http.Controller):
 
     @http.route('/shopify/oauth/callback', type='http', auth='public', csrf=False, methods=['GET'])
-    def shpfy_oauth_callback(self, **params):
+    def luumos_shopify_oauth_callback(self, **params):
         Param = request.env['ir.config_parameter'].sudo()
-        Flow = request.env['shpfy.oauth.flow'].sudo()
+        Flow = request.env['luumos.shopify.oauth.flow'].sudo()
 
         client_id = Param.get_param('shopify_connector_by_luumos.oauth_client_id')
         client_secret = Param.get_param('shopify_connector_by_luumos.oauth_client_secret')
@@ -66,8 +66,8 @@ class ShopifyOAuthController(http.Controller):
         if flow.expires_at and flow.expires_at < fields.Datetime.now():
             return request.make_response('OAuth state expired.', status=400)
 
-        instance = flow.shpfy_instance_id
-        if instance.shpfy_shop_domain and instance.shpfy_shop_domain != shop:
+        instance = flow.luumos_shopify_instance_id
+        if instance.luumos_shopify_shop_domain and instance.luumos_shopify_shop_domain != shop:
             return request.make_response(
                 'Shop mismatch: instance configured for a different domain.', status=400,
             )
@@ -105,9 +105,9 @@ class ShopifyOAuthController(http.Controller):
             return request.make_response('Token exchange returned no access_token.', status=502)
 
         instance.write({
-            'shpfy_shop_domain': shop,
-            'shpfy_access_token': access_token,
-            'shpfy_granted_scopes': granted_scope,
+            'luumos_shopify_shop_domain': shop,
+            'luumos_shopify_access_token': access_token,
+            'luumos_shopify_granted_scopes': granted_scope,
             'state': 'active',
         })
         flow.write({'consumed': True, 'consumed_at': fields.Datetime.now()})
@@ -119,7 +119,7 @@ class ShopifyOAuthController(http.Controller):
         # transient failure doesn't block the install. Daily crons retry.
         try:
             with request.env.cr.savepoint():
-                instance.action_shpfy_test_connection()
+                instance.action_luumos_shopify_test_connection()
         except Exception as exc:
             _logger.exception('shopify_connector_by_luumos: post-install test_connection failed')
             instance.message_post(
@@ -130,10 +130,10 @@ class ShopifyOAuthController(http.Controller):
         # Default is OFF so a freshly authenticated shop stays dormant during
         # the rollout phase (no live webhooks until deliberately enabled) —
         # the manual Register/Reconcile buttons remain available meanwhile.
-        if instance.shpfy_auto_subscribe_webhooks:
+        if instance.luumos_shopify_auto_subscribe_webhooks:
             try:
                 with request.env.cr.savepoint():
-                    instance._shpfy_register_webhooks()
+                    instance._luumos_shopify_register_webhooks()
             except Exception as exc:
                 _logger.exception('shopify_connector_by_luumos: post-install webhook registration failed')
                 instance.message_post(
@@ -149,7 +149,7 @@ class ShopifyOAuthController(http.Controller):
 
         try:
             with request.env.cr.savepoint():
-                instance._shpfy_import_locations()
+                instance._luumos_shopify_import_locations()
         except Exception as exc:
             _logger.exception('shopify_connector_by_luumos: post-install location import failed')
             instance.message_post(

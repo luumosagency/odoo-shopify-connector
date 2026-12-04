@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Payment form: Shopify Payment tab (connector detail, self-contained) -->
+    <record id="view_account_payment_form_luumos_shopify" model="ir.ui.view">
+        <field name="name">account.payment.form.luumos_shopify</field>
+        <field name="model">account.payment</field>
+        <field name="inherit_id" ref="account.view_account_payment_form"/>
+        <field name="arch" type="xml">
+            <!-- Into the form's OWN notebook (Odoo 18 ships it empty for exactly
+                 this), not a second one bolted under the sheet — that rendered a
+                 stray tab strip below the real tabs. -->
+            <xpath expr="//notebook[@name='payment_notebook']" position="inside">
+                <page string="Shopify Payment" name="shopify_payment"
+                      invisible="not luumos_shopify_order_id and not luumos_shopify_payment_id">
+                    <group>
+                        <group string="Order">
+                            <field name="luumos_shopify_order_number" string="Order Number" readonly="1"/>
+                            <field name="luumos_shopify_order_id" readonly="1"/>
+                            <field name="luumos_shopify_instance_id" readonly="1"/>
+                        </group>
+                        <group string="Transaction">
+                            <field name="luumos_shopify_payment_id" string="Payment ID" readonly="1"/>
+                            <field name="luumos_shopify_gateway" readonly="1"/>
+                            <field name="luumos_shopify_gateway_payment_id" string="Gateway Payment ID" readonly="1"/>
+                            <field name="luumos_shopify_authorization_key" string="Authorization Key" readonly="1"/>
+                            <field name="luumos_shopify_initial_payment_id" string="Initial Payment ID" readonly="1"/>
+                        </group>
+                        <group string="Sync">
+                            <field name="luumos_shopify_initial_sync_date" readonly="1"/>
+                            <field name="luumos_shopify_last_sync_date" readonly="1"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

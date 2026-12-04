@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Transfer (stock.picking) form: Shopify tab (mirror of the order tab) -->
+    <record id="view_picking_form_luumos_shopify" model="ir.ui.view">
+        <field name="name">stock.picking.form.luumos_shopify</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <!-- Same red flag as the sales order line it came from: a move whose
+                 demand dropped to 0 is what removing an item from the Shopify
+                 order leaves behind. Cancelled, done and scrapped moves keep the
+                 core muted styling instead of fighting it for the row colour. -->
+            <xpath expr="//field[@name='move_ids_without_package']/list" position="attributes">
+                <attribute name="decoration-danger">not scrapped and state not in ['cancel', 'done'] and product_uom_qty == 0</attribute>
+            </xpath>
+            <!-- Outbound return. Both buttons are MANUAL and
+                 ungated: the per-instance "Send Returns to Shopify" switch
+                 governs the automatic trigger on validation, not what an
+                 operator may ask for. Create is offered only on a validated
+                 incoming transfer that Shopify does not already hold a return
+                 for; Cancel only once it does. -->
+            <xpath expr="//header" position="inside">
+                <field name="luumos_shopify_instance_id" invisible="1"/>
+                <field name="luumos_shopify_return_id" invisible="1"/>
+                <button name="action_luumos_shopify_create_return" type="object"
+                        string="Create Return in Shopify"
+                        invisible="not luumos_shopify_instance_id or state != 'done' or luumos_shopify_return_id or picking_type_code != 'incoming'"/>
+                <button name="action_luumos_shopify_cancel_return" type="object"
+                        string="Cancel Return in Shopify"
+                        invisible="not luumos_shopify_instance_id or not luumos_shopify_return_id"/>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Shopify" name="shopify"
+                      invisible="not luumos_shopify_instance_id and not luumos_shopify_fulfillment_id">
+                    <group>
+                        <group string="Link">
+                            <field name="luumos_shopify_instance_id" readonly="1"/>
+                            <field name="luumos_shopify_fulfillment_id" readonly="1"/>
+                            <field name="luumos_shopify_fulfillment_order_id" readonly="1"/>
+                            <field name="luumos_shopify_return_id" readonly="1"
+                                   invisible="not luumos_shopify_return_id"/>
+                        </group>
+                        <group string="Sync">
+                            <field name="luumos_shopify_initial_sync_date"/>
+                            <field name="luumos_shopify_last_sync_date"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group string="Status">
+                            <field name="luumos_shopify_last_status" readonly="1"/>
+                            <field name="luumos_shopify_last_status_at" readonly="1"/>
+                            <field name="luumos_shopify_last_error" readonly="1"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Gear-menu action: manually push this delivery's fulfillment to Shopify -->
+    <record id="action_luumos_shopify_sync_tracking" model="ir.actions.server">
+        <field name="name">Shopify: Sync Tracking</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="binding_model_id" ref="stock.model_stock_picking"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_luumos_shopify_sync_tracking()</field>
+    </record>
+
+    <!-- Gear-menu action (list only): merge the selected un-shipped deliveries'
+         Shopify fulfillment orders into one. Refuses when any is already
+         fulfilled — Shopify fulfillments are immutable. -->
+    <record id="action_luumos_shopify_merge_fulfillment_orders" model="ir.actions.server">
+        <field name="name">Shopify: Merge Fulfillments</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="binding_model_id" ref="stock.model_stock_picking"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_luumos_shopify_merge_fulfillment_orders()</field>
+    </record>
+</odoo>

@@ -5,16 +5,16 @@ from odoo.tests import TransactionCase, tagged
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOrderOpenInShopify(TransactionCase):
+class TestLuumosShopifyOrderOpenInShopify(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Open Button Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'open-button.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'open-button.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
             'state': 'active',
         })
         cls.partner = cls.env['res.partner'].create({'name': 'Open Button Customer'})
@@ -24,11 +24,11 @@ class TestShpfyOrderOpenInShopify(TransactionCase):
 
     def test_url_built_from_gid(self):
         order = self._order(
-            shpfy_instance_id=self.instance.id,
-            shpfy_external_id='gid://shopify/Order/6123456789012',
+            luumos_shopify_instance_id=self.instance.id,
+            luumos_shopify_external_id='gid://shopify/Order/6123456789012',
         )
-        self.assertTrue(order.shpfy_show_open_in_shopify)
-        action = order.action_shpfy_open_in_shopify()
+        self.assertTrue(order.luumos_shopify_show_open_in_shopify)
+        action = order.action_luumos_shopify_open_in_shopify()
         self.assertEqual(action['type'], 'ir.actions.act_url')
         self.assertEqual(action['target'], 'new')
         self.assertEqual(
@@ -37,6 +37,6 @@ class TestShpfyOrderOpenInShopify(TransactionCase):
 
     def test_unlinked_order_hidden_and_refused(self):
         order = self._order()
-        self.assertFalse(order.shpfy_show_open_in_shopify)
+        self.assertFalse(order.luumos_shopify_show_open_in_shopify)
         with self.assertRaises(UserError):
-            order.action_shpfy_open_in_shopify()
+            order.action_luumos_shopify_open_in_shopify()

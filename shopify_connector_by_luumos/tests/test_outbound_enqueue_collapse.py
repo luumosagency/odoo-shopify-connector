@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Outbound auto-keyed enqueues collapse onto one pending line.
 
-`_shpfy_enqueue_line` derives a deterministic idempotency key for auto-keyed
+`_luumos_shopify_enqueue_line` derives a deterministic idempotency key for auto-keyed
 callers (hooks, crons, manual buttons) and dedups on an exact match. That only
 works while the record's FIRST line is unprocessed: once it is `done`, the
 lookup keeps finding the done line, mints a distinct `K:<uuid>` key and opens a
@@ -13,21 +13,21 @@ from odoo.tests import TransactionCase, tagged
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOutboundEnqueueCollapse(TransactionCase):
+class TestLuumosShopifyOutboundEnqueueCollapse(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Collapse Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'collapse-shop.myshopify.com',
+            'luumos_shopify_shop_domain': 'collapse-shop.myshopify.com',
             'state': 'active',
         })
         cls.variant = cls.env['product.product'].create({
             'name': 'Collapse Widget', 'type': 'consu',
             'default_code': 'COLLAPSE-1',
-            'shpfy_inventory_item_id': 'gid://shopify/InventoryItem/8899',
+            'luumos_shopify_inventory_item_id': 'gid://shopify/InventoryItem/8899',
         })
         cls.location_gid = 'gid://shopify/Location/62000000999'
 
@@ -41,11 +41,11 @@ class TestShpfyOutboundEnqueueCollapse(TransactionCase):
             trigger_source='hook',
         )
         vals.update(overrides)
-        return self.env['shpfy.stock.queue.line']._shpfy_enqueue(
+        return self.env['luumos.shopify.stock.queue.line']._luumos_shopify_enqueue(
             self.instance, **vals)
 
     def _pending(self):
-        return self.env['shpfy.stock.queue.line'].search([
+        return self.env['luumos.shopify.stock.queue.line'].search([
             ('res_id', '=', self.variant.id),
             ('direction', '=', 'outbound'),
             ('state', 'in', ('pending', 'retrying')),
@@ -91,7 +91,7 @@ class TestShpfyOutboundEnqueueCollapse(TransactionCase):
         other = self.env['product.product'].create({
             'name': 'Other Collapse Widget', 'type': 'consu',
             'default_code': 'COLLAPSE-2',
-            'shpfy_inventory_item_id': 'gid://shopify/InventoryItem/8900',
+            'luumos_shopify_inventory_item_id': 'gid://shopify/InventoryItem/8900',
         })
         self._enqueue(10).state = 'done'
         mine = self._enqueue(7)

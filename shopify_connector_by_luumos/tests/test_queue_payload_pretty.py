@@ -12,31 +12,31 @@ from odoo.tests import TransactionCase, tagged
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyQueuePayloadPretty(TransactionCase):
+class TestLuumosShopifyQueuePayloadPretty(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Payload View Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'payload-view-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'payload-view-test.myshopify.com',
         })
-        cls.queue = cls.env['shpfy.order.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.order.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
 
     def _line(self, payload):
-        return self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'payload': payload if isinstance(payload, str) else json.dumps(payload),
         })
 
     def _rendered(self, payload):
-        return str(self._line(payload).shpfy_payload_pretty or '')
+        return str(self._line(payload).luumos_shopify_payload_pretty or '')
 
     # -- structure --------------------------------------------------- #
 
@@ -94,14 +94,14 @@ class TestShpfyQueuePayloadPretty(TransactionCase):
     def test_no_payload_renders_nothing(self):
         line = self._line({})
         line.payload = False
-        self.assertFalse(line.shpfy_payload_pretty)
+        self.assertFalse(line.luumos_shopify_payload_pretty)
 
     def test_empty_json_object_says_so(self):
         self.assertIn('Empty payload', self._rendered({}))
 
     def test_huge_payload_is_capped_and_says_how_many_are_left(self):
-        Line = self.env['shpfy.order.queue.line']
-        cap = Line._SHPFY_PRETTY_MAX_ROWS
+        Line = self.env['luumos.shopify.order.queue.line']
+        cap = Line._LUUMOS_SHOPIFY_PRETTY_MAX_ROWS
         html = self._rendered({'k%03d' % i: i for i in range(cap + 25)})
         self.assertIn('25 more row(s)', html)
         self.assertIn('raw JSON below', html)

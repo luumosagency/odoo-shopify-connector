@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Unit tests for the pre-validation fulfillment-order location move.
 
-No network: the instance's ``_shpfy_get_client`` is patched to a fake client
+No network: the instance's ``_luumos_shopify_get_client`` is patched to a fake client
 whose ``execute`` dispatches on the query string (fulfillment-orders fetch vs
 ``fulfillmentOrderMove``) and returns canned Admin GraphQL responses. We assert:
 
@@ -9,15 +9,15 @@ whose ``execute`` dispatches on the query string (fulfillment-orders fetch vs
   that carries a fulfillment order enqueues a location-move line AND the handler
   moves the FO to the Shopify location the new location maps to,
 * changing the OPERATION TYPE (picking_type_id) triggers the same mirror,
-* a picking already fulfilled on Shopify (``shpfy_fulfillment_id``) never
+* a picking already fulfilled on Shopify (``luumos_shopify_fulfillment_id``) never
   enqueues a move (a created Fulfillment closes its FO — unmovable),
-* a location with no ``shpfy.location.mapping`` is a CLEAN skip (no line, the
+* a location with no ``luumos.shopify.location.mapping`` is a CLEAN skip (no line, the
   picking write itself never raises),
 * the handler is idempotent — when the FO already sits at the target location it
   makes no ``fulfillmentOrderMove`` call,
 * ``fulfillmentOrderMove`` userErrors dead-letter the line (never the picking),
 * a PARTIAL move — Shopify could only move what the destination location stocks —
-  is REPORTED on the picking and in ``shpfy.log`` instead of passing silently,
+  is REPORTED on the picking and in ``luumos.shopify.log`` instead of passing silently,
   and each move is re-pointed at whichever fulfillment order now holds it,
 * before the move, every line item the destination does NOT stock is activated
   there (``inventoryActivate`` seeded with the mapping's export figure) so the
@@ -68,7 +68,7 @@ class _FakeClient:
             return self._move_response
         if 'inventoryActivate' in query:
             return self._activate_response
-        if 'shpfyFulfillmentOrderStockAtLocation' in query:
+        if 'luumosShopifyFulfillmentOrderStockAtLocation' in query:
             return self._stock_response
         return self._fo_response
 
@@ -145,27 +145,27 @@ def _move_response_partial():
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyLocationMove(TransactionCase):
+class TestLuumosShopifyLocationMove(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Location Move Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'location-move-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'location-move-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
             # Flows are off on a new instance (2.98.0); this suite mirrors deliveries.
-            'shpfy_auto_sync_fulfillments': True,
+            'luumos_shopify_auto_sync_fulfillments': True,
         })
-        # The write-hook path resolves the instance via _shpfy_resolve_instance,
+        # The write-hook path resolves the instance via _luumos_shopify_resolve_instance,
         # which only returns an ACTIVE instance.
         cls.instance.state = 'active'
         cls.env['ir.config_parameter'].sudo().set_param(
             'shopify_connector_by_luumos.sync_fulfillment', '1')
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
 
         # Two warehouses = two fulfilling locations. WH2 maps to the NEW Shopify
         # location; the default WH is intentionally left unmapped so a change TO
@@ -176,21 +176,21 @@ class TestShpfyLocationMove(TransactionCase):
             'name': 'LM Second WH', 'code': 'LM2',
             'company_id': cls.company.id,
         })
-        cls.env['shpfy.location.mapping'].create({
-            'shpfy_instance_id': cls.instance.id,
-            'shpfy_location_id': LOCATION_GID_NEW,
-            'shpfy_location_name': 'New Location',
+        cls.env['luumos.shopify.location.mapping'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
+            'luumos_shopify_location_id': LOCATION_GID_NEW,
+            'luumos_shopify_location_name': 'New Location',
             'warehouse_id': cls.wh2.id,
         })
 
         cls.product = cls.env['product.product'].create({
             'name': 'LM Widget', 'default_code': 'LM-SKU-1', 'type': 'consu',
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product, 'variant', VARIANT_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product, 'variant', VARIANT_GID)
         cls.product2 = cls.env['product.product'].create({
             'name': 'LM Widget 2', 'default_code': 'LM-SKU-2', 'type': 'consu',
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
         cls.partner = cls.env['res.partner'].create({'name': 'LM Customer'})
 
     # -- helpers -------------------------------------------------------- #
@@ -198,10 +198,10 @@ class TestShpfyLocationMove(TransactionCase):
     def _make_order(self):
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
+            'luumos_shopify_instance_id': self.instance.id,
         })
-        order.shpfy_external_id = ORDER_GID
-        self.Mapper._shpfy_set(self.instance, order, 'order', ORDER_GID)
+        order.luumos_shopify_external_id = ORDER_GID
+        self.Mapper._luumos_shopify_set(self.instance, order, 'order', ORDER_GID)
         return order
 
     def _make_picking(self, order, fulfilled=False):
@@ -220,10 +220,10 @@ class TestShpfyLocationMove(TransactionCase):
         })
         # Set the Shopify linkage WITHOUT touching location_id/picking_type_id so
         # the write hook does not fire during setup.
-        vals = {'shpfy_instance_id': self.instance.id,
-                'shpfy_fulfillment_order_id': FO_GID}
+        vals = {'luumos_shopify_instance_id': self.instance.id,
+                'luumos_shopify_fulfillment_order_id': FO_GID}
         if fulfilled:
-            vals['shpfy_fulfillment_id'] = 'gid://shopify/Fulfillment/existing'
+            vals['luumos_shopify_fulfillment_id'] = 'gid://shopify/Fulfillment/existing'
         picking.write(vals)
         return picking
 
@@ -242,10 +242,10 @@ class TestShpfyLocationMove(TransactionCase):
         return picking.move_ids
 
     def _patch_client(self, client):
-        self.patch(type(self.instance), '_shpfy_get_client', lambda _self: client)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda _self: client)
 
     def _move_lines(self, picking):
-        return self.env['shpfy.fulfillment.queue.line'].search([
+        return self.env['luumos.shopify.fulfillment.queue.line'].search([
             ('res_model', '=', 'stock.picking'),
             ('res_id', '=', picking.id),
             ('entity_type', '=', 'fulfillment'),
@@ -275,7 +275,7 @@ class TestShpfyLocationMove(TransactionCase):
         self.assertEqual(len(move_calls), 1, 'exactly one fulfillmentOrderMove')
         self.assertEqual(move_calls[0],
                          {'id': FO_GID, 'newLocationId': LOCATION_GID_NEW})
-        self.assertEqual(picking.shpfy_last_status, 'location_moved')
+        self.assertEqual(picking.luumos_shopify_last_status, 'location_moved')
 
     def test_operation_type_change_triggers_move(self):
         """Changing picking_type_id (operation type) fires the same mirror."""
@@ -326,8 +326,8 @@ class TestShpfyLocationMove(TransactionCase):
     # ------------------------------------------------------------------ #
 
     def _logs(self):
-        return self.env['shpfy.log'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
+        return self.env['luumos.shopify.log'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
         ])
 
     def test_an_unmapped_location_says_so_on_the_delivery(self):
@@ -345,27 +345,27 @@ class TestShpfyLocationMove(TransactionCase):
         picking.write({'location_id': self.wh_default.lot_stock_id.id})
 
         self.assertFalse(self._move_lines(picking), 'still a clean skip')
-        self.assertEqual(picking.shpfy_last_status, 'location_move_skipped')
+        self.assertEqual(picking.luumos_shopify_last_status, 'location_move_skipped')
         self.assertIn(self.wh_default.lot_stock_id.display_name,
-                      picking.shpfy_last_error or '')
-        self.assertIn('Mappings', picking.shpfy_last_error or '',
+                      picking.luumos_shopify_last_error or '')
+        self.assertIn('Mappings', picking.luumos_shopify_last_error or '',
                       'the note must say where to add the mapping')
-        self.assertTrue(picking.shpfy_last_status_at)
+        self.assertTrue(picking.luumos_shopify_last_status_at)
         self.assertTrue(self._logs() - logs_before,
-                        'the skip is also on shpfy.log')
+                        'the skip is also on luumos.shopify.log')
 
     def test_fulfillment_auto_sync_off_says_so_on_the_delivery(self):
         """Auto-sync off is a configuration answer, not a mystery."""
         order = self._make_order()
         picking = self._make_picking(order)
         self._patch_client(_FakeClient(_fo_response(), _move_response()))
-        self.instance.shpfy_auto_sync_fulfillments = False
+        self.instance.luumos_shopify_auto_sync_fulfillments = False
 
         picking.write({'location_id': self.wh2.lot_stock_id.id})
 
         self.assertFalse(self._move_lines(picking))
-        self.assertEqual(picking.shpfy_last_status, 'location_move_skipped')
-        self.assertIn('auto-sync', picking.shpfy_last_error or '')
+        self.assertEqual(picking.luumos_shopify_last_status, 'location_move_skipped')
+        self.assertIn('auto-sync', picking.luumos_shopify_last_error or '')
 
     def test_a_mirrored_switch_leaves_no_skip_note(self):
         """The note must not fire on the path that DOES mirror."""
@@ -376,7 +376,7 @@ class TestShpfyLocationMove(TransactionCase):
         picking.write({'location_id': self.wh2.lot_stock_id.id})
 
         self.assertEqual(len(self._move_lines(picking)), 1)
-        self.assertNotEqual(picking.shpfy_last_status, 'location_move_skipped')
+        self.assertNotEqual(picking.luumos_shopify_last_status, 'location_move_skipped')
 
     def test_handler_idempotent_when_already_at_target(self):
         """When the FO already sits at the target location, no move call is made."""
@@ -420,7 +420,7 @@ class TestShpfyLocationMove(TransactionCase):
         with self.assertRaises(Exception):
             lines._process_outbound()
         # The FO GID on the picking is untouched by a failed move.
-        self.assertEqual(picking.shpfy_fulfillment_order_id, FO_GID)
+        self.assertEqual(picking.luumos_shopify_fulfillment_order_id, FO_GID)
 
     # -- partial move ------------------------------------------ #
 
@@ -435,13 +435,13 @@ class TestShpfyLocationMove(TransactionCase):
         picking.write({'location_id': self.wh2.lot_stock_id.id})
         self._move_lines(picking)._process_outbound()
 
-        self.assertTrue(picking.shpfy_last_error,
+        self.assertTrue(picking.luumos_shopify_last_error,
                         'a partial move is reported on the picking')
-        self.assertIn('LM-SKU-2', picking.shpfy_last_error,
+        self.assertIn('LM-SKU-2', picking.luumos_shopify_last_error,
                       'the error names what stayed on the original FO')
-        self.assertIn(FO_GID, picking.shpfy_last_error)
-        log = self.env['shpfy.log'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
+        self.assertIn(FO_GID, picking.luumos_shopify_last_error)
+        log = self.env['luumos.shopify.log'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
         ], order='id desc', limit=1)
         self.assertTrue(log, 'the partial move is written to the instance log')
         self.assertIn('LM-SKU-2', log.summary or '')
@@ -457,7 +457,7 @@ class TestShpfyLocationMove(TransactionCase):
         picking.write({'location_id': self.wh2.lot_stock_id.id})
         self._move_lines(picking)._process_outbound()
 
-        self.assertFalse(picking.shpfy_last_error,
+        self.assertFalse(picking.luumos_shopify_last_error,
                          'a whole move leaves nothing behind to report')
 
     def test_a_partial_move_repoints_each_move_at_its_fulfillment_order(self):
@@ -466,8 +466,8 @@ class TestShpfyLocationMove(TransactionCase):
         picking = self._make_picking(order)
         moves = self._add_moves(picking)
         # Pre-existing stamps from before the move: both on the original FO.
-        moves.write({'shpfy_fulfillment_order_id': FO_GID,
-                     'shpfy_fulfillment_line_id': FOLI_GID})
+        moves.write({'luumos_shopify_fulfillment_order_id': FO_GID,
+                     'luumos_shopify_fulfillment_line_id': FOLI_GID})
         client = _FakeClient(_fo_response(), _move_response_partial())
         self._patch_client(client)
 
@@ -476,12 +476,12 @@ class TestShpfyLocationMove(TransactionCase):
 
         moved_move = moves.filtered(lambda m: m.product_id == self.product)
         stranded_move = moves.filtered(lambda m: m.product_id == self.product2)
-        self.assertEqual(moved_move.shpfy_fulfillment_order_id, FO_GID_MOVED)
-        self.assertEqual(moved_move.shpfy_fulfillment_line_id, FOLI_GID_MOVED,
+        self.assertEqual(moved_move.luumos_shopify_fulfillment_order_id, FO_GID_MOVED)
+        self.assertEqual(moved_move.luumos_shopify_fulfillment_line_id, FOLI_GID_MOVED,
                          'the moved item points at the line item Shopify minted')
-        self.assertEqual(stranded_move.shpfy_fulfillment_order_id, FO_GID,
+        self.assertEqual(stranded_move.luumos_shopify_fulfillment_order_id, FO_GID,
                          'the item left behind still points at the original FO')
-        self.assertEqual(stranded_move.shpfy_fulfillment_line_id, FOLI_GID_STRANDED)
+        self.assertEqual(stranded_move.luumos_shopify_fulfillment_line_id, FOLI_GID_STRANDED)
 
     # -- the destination is made whole before the move ---------- #
 
@@ -524,10 +524,10 @@ class TestShpfyLocationMove(TransactionCase):
         self.assertLess(queries.index(INVENTORY_ACTIVATE), queries.index(FULFILLMENT_ORDER_MOVE),
                         'activation happens BEFORE the move')
         self.assertEqual(queries.count(FULFILLMENT_ORDER_MOVE), 1)
-        self.assertEqual(picking.shpfy_last_status, 'location_moved')
-        self.assertFalse(picking.shpfy_last_error)
-        log = self.env['shpfy.log'].search([
-            ('shpfy_instance_id', '=', self.instance.id)], order='id desc', limit=1)
+        self.assertEqual(picking.luumos_shopify_last_status, 'location_moved')
+        self.assertFalse(picking.luumos_shopify_last_error)
+        log = self.env['luumos.shopify.log'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id)], order='id desc', limit=1)
         self.assertIn('LM-SKU-2', log.summary or '', 'the activation is on the instance log')
 
     def test_a_stocked_item_is_never_activated(self):
@@ -563,7 +563,7 @@ class TestShpfyLocationMove(TransactionCase):
         activates = [v for q, v in client.calls if q == INVENTORY_ACTIVATE]
         self.assertEqual({a['inventoryItemId'] for a in activates}, {ITEM_GID, ITEM_GID_2})
         self.assertEqual({a['available'] for a in activates}, {0})
-        self.assertEqual(picking.shpfy_last_status, 'location_moved')
+        self.assertEqual(picking.luumos_shopify_last_status, 'location_moved')
 
     def test_an_activation_error_stops_the_move_and_fails_the_line(self):
         """Never move onto a destination that cannot take the whole delivery."""
@@ -585,6 +585,6 @@ class TestShpfyLocationMove(TransactionCase):
 
         queries = [q for q, _v in client.calls]
         self.assertNotIn(FULFILLMENT_ORDER_MOVE, queries, 'no move after a failed activation')
-        self.assertEqual(picking.shpfy_fulfillment_order_id, FO_GID)
+        self.assertEqual(picking.luumos_shopify_fulfillment_order_id, FO_GID)
         self.assertIn('LM-SKU-2', str(caught.exception), 'the error names the SKU')
         self.assertIn('Location not found', str(caught.exception), "and Shopify's message")

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Order entity GraphQL operations.
 
-Fetch-by-GID used by shpfy.order.queue.line._shpfy_hydrate_query().
+Fetch-by-GID used by luumos.shopify.order.queue.line._luumos_shopify_hydrate_query().
 
 It is a full order-CREATE hydrate: header totals + per-line-item
 variant GID / quantity / unit price / tax lines / discount allocations / duties,
@@ -22,14 +22,14 @@ handler's `customer { email }` shape.
 # order-level discount applications + billing/shipping address + transactions
 # (gateway routing + per-transaction payment detail: id, authorizationCode,
 # parentTransaction and receiptJson for the gateway charge reference — consumed by
-# shpfy.order.queue.line._shpfy_apply_payment_details to stamp the account.payment).
+# luumos.shopify.order.queue.line._luumos_shopify_apply_payment_details to stamp the account.payment).
 #
 # It also captures the order's `fulfillments` (each with its GID, status and the
 # per-line `fulfillmentLineItems` — quantity + underlying order `lineItem { id }`)
 # so an order imported ALREADY FULFILLED / PARTIALLY_FULFILLED on Shopify can drive
 # its Odoo delivery to `done` for exactly the fulfilled quantities (leaving a
 # backorder for the rest) instead of stranding the picking in draft — see
-# shpfy.order.queue.line._shpfy_mirror_fulfillment. `Order.fulfillments(first:)`
+# luumos.shopify.order.queue.line._luumos_shopify_mirror_fulfillment. `Order.fulfillments(first:)`
 # returns a plain LIST (not a connection), so it is read directly, not via `nodes`.
 #
 # `fulfillmentOrders` (a real connection, hence `nodes`) is the OPEN work Shopify
@@ -37,7 +37,7 @@ handler's `customer { email }` shape.
 # on, so the delivery must carry its FO GID from import — before anything is
 # fulfilled — or splitting a delivery and moving it to another operation type
 # mirror nothing. `assignedLocation` lets a multi-location order match each FO to
-# the right picking. See shpfy.order.queue.line._shpfy_stamp_fulfillment_orders.
+# the right picking. See luumos.shopify.order.queue.line._luumos_shopify_stamp_fulfillment_orders.
 # `lineItems` says WHICH order lines each FO covers, which is what lets the
 # import route those lines through the matching Odoo warehouse, so Shopify's
 # split across locations becomes one delivery per location.
@@ -47,7 +47,7 @@ handler's `customer { email }` shape.
 # `refunds` is read so a RE-SYNC can backfill a refund whose `refunds/create`
 # webhook never arrived — a dev build whose URL rotated, a shop connected after
 # the refund, or any outage. It is a plain list, not a connection, and
-# only the GID is needed: `_shpfy_backfill_refunds` enqueues the refund queue,
+# only the GID is needed: `_luumos_shopify_backfill_refunds` enqueues the refund queue,
 # which hydrates each one properly. `createdAt` + `totalRefundedSet` are carried
 # for the log line only. Scope read_orders, already granted.
 # Bind $id to the order GID (gid://shopify/Order/<n>).

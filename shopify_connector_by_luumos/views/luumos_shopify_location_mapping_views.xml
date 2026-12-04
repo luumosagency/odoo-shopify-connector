@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="luumos_shopify_location_mapping_view_list" model="ir.ui.view">
+        <field name="name">luumos.shopify.location.mapping.list</field>
+        <field name="model">luumos.shopify.location.mapping</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="luumos_shopify_instance_id"/>
+                <field name="luumos_shopify_location_id"/>
+                <field name="luumos_shopify_location_name"/>
+                <field name="warehouse_id"/>
+                <field name="stock_location_id"
+                       domain="[('usage', 'in', ('internal', 'transit')), ('warehouse_id', '=', warehouse_id)]"/>
+                <field name="return_location_id"
+                       domain="[('usage', '=', 'internal'), ('warehouse_id', '=', warehouse_id)]"
+                       optional="hide"/>
+                <field name="export_stock"/>
+                <field name="import_inventory_levels" optional="hide"/>
+                <field name="luumos_shopify_last_stock_export" optional="show"/>
+                <field name="luumos_shopify_last_stock_check_summary" optional="show"/>
+                <field name="is_return_receipt"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="luumos_shopify_location_mapping_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.location.mapping.form</field>
+        <field name="model">luumos.shopify.location.mapping</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="luumos_shopify_instance_id"/>
+                            <field name="luumos_shopify_location_id"/>
+                            <field name="luumos_shopify_location_name"/>
+                            <field name="active"/>
+                        </group>
+                        <group>
+                            <field name="warehouse_id"/>
+                            <field name="stock_location_id"/>
+                            <field name="return_location_id"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="export_stock"/>
+                        <field name="import_inventory_levels"/>
+                        <field name="luumos_shopify_last_stock_export"/>
+                        <field name="luumos_shopify_last_stock_check_at"/>
+                        <field name="luumos_shopify_last_stock_check_summary"/>
+                        <field name="is_return_receipt"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_luumos_shopify_location_mapping" model="ir.actions.act_window">
+        <field name="name">Location Mappings</field>
+        <field name="res_model">luumos.shopify.location.mapping</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

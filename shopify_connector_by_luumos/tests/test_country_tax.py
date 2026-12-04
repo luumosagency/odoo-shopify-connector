@@ -51,17 +51,17 @@ def _order_body(ship='CH', bill=None, line=None):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyCountryTax(TransactionCase):
+class TestLuumosShopifyCountryTax(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Country Tax Test Shop', 'company_id': cls.company.id,
-            'shpfy_shop_domain': 'country-tax-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'country-tax-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
 
         def _tax(name, amount, included=True):
@@ -80,24 +80,24 @@ class TestShpfyCountryTax(TransactionCase):
             'type': 'consu', 'list_price': 100.0,
             'taxes_id': [(6, 0, cls.tax_product.ids)],
         })
-        cls.env['shpfy.external.id']._shpfy_set(cls.instance, cls.product, 'variant', VARIANT_GID)
-        cls.queue = cls.env['shpfy.order.queue'].create({'shpfy_instance_id': cls.instance.id})
+        cls.env['luumos.shopify.external.id']._luumos_shopify_set(cls.instance, cls.product, 'variant', VARIANT_GID)
+        cls.queue = cls.env['luumos.shopify.order.queue'].create({'luumos_shopify_instance_id': cls.instance.id})
 
     # ------------------------------------------------------------------ #
     #  Helpers                                                            #
     # ------------------------------------------------------------------ #
 
     def _queue_line(self):
-        return self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': 'gid://shopify/Order/9900000000901',
         })
 
     def _build(self, body):
-        cmds = self._queue_line()._shpfy_build_product_lines(
+        cmds = self._queue_line()._luumos_shopify_build_product_lines(
             self.instance, body, self.env['account.fiscal.position'])
         vals = [c[2] for c in cmds if c[2].get('product_id') == self.product.id]
         self.assertEqual(len(vals), 1)
@@ -109,8 +109,8 @@ class TestShpfyCountryTax(TransactionCase):
         return cmd[0][2] if cmd else None
 
     def _country_row(self, code='base.ch', taxes=None):
-        return self.env['shpfy.country.tax'].create({
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.country.tax'].create({
+            'luumos_shopify_instance_id': self.instance.id,
             'country_id': self.env.ref(code).id,
             'tax_ids': [(6, 0, (taxes or self.tax_country).ids)],
         })
@@ -121,13 +121,13 @@ class TestShpfyCountryTax(TransactionCase):
 
     def test_country_row_beats_fallback_and_product_tax(self):
         self._country_row()
-        self.instance.shpfy_fallback_tax_id = self.tax_fallback
+        self.instance.luumos_shopify_fallback_tax_id = self.tax_fallback
         vals = self._build(_order_body(ship='CH'))
         self.assertEqual(self._tax_ids(vals), self.tax_country.ids)
 
     def test_fallback_when_the_country_has_no_row(self):
         self._country_row()
-        self.instance.shpfy_fallback_tax_id = self.tax_fallback
+        self.instance.luumos_shopify_fallback_tax_id = self.tax_fallback
         vals = self._build(_order_body(ship='DE'))
         self.assertEqual(self._tax_ids(vals), self.tax_fallback.ids,
                          'the fallback comes before the product default tax')
@@ -138,7 +138,7 @@ class TestShpfyCountryTax(TransactionCase):
 
     def test_shopify_tax_is_never_overridden(self):
         self._country_row()
-        self.instance.shpfy_fallback_tax_id = self.tax_fallback
+        self.instance.luumos_shopify_fallback_tax_id = self.tax_fallback
         line = _line_node(tax_lines=[
             {'title': 'MwSt', 'rate': 0.081, 'priceSet': _money(7.49)}])
         tax_ids = self._tax_ids(self._build(_order_body(ship='CH', line=line)))
@@ -161,14 +161,14 @@ class TestShpfyCountryTax(TransactionCase):
 
     def test_odoo_tax_mode_is_untouched(self):
         self._country_row()
-        self.instance.shpfy_fallback_tax_id = self.tax_fallback
-        self.instance.shpfy_apply_tax_in_order = 'odoo_tax'
+        self.instance.luumos_shopify_fallback_tax_id = self.tax_fallback
+        self.instance.luumos_shopify_apply_tax_in_order = 'odoo_tax'
         vals = self._build(_order_body(ship='CH'))
         self.assertEqual(self._tax_ids(vals), self.tax_product.ids)
 
     def test_tip_line_without_body_keeps_its_product_tax(self):
-        self.instance.shpfy_fallback_tax_id = self.tax_fallback
-        ids = self._queue_line()._shpfy_line_tax_ids(
+        self.instance.luumos_shopify_fallback_tax_id = self.tax_fallback
+        ids = self._queue_line()._luumos_shopify_line_tax_ids(
             {}, self.product, self.env['account.fiscal.position'])
         self.assertEqual(ids, self.tax_product.ids)
 

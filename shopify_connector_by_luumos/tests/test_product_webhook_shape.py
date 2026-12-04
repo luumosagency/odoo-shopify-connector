@@ -74,19 +74,19 @@ class _FakeProductClient:
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyProductWebhookShape(TransactionCase):
+class TestLuumosShopifyProductWebhookShape(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Webhook Shape Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'webhook-shape.myshopify.com',
+            'luumos_shopify_shop_domain': 'webhook-shape.myshopify.com',
             'state': 'active',
         })
-        cls.queue = cls.env['shpfy.product.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.product.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
         # An Odoo variant carrying the webhook's SKU, so the import binds.
         cls.template = cls.env['product.template'].create({
@@ -95,9 +95,9 @@ class TestShpfyProductWebhookShape(TransactionCase):
         cls.template.product_variant_ids.default_code = 'SST001'
 
     def _make_line(self):
-        return self.env['shpfy.product.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.product.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'product',
             'direction': 'inbound',
             'external_id': PRODUCT_GID,
@@ -106,16 +106,16 @@ class TestShpfyProductWebhookShape(TransactionCase):
 
     def _patch_client(self):
         fake = _FakeProductClient()
-        self.patch(type(self.instance), '_shpfy_get_client', lambda inst: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda inst: fake)
         return fake
 
     # -- the hydrate decision --------------------------------------------- #
 
     def test_a_webhook_body_is_never_read_as_the_entity(self):
         line = self._make_line()
-        self.assertTrue(line._shpfy_force_full_fetch)
+        self.assertTrue(line._luumos_shopify_force_full_fetch)
         fake = self._patch_client()
-        data = line._shpfy_hydrate()
+        data = line._luumos_shopify_hydrate()
         # It went to Shopify rather than trusting the REST body.
         self.assertEqual(len(fake.calls), 1)
         self.assertEqual(fake.calls[0][1], {'id': PRODUCT_GID})
@@ -130,27 +130,27 @@ class TestShpfyProductWebhookShape(TransactionCase):
 
     def test_the_inventory_item_gid_is_stored(self):
         # Without this the variant can never export its stock (the stock
-        # export keys on shpfy_inventory_item_id).
+        # export keys on luumos_shopify_inventory_item_id).
         line = self._make_line()
         self._patch_client()
         line._process_inbound()
         variant = self.env['product.product'].search(
             [('default_code', '=', 'SST001')], limit=1)
-        self.assertEqual(variant.shpfy_external_id, VARIANT_GID)
-        self.assertEqual(variant.shpfy_inventory_item_id, INVENTORY_GID)
+        self.assertEqual(variant.luumos_shopify_external_id, VARIANT_GID)
+        self.assertEqual(variant.luumos_shopify_inventory_item_id, INVENTORY_GID)
 
     def test_the_published_date_is_stored(self):
         line = self._make_line()
         self._patch_client()
         line._process_inbound()
         template = self.env['product.template'].search(
-            [('shpfy_external_id', '=', PRODUCT_GID)], limit=1)
-        self.assertTrue(template.shpfy_published_at)
+            [('luumos_shopify_external_id', '=', PRODUCT_GID)], limit=1)
+        self.assertTrue(template.luumos_shopify_published_at)
 
     def test_a_deleted_product_says_so(self):
         line = self._make_line()
         fake = self._patch_client()
-        self.patch(type(self.instance), '_shpfy_get_client',
+        self.patch(type(self.instance), '_luumos_shopify_get_client',
                    lambda inst: type('C', (), {
                        'execute': lambda s, q, v=None, **k: {'data': {'product': None}},
                    })())
@@ -165,23 +165,23 @@ class TestShpfyProductWebhookShape(TransactionCase):
     def test_a_rest_shaped_media_list_is_read_not_crashed_on(self):
         line = self._make_line()
         self.assertEqual(
-            line._shpfy_media_nodes(WEBHOOK_BODY),
+            line._luumos_shopify_media_nodes(WEBHOOK_BODY),
             [{'id': 62000000000306, 'media_content_type': 'IMAGE'}])
 
     def test_a_graphql_media_container_is_read(self):
         line = self._make_line()
         self.assertEqual(
-            line._shpfy_media_nodes({'media': {'nodes': [{'id': 'a'}]}}),
+            line._luumos_shopify_media_nodes({'media': {'nodes': [{'id': 'a'}]}}),
             [{'id': 'a'}])
 
     def test_an_unexpected_media_shape_is_no_images_not_an_error(self):
         line = self._make_line()
-        self.assertEqual(line._shpfy_media_nodes({'media': 'oops'}), [])
-        self.assertEqual(line._shpfy_media_nodes({}), [])
-        self.assertEqual(line._shpfy_media_nodes(None), [])
-        self.assertEqual(line._shpfy_media_nodes([]), [])
+        self.assertEqual(line._luumos_shopify_media_nodes({'media': 'oops'}), [])
+        self.assertEqual(line._luumos_shopify_media_nodes({}), [])
+        self.assertEqual(line._luumos_shopify_media_nodes(None), [])
+        self.assertEqual(line._luumos_shopify_media_nodes([]), [])
 
     def test_the_image_step_survives_a_rest_body(self):
         # The exact call that raised "'list' object has no attribute 'get'".
         line = self._make_line()
-        line._shpfy_sync_images(self.template, WEBHOOK_BODY)
+        line._luumos_shopify_sync_images(self.template, WEBHOOK_BODY)

@@ -21,7 +21,7 @@ wiring is where the money bugs live:
   Shopify-prorated and would fail the whole create batch.
 
 The manual buttons stay ungated on purpose, the same way the webhook buttons
-are while ``shpfy_auto_subscribe_webhooks`` gates the automatic subscribe: the
+are while ``luumos_shopify_auto_subscribe_webhooks`` gates the automatic subscribe: the
 switch governs what happens by itself, not what an operator may ask for.
 """
 import json
@@ -36,14 +36,14 @@ from odoo.addons.shopify_connector_by_luumos.tests.test_return_sync_outbound imp
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyReturnTriggers(_ReturnSyncCase):
+class TestLuumosShopifyReturnTriggers(_ReturnSyncCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         # The shop is LIVE here. Every other class in this suite leaves it
         # `pending_install`, which is why none of them sees these triggers at
-        # all: `_shpfy_resolve_instance` only answers for an active instance.
+        # all: `_luumos_shopify_resolve_instance` only answers for an active instance.
         cls.instance.state = 'active'
         cls.customers = cls.env.ref('stock.stock_location_customers')
         cls.suppliers = cls.env.ref('stock.stock_location_suppliers')
@@ -107,14 +107,14 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
             'product_id': product.id, 'product_uom_qty': 1,
             'price_unit': price}])
         sold = order.order_line[0]
-        sold.shpfy_line_id = LI_A
+        sold.luumos_shopify_line_id = LI_A
         if not credit:
             return order, sold, self.env['sale.order.line']
         credit = self.env['sale.order.line'].with_context(
             skip_procurement=True).create({
                 'order_id': order.id, 'product_id': product.id,
                 'product_uom_qty': -1, 'price_unit': price,
-                'shpfy_return_origin_line_id': sold.id,
+                'luumos_shopify_return_origin_line_id': sold.id,
             })
         credit.price_unit = price
         return order, sold, credit
@@ -132,19 +132,19 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
     def test_is_return_true_for_customer_incoming(self):
         order, _sold, credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, credit)])
-        self.assertTrue(picking._shpfy_is_return())
+        self.assertTrue(picking._luumos_shopify_is_return())
 
     def test_is_return_false_for_supplier_receipt(self):
         """The guard that stops a purchase receipt reaching Shopify."""
         picking = self._picking(moves=[(self.shoe, 1, None)],
                                 source=self.suppliers)
-        self.assertFalse(picking._shpfy_is_return())
+        self.assertFalse(picking._luumos_shopify_is_return())
 
     def test_is_return_false_for_delivery(self):
         order, sold, _credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, sold)],
                                 source=self.stock, picking_type=self.type_out)
-        self.assertFalse(picking._shpfy_is_return())
+        self.assertFalse(picking._luumos_shopify_is_return())
 
     def test_is_return_reads_the_moves_not_only_the_header(self):
         """A transfer whose HEADER source is stock but whose MOVE comes from
@@ -159,13 +159,13 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
                                 source=self.stock)
         picking.move_ids.write({'location_id': self.customers.id})
         self.assertEqual(picking.location_id, self.stock)
-        self.assertTrue(picking._shpfy_is_return())
+        self.assertTrue(picking._luumos_shopify_is_return())
 
     def test_is_return_false_for_an_internal_receipt(self):
         """Incoming is not enough on its own: a receipt out of another internal
         location has no customer behind it."""
         picking = self._picking(moves=[(self.shoe, 1, None)], source=self.stock)
-        self.assertFalse(picking._shpfy_is_return())
+        self.assertFalse(picking._luumos_shopify_is_return())
 
     # ------------------------------------------------------------------ #
     #  Which sale lines the transfer stands for                           #
@@ -175,7 +175,7 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
         """``move.sale_line_id`` IS the negative line — read it straight."""
         order, _sold, credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, credit)])
-        self.assertEqual(picking._shpfy_return_sale_lines(), credit)
+        self.assertEqual(picking._luumos_shopify_return_sale_lines(), credit)
 
     def test_sale_lines_negative_spawn_wins_over_product_matching(self):
         """When the move names its negative line, that line is the answer.
@@ -191,7 +191,7 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
                 'order_id': order.id, 'product_id': self.shoe.id,
                 'product_uom_qty': -1, 'price_unit': 130.0})
         picking = self._picking(order, [(self.shoe, 1, credit)])
-        found = picking._shpfy_return_sale_lines()
+        found = picking._luumos_shopify_return_sale_lines()
         self.assertEqual(found, credit)
         self.assertNotIn(second, found)
 
@@ -200,7 +200,7 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
         product against the order."""
         order, sold, credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, sold)])
-        self.assertEqual(picking._shpfy_return_sale_lines(), credit)
+        self.assertEqual(picking._luumos_shopify_return_sale_lines(), credit)
 
     def test_sale_lines_matches_only_this_transfer_s_products(self):
         order, sold, credit = self._returnable()
@@ -209,7 +209,7 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
                 'order_id': order.id, 'product_id': self.smove.id,
                 'product_uom_qty': -1, 'price_unit': 120.0})
         picking = self._picking(order, [(self.shoe, 1, sold)])
-        found = picking._shpfy_return_sale_lines()
+        found = picking._luumos_shopify_return_sale_lines()
         self.assertEqual(found, credit)
         self.assertNotIn(other, found)
 
@@ -217,9 +217,9 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
         """Its goods are claimed by a Shopify return already; a second create
         would take them back twice."""
         order, sold, credit = self._returnable()
-        credit.write({'shpfy_return_id': RETURN_A, 'shpfy_return_line_id': RLI_A})
+        credit.write({'luumos_shopify_return_id': RETURN_A, 'luumos_shopify_return_line_id': RLI_A})
         picking = self._picking(order, [(self.shoe, 1, sold)])
-        self.assertFalse(picking._shpfy_return_sale_lines())
+        self.assertFalse(picking._luumos_shopify_return_sale_lines())
 
     def test_sale_lines_leaves_the_discount_line_out(self):
         """Shopify prorates a discount into the refund and the create
@@ -232,13 +232,13 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
                 'product_uom_qty': -1, 'price_unit': -5.0})
         picking = self._picking(order, [(self.shoe, 1, sold),
                                         (self.discount, 1, None)])
-        found = picking._shpfy_return_sale_lines()
+        found = picking._luumos_shopify_return_sale_lines()
         self.assertEqual(found, credit)
         self.assertNotIn(rebate, found)
 
     def test_sale_lines_empty_without_an_order(self):
         picking = self._picking(moves=[(self.shoe, 1, None)])
-        self.assertFalse(picking._shpfy_return_sale_lines())
+        self.assertFalse(picking._luumos_shopify_return_sale_lines())
 
     # ------------------------------------------------------------------ #
     #  Create or exchange                                                 #
@@ -247,7 +247,7 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
     def test_kind_is_create_without_a_replacement(self):
         order, _sold, credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, credit)])
-        self.assertEqual(picking._shpfy_return_kind(), 'create')
+        self.assertEqual(picking._luumos_shopify_return_kind(), 'create')
 
     def test_kind_is_exchange_when_a_replacement_is_tagged(self):
         """The tag is the ONLY link between the goods coming back and the goods
@@ -257,9 +257,9 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
         self.env['sale.order.line'].with_context(skip_procurement=True).create({
             'order_id': order.id, 'product_id': self.smove.id,
             'product_uom_qty': 1, 'price_unit': 130.0,
-            'shpfy_exchange_return_picking_id': picking.id,
+            'luumos_shopify_exchange_return_picking_id': picking.id,
         })
-        self.assertEqual(picking._shpfy_return_kind(), 'exchange')
+        self.assertEqual(picking._luumos_shopify_return_kind(), 'exchange')
 
     def test_kind_ignores_a_replacement_tagged_to_another_transfer(self):
         order, _sold, credit = self._returnable()
@@ -268,9 +268,9 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
         self.env['sale.order.line'].with_context(skip_procurement=True).create({
             'order_id': order.id, 'product_id': self.smove.id,
             'product_uom_qty': 1, 'price_unit': 130.0,
-            'shpfy_exchange_return_picking_id': other.id,
+            'luumos_shopify_exchange_return_picking_id': other.id,
         })
-        self.assertEqual(picking._shpfy_return_kind(), 'create')
+        self.assertEqual(picking._luumos_shopify_return_kind(), 'create')
 
     # ------------------------------------------------------------------ #
     #  The gate on validation                                             #
@@ -280,7 +280,7 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
         """The default. An instance with the switch off must see NOTHING from
         here — a second return flow firing as well would mint two Shopify
         returns."""
-        self.instance.shpfy_return_sync_outbound = False
+        self.instance.luumos_shopify_return_sync_outbound = False
         order, _sold, credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, credit)])
         self._validate(picking)
@@ -288,7 +288,7 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
         self.assertFalse(self._queued(picking.id))
 
     def test_validate_queues_the_return_once_the_gate_is_on(self):
-        self.instance.shpfy_return_sync_outbound = True
+        self.instance.luumos_shopify_return_sync_outbound = True
         order, _sold, credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, credit)])
         self._validate(picking)
@@ -298,16 +298,16 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
         self.assertEqual(payload['type'], 'create')
         self.assertEqual(payload['sale_line_ids'], [credit.id])
         self.assertEqual(payload['picking_id'], picking.id)
-        self.assertEqual(lines.shpfy_queue_id.trigger_source, 'hook')
+        self.assertEqual(lines.luumos_shopify_queue_id.trigger_source, 'hook')
 
     def test_validate_queues_an_exchange_when_one_is_tagged(self):
-        self.instance.shpfy_return_sync_outbound = True
+        self.instance.luumos_shopify_return_sync_outbound = True
         order, _sold, credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, credit)])
         self.env['sale.order.line'].with_context(skip_procurement=True).create({
             'order_id': order.id, 'product_id': self.smove.id,
             'product_uom_qty': 1, 'price_unit': 130.0,
-            'shpfy_exchange_return_picking_id': picking.id,
+            'luumos_shopify_exchange_return_picking_id': picking.id,
         })
         self._validate(picking)
         lines = self._queued(picking.id)
@@ -315,7 +315,7 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
         self.assertEqual(json.loads(lines.payload)['type'], 'exchange')
 
     def test_validate_leaves_a_supplier_receipt_alone(self):
-        self.instance.shpfy_return_sync_outbound = True
+        self.instance.luumos_shopify_return_sync_outbound = True
         order, _sold, credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, credit)],
                                 source=self.suppliers)
@@ -325,30 +325,30 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
     def test_validate_leaves_a_transfer_that_came_from_shopify_alone(self):
         """It already HAS a Shopify return — creating another would take the
         same goods back twice."""
-        self.instance.shpfy_return_sync_outbound = True
+        self.instance.luumos_shopify_return_sync_outbound = True
         order, _sold, credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, credit)])
-        picking.shpfy_return_id = RETURN_A
+        picking.luumos_shopify_return_id = RETURN_A
         self._validate(picking)
         self.assertFalse(self._queued(picking.id))
 
     def test_validate_never_fails_because_of_shopify(self):
         """The goods are physically back. Refusing the transfer over an
         unreachable shop would leave the warehouse unable to book them in."""
-        self.instance.shpfy_return_sync_outbound = True
+        self.instance.luumos_shopify_return_sync_outbound = True
         order, _sold, credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, credit)])
 
         def _boom(self, instance, trigger_source='manual'):
             raise ValueError('Shopify is down')
 
-        self.patch(type(picking), '_shpfy_queue_return', _boom)
+        self.patch(type(picking), '_luumos_shopify_queue_return', _boom)
         self._validate(picking)
         self.assertEqual(picking.state, 'done')
         self.assertFalse(self._queued(picking.id))
 
     def test_validate_is_silent_for_an_instance_that_is_not_live(self):
-        self.instance.write({'shpfy_return_sync_outbound': True,
+        self.instance.write({'luumos_shopify_return_sync_outbound': True,
                              'state': 'paused'})
         order, _sold, credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, credit)])
@@ -362,36 +362,36 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
     def test_create_button_works_while_the_gate_is_off(self):
         """The switch governs the AUTOMATIC trigger, not what an operator may
         ask for — same split as the webhook buttons."""
-        self.instance.shpfy_return_sync_outbound = False
+        self.instance.luumos_shopify_return_sync_outbound = False
         order, _sold, credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, credit)])
         self._validate(picking)
         self.assertFalse(self._queued(picking.id))
-        action = picking.action_shpfy_create_return()
+        action = picking.action_luumos_shopify_create_return()
         self.assertEqual(action['params']['type'], 'success')
         lines = self._queued(picking.id)
         self.assertEqual(len(lines), 1)
-        self.assertEqual(lines.shpfy_queue_id.trigger_source, 'manual')
+        self.assertEqual(lines.luumos_shopify_queue_id.trigger_source, 'manual')
 
     def test_create_button_refuses_a_transfer_that_is_not_validated(self):
         order, _sold, credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, credit)])
         with self.assertRaises(UserError):
-            picking.action_shpfy_create_return()
+            picking.action_luumos_shopify_create_return()
 
     def test_create_button_refuses_a_transfer_that_already_has_a_return(self):
         order, _sold, credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, credit)])
         self._validate(picking)
-        picking.shpfy_return_id = RETURN_A
+        picking.luumos_shopify_return_id = RETURN_A
         with self.assertRaises(UserError):
-            picking.action_shpfy_create_return()
+            picking.action_luumos_shopify_create_return()
 
     def test_create_button_refuses_a_transfer_with_no_instance(self):
         picking = self._picking(moves=[(self.shoe, 1, None)])
         self._validate(picking)
         with self.assertRaises(UserError):
-            picking.action_shpfy_create_return()
+            picking.action_luumos_shopify_create_return()
 
     def test_create_button_reports_a_missing_negative_line(self):
         """A return transfer on its own credits nobody. Say so instead of
@@ -399,7 +399,7 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
         order, sold, _credit = self._returnable(credit=False)
         picking = self._picking(order, [(self.shoe, 1, sold)])
         self._validate(picking)
-        action = picking.action_shpfy_create_return()
+        action = picking.action_luumos_shopify_create_return()
         self.assertEqual(action['params']['type'], 'warning')
         self.assertTrue(action['params']['sticky'])
         # Named, so the operator knows WHICH transfer has nothing behind it.
@@ -409,8 +409,8 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
     def test_cancel_button_queues_the_cancel(self):
         order, _sold, credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, credit)])
-        picking.shpfy_return_id = RETURN_A
-        action = picking.action_shpfy_cancel_return()
+        picking.luumos_shopify_return_id = RETURN_A
+        action = picking.action_luumos_shopify_cancel_return()
         self.assertEqual(action['params']['type'], 'success')
         lines = self._queued(picking.id)
         self.assertEqual(len(lines), 1)
@@ -421,7 +421,7 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
         order, _sold, credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, credit)])
         with self.assertRaises(UserError):
-            picking.action_shpfy_cancel_return()
+            picking.action_luumos_shopify_cancel_return()
 
     # ------------------------------------------------------------------ #
     #  The credit note                                                    #
@@ -455,22 +455,22 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
             'order_id': order.id, 'product_id': self.shoe.id,
             'product_uom_qty': -1, 'price_unit': 130.0})
         note = self._credit_note(order)
-        self.assertFalse(note._shpfy_closeable_return_lines())
+        self.assertFalse(note._luumos_shopify_closeable_return_lines())
 
     def test_closeable_lines_skip_a_return_already_closed(self):
         order = self._closeable()
         order.order_line.filtered(
-            lambda s: s.shpfy_return_line_id).shpfy_return_status = 'CLOSED'
+            lambda s: s.luumos_shopify_return_line_id).luumos_shopify_return_status = 'CLOSED'
         note = self._credit_note(order)
-        self.assertFalse(note._shpfy_closeable_return_lines())
+        self.assertFalse(note._luumos_shopify_closeable_return_lines())
 
     def test_close_button_queues_the_close(self):
-        self.instance.shpfy_return_sync_outbound = False
+        self.instance.luumos_shopify_return_sync_outbound = False
         order = self._closeable()
         note = self._credit_note(order)
         self.assertFalse(self.Line.search([('res_model', '=', 'account.move'),
                                            ('res_id', '=', note.id)]))
-        action = note.action_shpfy_close_return()
+        action = note.action_luumos_shopify_close_return()
         self.assertEqual(action['params']['type'], 'success')
         lines = self.Line.search([('res_model', '=', 'account.move'),
                                   ('res_id', '=', note.id)])
@@ -482,7 +482,7 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
         note = self._credit_note(order)
         note.button_draft()
         with self.assertRaises(UserError):
-            note.action_shpfy_close_return()
+            note.action_luumos_shopify_close_return()
 
     def test_close_button_refuses_a_note_with_no_open_return(self):
         order, _invoice = self._order()
@@ -491,23 +491,23 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
             'product_uom_qty': -1, 'price_unit': 130.0})
         note = self._credit_note(order)
         with self.assertRaises(UserError):
-            note.action_shpfy_close_return()
+            note.action_luumos_shopify_close_return()
 
     def test_posting_queues_the_close_once_the_gate_is_on(self):
-        self.instance.shpfy_return_sync_outbound = True
+        self.instance.luumos_shopify_return_sync_outbound = True
         order = self._closeable()
         note = self._credit_note(order)
         lines = self.Line.search([('res_model', '=', 'account.move'),
                                   ('res_id', '=', note.id)])
         self.assertEqual(len(lines), 1)
-        self.assertEqual(lines.shpfy_queue_id.trigger_source, 'hook')
+        self.assertEqual(lines.luumos_shopify_queue_id.trigger_source, 'hook')
 
     # ------------------------------------------------------------------ #
     #  Waking the drain cron                                      #
     # ------------------------------------------------------------------ #
 
     def _drain_triggers(self):
-        cron = self.env.ref('shopify_connector_by_luumos.ir_cron_shpfy_drain_return')
+        cron = self.env.ref('shopify_connector_by_luumos.ir_cron_luumos_shopify_drain_return')
         cron.active = True
         return cron, self.env['ir.cron.trigger'].search_count([
             ('cron_id', '=', cron.id)])
@@ -519,7 +519,7 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
             before + 1, 'the return must go out now, not at the next cron tick')
 
     def test_a_validated_return_wakes_the_drain_cron(self):
-        self.instance.shpfy_return_sync_outbound = True
+        self.instance.luumos_shopify_return_sync_outbound = True
         cron, before = self._drain_triggers()
         order, _sold, credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, credit)])
@@ -528,7 +528,7 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
         self._assert_drain_woken(before, cron)
 
     def test_a_posted_credit_note_wakes_the_drain_cron(self):
-        self.instance.shpfy_return_sync_outbound = True
+        self.instance.luumos_shopify_return_sync_outbound = True
         cron, before = self._drain_triggers()
         note = self._credit_note(self._closeable())
         self.assertTrue(self.Line.search([('res_model', '=', 'account.move'),
@@ -539,22 +539,22 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
         cron, before = self._drain_triggers()
         order, _sold, credit = self._returnable()
         picking = self._picking(order, [(self.shoe, 1, credit)])
-        picking.shpfy_return_id = RETURN_A
-        picking.action_shpfy_cancel_return()
+        picking.luumos_shopify_return_id = RETURN_A
+        picking.action_luumos_shopify_cancel_return()
         self._assert_drain_woken(before, cron)
 
     def test_posting_an_exchange_credit_note_queues_no_close(self):
         """An exchange owes goods, not money."""
-        self.instance.shpfy_return_sync_outbound = True
+        self.instance.luumos_shopify_return_sync_outbound = True
         self.patch(type(self.env['account.move']),
-                   '_shpfy_is_exchange_credit_note', lambda move: True)
+                   '_luumos_shopify_is_exchange_credit_note', lambda move: True)
         order = self._closeable()
         note = self._credit_note(order)
         self.assertFalse(self.Line.search([('res_model', '=', 'account.move'),
                                            ('res_id', '=', note.id)]))
 
     def test_posting_is_silent_while_the_gate_is_off(self):
-        self.instance.shpfy_return_sync_outbound = False
+        self.instance.luumos_shopify_return_sync_outbound = False
         order = self._closeable()
         note = self._credit_note(order)
         self.assertFalse(self.Line.search([('res_model', '=', 'account.move'),
@@ -567,47 +567,47 @@ class TestShpfyReturnTriggers(_ReturnSyncCase):
         told the customer was refunded while Odoo can still change its mind —
         and closing a return is not reversible from here.
         """
-        self.instance.shpfy_return_sync_outbound = True
+        self.instance.luumos_shopify_return_sync_outbound = True
         order = self._closeable()
         note = self._draft_credit_note(order)
         self.assertEqual(note.state, 'draft')
-        self.assertTrue(note._shpfy_closeable_return_lines())
-        note._shpfy_maybe_enqueue_close()
+        self.assertTrue(note._luumos_shopify_closeable_return_lines())
+        note._luumos_shopify_maybe_enqueue_close()
         self.assertFalse(self.Line.search([('res_model', '=', 'account.move'),
                                            ('res_id', '=', note.id)]))
 
     def test_posting_a_customer_invoice_queues_nothing(self):
         """`_order` posts an ordinary invoice. It is not a refund and must not
         reach the return queue however the gate is set."""
-        self.instance.shpfy_return_sync_outbound = True
+        self.instance.luumos_shopify_return_sync_outbound = True
         _order, invoice = self._order()
         self.assertEqual(invoice.move_type, 'out_invoice')
         self.assertFalse(self.Line.search([('res_model', '=', 'account.move'),
                                            ('res_id', '=', invoice.id)]))
 
     def test_posting_never_fails_because_of_shopify(self):
-        self.instance.shpfy_return_sync_outbound = True
+        self.instance.luumos_shopify_return_sync_outbound = True
         order = self._closeable()
         Queue = type(self.Line)
 
         def _boom(self, instance, credit_note, **kwargs):
             raise ValueError('Shopify is down')
 
-        self.patch(Queue, '_shpfy_enqueue_close', _boom)
+        self.patch(Queue, '_luumos_shopify_enqueue_close', _boom)
         note = self._credit_note(order)
         self.assertEqual(note.state, 'posted')
 
     def test_the_automatic_close_emails_the_customer_by_default(self):
-        self.instance.shpfy_return_sync_outbound = True
-        self.assertTrue(self.instance.shpfy_refund_notify_customer)
+        self.instance.luumos_shopify_return_sync_outbound = True
+        self.assertTrue(self.instance.luumos_shopify_refund_notify_customer)
         note = self._credit_note(self._closeable())
         line = self.Line.search([('res_model', '=', 'account.move'),
                                  ('res_id', '=', note.id)])
         self.assertIs(json.loads(line.payload)['notify_customer'], True)
 
     def test_the_automatic_close_stays_silent_when_switched_off(self):
-        self.instance.write({'shpfy_return_sync_outbound': True,
-                             'shpfy_refund_notify_customer': False})
+        self.instance.write({'luumos_shopify_return_sync_outbound': True,
+                             'luumos_shopify_refund_notify_customer': False})
         note = self._credit_note(self._closeable())
         line = self.Line.search([('res_model', '=', 'account.move'),
                                  ('res_id', '=', note.id)])

@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """Unit tests for the order-CREATE inbound handler.
 
-``_shpfy_hydrate`` is monkeypatched to return the recorded fixture order dict, so
+``_luumos_shopify_hydrate`` is monkeypatched to return the recorded fixture order dict, so
 these run with NO network / no live client. They pre-seed a mapped product
 variant + customer, then assert the CREATE business rules:
 
 * a new Shopify order builds exactly one sale.order with the right line count,
 * the partner resolves to the pre-mapped customer (no duplicate),
-* the order's fiscal position comes from ``shpfy.tax.mapping``,
+* the order's fiscal position comes from ``luumos.shopify.tax.mapping``,
 * the Odoo total lands within €0.05 of Shopify's total (rounding reconciliation),
 * an unresolved variant raises (retryable) rather than minting a placeholder,
 * re-processing the same order is idempotent (no second sale.order).
@@ -32,24 +32,24 @@ def _load_order():
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOrderImport(TransactionCase):
+class TestLuumosShopifyOrderImport(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Order Import Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'order-import-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'order-import-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        # Queue lines require a header (shpfy_queue_id is required=True).
-        cls.queue = cls.env['shpfy.order.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        # Queue lines require a header (luumos_shopify_queue_id is required=True).
+        cls.queue = cls.env['luumos.shopify.order.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
         cls.SaleOrder = cls.env['sale.order']
 
         # --- Pre-seed the customer (mapped) ---
@@ -58,7 +58,7 @@ class TestShpfyOrderImport(TransactionCase):
             'email': 'lena.meier@example.ch',
             'customer_rank': 1,
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
 
         # --- Pre-seed a Swiss 8.1% exclude sale tax (net world per BACKLOG) ---
         cls.tax = cls.env['account.tax'].create({
@@ -87,32 +87,32 @@ class TestShpfyOrderImport(TransactionCase):
             'list_price': 27.66,
             'taxes_id': [(6, 0, cls.tax.ids)],
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product1, 'variant', VARIANT_GID_1)
-        cls.Mapper._shpfy_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product1, 'variant', VARIANT_GID_1)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
 
         # --- Fiscal position + tax mapping (catch-all → this position) ---
         cls.fiscal_position = cls.env['account.fiscal.position'].create({
             'name': 'CH B2C (test)',
             'company_id': cls.company.id,
         })
-        cls.env['shpfy.tax.mapping'].create({
+        cls.env['luumos.shopify.tax.mapping'].create({
             'name': 'CH catch-all (test)',
-            'shpfy_instance_id': cls.instance.id,
+            'luumos_shopify_instance_id': cls.instance.id,
             'fiscal_position_id': cls.fiscal_position.id,
         })
 
     def _make_line(self, external_id=ORDER_GID, fixture=None):
         """Create an inbound order line whose hydrate is patched to `fixture`."""
-        line = self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': external_id,
             'payload': json.dumps({'body': {}}),
         })
         data = json.loads(json.dumps(fixture if fixture is not None else _load_order()))
-        self.patch(type(line), '_shpfy_hydrate', lambda self, _d=data: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda self, _d=data: _d)
         return line
 
     # ------------------------------------------------------------------ #
@@ -128,7 +128,7 @@ class TestShpfyOrderImport(TransactionCase):
         self.assertIsInstance(result, dict)
         self.assertIn('actual_cost', result)
 
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         self.assertTrue(order, 'order external.id mapping must be written')
         self.assertEqual(order._name, 'sale.order')
 
@@ -142,30 +142,30 @@ class TestShpfyOrderImport(TransactionCase):
         )
 
         # Header fields the UPDATE path also writes.
-        self.assertEqual(order.shpfy_order_number, '#1042')
-        self.assertEqual(order.shpfy_financial_status, 'PAID')
-        self.assertEqual(order.shpfy_fulfillment_status, 'UNFULFILLED')
-        self.assertIn('web', order.shpfy_tags)
+        self.assertEqual(order.luumos_shopify_order_number, '#1042')
+        self.assertEqual(order.luumos_shopify_financial_status, 'PAID')
+        self.assertEqual(order.luumos_shopify_fulfillment_status, 'UNFULFILLED')
+        self.assertIn('web', order.luumos_shopify_tags)
 
     def test_order_partner_resolves_to_mapped_customer(self):
         """The order partner is the pre-mapped customer, not a fresh partner."""
         line = self._make_line()
         line._process_inbound()
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         self.assertEqual(order.partner_id, self.partner)
 
     def test_order_gets_fiscal_position_from_tax_mapping(self):
-        """The fiscal position comes from shpfy.tax.mapping._shpfy_resolve."""
+        """The fiscal position comes from luumos.shopify.tax.mapping._luumos_shopify_resolve."""
         line = self._make_line()
         line._process_inbound()
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         self.assertEqual(order.fiscal_position_id, self.fiscal_position)
 
     def test_order_total_within_tolerance(self):
         """Odoo total lands within €0.05 of Shopify's total (rounding recon)."""
         line = self._make_line()
         line._process_inbound()
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         shopify_total = float(
             _load_order()['currentTotalPriceSet']['shopMoney']['amount'])
         self.assertLessEqual(
@@ -177,8 +177,8 @@ class TestShpfyOrderImport(TransactionCase):
         """The Shopify gateway code is stamped on the order for routing."""
         line = self._make_line()
         line._process_inbound()
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
-        self.assertEqual(order.shpfy_payment_gateway, 'shopify_payments')
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
+        self.assertEqual(order.luumos_shopify_payment_gateway, 'shopify_payments')
 
     # ------------------------------------------------------------------ #
     #  Discounts → separate negative discount line               #
@@ -188,7 +188,7 @@ class TestShpfyOrderImport(TransactionCase):
         """Create + configure the Shopify discount service product."""
         product = self.env['product.product'].create({
             'name': 'Shopify Discount (test)',
-            'default_code': 'SHPFY-DISCOUNT',
+            'default_code': 'LUUMOS-SHOPIFY-DISCOUNT',
             'type': 'service',
         })
         self.env['ir.config_parameter'].sudo().set_param(
@@ -227,7 +227,7 @@ class TestShpfyOrderImport(TransactionCase):
         discount_product = self._set_discount_product()
         line = self._make_line(fixture=self._order_with_line_discount())
         line._process_inbound()
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
 
         # The fixture order carries "taxesIncluded": true, so the line keeps
         # Shopify's GROSS price verbatim (29.90) against a price-included tax.
@@ -258,10 +258,10 @@ class TestShpfyOrderImport(TransactionCase):
         self._set_discount_product()
         line = self._make_line(fixture=self._order_with_line_discount())
         line._process_inbound()
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         charcoal = order.order_line.filtered(lambda l: l.product_id == self.product1)
         disc = order.order_line.filtered(
-            lambda l: l.product_id.default_code == 'SHPFY-DISCOUNT')
+            lambda l: l.product_id.default_code == 'LUUMOS-SHOPIFY-DISCOUNT')
         self.assertTrue(disc.tax_id, 'discount line must carry tax')
         self.assertEqual(disc.tax_id, charcoal.tax_id,
                          'discount line taxes must match the discounted line')
@@ -273,7 +273,7 @@ class TestShpfyOrderImport(TransactionCase):
         fixture = self._order_with_line_discount()
         line = self._make_line(fixture=fixture)
         line._process_inbound()
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         shopify_total = float(fixture['currentTotalPriceSet']['shopMoney']['amount'])
         self.assertLessEqual(
             abs(order.amount_total - shopify_total), 0.05,
@@ -293,7 +293,7 @@ class TestShpfyOrderImport(TransactionCase):
         fixture = self._order_with_line_discount()
         line = self._make_line(fixture=fixture)
         line._process_inbound()
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
 
         # The product line carries a % discount instead of a separate line.
         charcoal = order.order_line.filtered(lambda l: l.product_id == self.product1)
@@ -301,7 +301,7 @@ class TestShpfyOrderImport(TransactionCase):
                            'fallback folds the discount into the product line %')
         # No line bound to the discount service product exists.
         self.assertFalse(
-            order.order_line.filtered(lambda l: l.product_id.default_code == 'SHPFY-DISCOUNT'),
+            order.order_line.filtered(lambda l: l.product_id.default_code == 'LUUMOS-SHOPIFY-DISCOUNT'),
             'no separate discount line when unconfigured')
         # Total still reconciles.
         self.assertLessEqual(abs(order.amount_total - 83.72), 0.05)
@@ -321,7 +321,7 @@ class TestShpfyOrderImport(TransactionCase):
         })
         line = self._make_line(fixture=self._order_with_line_discount())
         line._process_inbound()
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
 
         discount_lines = order.order_line.filtered(lambda l: l.product_id == ept_discount)
         self.assertEqual(len(discount_lines), 1)
@@ -355,16 +355,16 @@ class TestShpfyOrderImport(TransactionCase):
         The multi-location router only acts on two or more FOs, so a plain
         order kept the company's first warehouse."""
         second = self._second_warehouse()
-        self.env['shpfy.location.mapping'].create({
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_location_id': 'gid://shopify/Location/63011782750',
-            'shpfy_location_name': 'SVL',
+        self.env['luumos.shopify.location.mapping'].create({
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_location_id': 'gid://shopify/Location/63011782750',
+            'luumos_shopify_location_name': 'SVL',
             'warehouse_id': second.id,
         })
         line = self._make_line(fixture=self._order_at_location(
             'gid://shopify/Location/63011782750'))
         line._process_inbound()
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         self.assertEqual(order.warehouse_id, second)
 
     def test_unmapped_location_falls_back_to_the_instance_warehouse(self):
@@ -373,7 +373,7 @@ class TestShpfyOrderImport(TransactionCase):
         line = self._make_line(fixture=self._order_at_location(
             'gid://shopify/Location/1'))
         line._process_inbound()
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         self.assertEqual(order.warehouse_id, second)
 
     def test_order_takes_the_instance_sales_team(self):
@@ -381,7 +381,7 @@ class TestShpfyOrderImport(TransactionCase):
         self.instance.team_id = team
         line = self._make_line()
         line._process_inbound()
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         self.assertEqual(order.team_id, team)
 
     def test_new_guest_partner_gets_the_customer_locale(self):
@@ -392,7 +392,7 @@ class TestShpfyOrderImport(TransactionCase):
         fixture['customerLocale'] = 'de-CH'
         line = self._make_line(fixture=fixture)
         line._process_inbound()
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         self.assertEqual(order.partner_id.lang, lang.code)
 
     def test_returning_customer_takes_the_order_locale(self):
@@ -403,7 +403,7 @@ class TestShpfyOrderImport(TransactionCase):
         fixture['customerLocale'] = 'fr'
         line = self._make_line(fixture=fixture)
         line._process_inbound()
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         self.assertEqual(order.partner_id, self.partner)
         self.assertEqual(self.partner.lang, lang.code)
         if 'lang' in order._fields:
@@ -421,7 +421,7 @@ class TestShpfyOrderImport(TransactionCase):
         self.env['res.lang']._activate_lang('fr_FR')
         staff = self.env.user.partner_id
         staff.lang = 'en_US'
-        self.env['shpfy.order.queue.line']._shpfy_apply_partner_lang(staff, 'fr_FR')
+        self.env['luumos.shopify.order.queue.line']._luumos_shopify_apply_partner_lang(staff, 'fr_FR')
         self.assertEqual(staff.lang, 'en_US')
 
     def test_update_fills_an_empty_order_language(self):
@@ -431,19 +431,19 @@ class TestShpfyOrderImport(TransactionCase):
         fixture = _load_order()
         fixture['customerLocale'] = 'fr-FR'
         self._make_line(fixture=fixture)._process_inbound()
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         order.lang = False
         self._make_line(fixture=fixture)._process_inbound()
         self.assertEqual(order.lang, lang.code)
 
     def test_locale_maps_to_an_active_language(self):
         self.env['res.lang']._activate_lang('de_CH')
-        Queue = self.env['shpfy.order.queue.line']
-        self.assertEqual(Queue._shpfy_locale_lang('de-CH'), 'de_CH')
-        self.assertEqual(Queue._shpfy_locale_lang('de'), 'de_CH',
+        Queue = self.env['luumos.shopify.order.queue.line']
+        self.assertEqual(Queue._luumos_shopify_locale_lang('de-CH'), 'de_CH')
+        self.assertEqual(Queue._luumos_shopify_locale_lang('de'), 'de_CH',
                          'a bare family picks an active language of that family')
-        self.assertFalse(Queue._shpfy_locale_lang('xx-YY'))
-        self.assertFalse(Queue._shpfy_locale_lang(False))
+        self.assertFalse(Queue._luumos_shopify_locale_lang('xx-YY'))
+        self.assertFalse(Queue._luumos_shopify_locale_lang(False))
 
     # ------------------------------------------------------------------ #
     #  Unresolved variant → retryable raise                               #
@@ -462,7 +462,7 @@ class TestShpfyOrderImport(TransactionCase):
         with self.assertRaises(ValueError):
             line._process_inbound()
         # Nothing was mapped — a retry can still succeed once the product lands.
-        self.assertFalse(self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID))
+        self.assertFalse(self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID))
 
     # ------------------------------------------------------------------ #
     #  Idempotency                                                        #
@@ -471,24 +471,24 @@ class TestShpfyOrderImport(TransactionCase):
     def test_an_imported_order_line_links_to_its_order(self):
         """The finished line points at the order it created.
 
-        The link is stamped by ``_shpfy_process`` from what the handler returns,
+        The link is stamped by ``_luumos_shopify_process`` from what the handler returns,
         so the test drives the dispatcher the drain uses — not
         ``_process_inbound`` directly.
         """
         line = self._make_line()
-        line._shpfy_process()
+        line._luumos_shopify_process()
 
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         self.assertEqual(line.res_model, 'sale.order')
         self.assertEqual(line.res_id, order.id)
 
     def test_an_updated_order_line_links_to_its_order(self):
         """The UPDATE path links too — a line for an order Odoo already has."""
-        self._make_line()._shpfy_process()
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        self._make_line()._luumos_shopify_process()
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
 
         second = self._make_line()          # same GID → UPDATE path
-        second._shpfy_process()
+        second._luumos_shopify_process()
 
         self.assertEqual(second.res_model, 'sale.order')
         self.assertEqual(second.res_id, order.id)
@@ -497,17 +497,17 @@ class TestShpfyOrderImport(TransactionCase):
         """Re-running the same order line does not create a second sale.order."""
         line = self._make_line()
         line._process_inbound()
-        first = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        first = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
 
         line._process_inbound()  # replay → UPDATE path, no new order
 
         count = self.SaleOrder.search_count([
-            ('shpfy_instance_id', '=', self.instance.id),
-            ('shpfy_external_id', '=', ORDER_GID),
+            ('luumos_shopify_instance_id', '=', self.instance.id),
+            ('luumos_shopify_external_id', '=', ORDER_GID),
         ])
         self.assertEqual(count, 1, 'replay must not spawn a second sale.order')
         self.assertEqual(
-            self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID), first)
+            self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID), first)
 
     # ------------------------------------------------------------------ #
     #  Order-edit quantity sync — currentQuantity, not quantity  #
@@ -516,13 +516,13 @@ class TestShpfyOrderImport(TransactionCase):
     def _make_uninvoiced_order(self, qty=1, line_gid='gid://shopify/LineItem/111'):
         return self.SaleOrder.create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': ORDER_GID,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': ORDER_GID,
             'order_line': [(0, 0, {
                 'product_id': self.product1.id,
                 'product_uom_qty': qty,
                 'price_unit': 27.66,
-                'shpfy_line_id': line_gid,
+                'luumos_shopify_line_id': line_gid,
             })],
         })
 
@@ -535,7 +535,7 @@ class TestShpfyOrderImport(TransactionCase):
             # quantity is the immutable original (1); currentQuantity is the edit (2).
             {'id': 'gid://shopify/LineItem/111', 'quantity': 1, 'currentQuantity': 2},
         ]}}
-        line._shpfy_sync_order_line_quantities(order, body)
+        line._luumos_shopify_sync_order_line_quantities(order, body)
         self.assertEqual(
             order.order_line.product_uom_qty, 2,
             'sync must reflect currentQuantity, not the immutable quantity')
@@ -548,7 +548,7 @@ class TestShpfyOrderImport(TransactionCase):
         body = {'lineItems': {'nodes': [
             {'id': 'gid://shopify/LineItem/111', 'quantity': 3},
         ]}}
-        line._shpfy_sync_order_line_quantities(order, body)
+        line._luumos_shopify_sync_order_line_quantities(order, body)
         self.assertEqual(order.order_line.product_uom_qty, 3)
 
     def test_qty_sync_keeps_the_price_the_customer_was_charged(self):
@@ -573,7 +573,7 @@ class TestShpfyOrderImport(TransactionCase):
             {'id': 'gid://shopify/LineItem/111', 'quantity': 1, 'currentQuantity': 0},
         ]}}
 
-        line._shpfy_sync_order_line_quantities(order, body)
+        line._luumos_shopify_sync_order_line_quantities(order, body)
 
         self.assertEqual(order.order_line.product_uom_qty, 0)
         self.assertEqual(order.order_line.price_unit, 75.0,
@@ -616,7 +616,7 @@ class TestShpfyOrderImport(TransactionCase):
         body = {'lineItems': {'nodes': [
             {'id': 'gid://shopify/LineItem/111', 'quantity': 1, 'currentQuantity': 3},
         ]}}
-        line._shpfy_sync_order_line_quantities(order, body)
+        line._luumos_shopify_sync_order_line_quantities(order, body)
         self.assertEqual(
             order.order_line.product_uom_qty, 3,
             'Way b applies the increase even on an invoiced order')
@@ -632,7 +632,7 @@ class TestShpfyOrderImport(TransactionCase):
         body = {'lineItems': {'nodes': [
             {'id': 'gid://shopify/LineItem/111', 'quantity': 2, 'currentQuantity': 1},
         ]}}
-        line._shpfy_sync_order_line_quantities(order, body)
+        line._luumos_shopify_sync_order_line_quantities(order, body)
         self.assertEqual(
             order.order_line.product_uom_qty, 2,
             'an invoiced-line reduction is deferred to the refund path')
@@ -646,7 +646,7 @@ class TestShpfyOrderImport(TransactionCase):
         body = {'lineItems': {'nodes': [
             {'id': 'gid://shopify/LineItem/111', 'quantity': 1, 'currentQuantity': 0},
         ]}}
-        line._shpfy_sync_order_line_quantities(order, body)
+        line._luumos_shopify_sync_order_line_quantities(order, body)
         self.assertEqual(
             order.order_line.product_uom_qty, 0,
             'a removed line (currentQuantity 0) must be reduced to 0')
@@ -659,7 +659,7 @@ class TestShpfyOrderImport(TransactionCase):
         body = {'lineItems': {'nodes': [
             {'id': 'gid://shopify/LineItem/999', 'currentQuantity': 5},
         ]}}
-        line._shpfy_sync_order_line_quantities(order, body)
+        line._luumos_shopify_sync_order_line_quantities(order, body)
         self.assertEqual(
             order.order_line.product_uom_qty, 2,
             'a line Shopify did not send must not be touched')
@@ -674,15 +674,15 @@ class TestShpfyOrderImport(TransactionCase):
         that raises "Record does not exist" on first field access."""
         victim = self.env['res.partner'].create({'name': 'To Delete 16619'})
         DEL_GID = 'gid://shopify/Order/DEL16619'
-        self.Mapper._shpfy_set(self.instance, victim, 'order', DEL_GID)
+        self.Mapper._luumos_shopify_set(self.instance, victim, 'order', DEL_GID)
         victim.unlink()
 
         self.assertFalse(
-            self.Mapper._shpfy_resolve(self.instance, 'order', DEL_GID),
+            self.Mapper._luumos_shopify_resolve(self.instance, 'order', DEL_GID),
             'a deleted record must resolve to False, not a ghost recordset')
         self.assertFalse(
             self.Mapper.search([
-                ('shpfy_instance_id', '=', self.instance.id),
+                ('luumos_shopify_instance_id', '=', self.instance.id),
                 ('external_id', '=', DEL_GID),
             ]),
             'the dangling mapping must be dropped so a re-import re-maps cleanly')
@@ -697,20 +697,20 @@ class TestShpfyOrderImport(TransactionCase):
         the first on the order, then the second must be added."""
         order = self.SaleOrder.create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': ORDER_GID,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': ORDER_GID,
             'order_line': [(0, 0, {
                 'product_id': self.product1.id,
                 'product_uom_qty': 2,
                 'price_unit': 27.66,
-                'shpfy_line_id': 'gid://shopify/LineItem/13001234567890',
+                'luumos_shopify_line_id': 'gid://shopify/LineItem/13001234567890',
             })],
         })
         line = self._make_line()  # hydrate patched to the full 2-line fixture
-        line._shpfy_add_new_order_lines(self.instance, order, line._shpfy_hydrate())
+        line._luumos_shopify_add_new_order_lines(self.instance, order, line._luumos_shopify_hydrate())
 
         added = order.order_line.filtered(
-            lambda l: l.shpfy_line_id == 'gid://shopify/LineItem/13001234567891')
+            lambda l: l.luumos_shopify_line_id == 'gid://shopify/LineItem/13001234567891')
         self.assertTrue(added, 'the added product must appear as a new SO line')
         self.assertEqual(added.product_id, self.product2)
 
@@ -755,7 +755,7 @@ class TestShpfyOrderImport(TransactionCase):
         line = self._make_line(fixture=fixture)
         line._process_inbound()
 
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         picking = self._outgoing(order)
         self.assertTrue(picking, 'confirming the imported order must create a delivery')
         self.assertEqual(
@@ -764,14 +764,14 @@ class TestShpfyOrderImport(TransactionCase):
         self.assertFalse(
             picking.backorder_ids, 'a fully-fulfilled order leaves no backorder')
         # Quantities moved match the Shopify fulfilled quantities per line.
-        moved = {m.sale_line_id.shpfy_line_id: m.quantity for m in picking.move_ids}
+        moved = {m.sale_line_id.luumos_shopify_line_id: m.quantity for m in picking.move_ids}
         self.assertEqual(moved.get(self.LINE_GID_1), 2)
         self.assertEqual(moved.get(self.LINE_GID_2), 1)
         # The mirrored fulfillment GID is stamped (returns/tracking resolution)…
-        self.assertEqual(picking.shpfy_fulfillment_id, self.FULFILLMENT_GID)
+        self.assertEqual(picking.luumos_shopify_fulfillment_id, self.FULFILLMENT_GID)
         # …and mapped so a later fulfillments/create webhook hits the echo guard.
         self.assertEqual(
-            self.Mapper._shpfy_resolve(self.instance, 'fulfillment', self.FULFILLMENT_GID),
+            self.Mapper._luumos_shopify_resolve(self.instance, 'fulfillment', self.FULFILLMENT_GID),
             picking)
 
     def test_unfulfilled_order_leaves_delivery_open(self):
@@ -780,13 +780,13 @@ class TestShpfyOrderImport(TransactionCase):
         line = self._make_line()  # default fixture is UNFULFILLED, no fulfillments
         line._process_inbound()
 
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         picking = self._outgoing(order)
         self.assertTrue(picking, 'confirming the imported order must create a delivery')
         self.assertNotEqual(
             picking.state, 'done',
             'an unfulfilled order must leave its delivery un-validated')
-        self.assertFalse(picking.shpfy_fulfillment_id)
+        self.assertFalse(picking.luumos_shopify_fulfillment_id)
 
     def test_partially_fulfilled_order_validates_and_backorders(self):
         """A PARTIALLY_FULFILLED order validates only the fulfilled quantity and
@@ -797,10 +797,10 @@ class TestShpfyOrderImport(TransactionCase):
         line = self._make_line(fixture=fixture)
         line._process_inbound()
 
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         picking = self._outgoing(order).filtered(lambda p: p.state == 'done')
         self.assertTrue(picking, 'the fulfilled part must be validated to done')
-        moved = {m.sale_line_id.shpfy_line_id: m.quantity for m in picking.move_ids}
+        moved = {m.sale_line_id.luumos_shopify_line_id: m.quantity for m in picking.move_ids}
         self.assertEqual(moved.get(self.LINE_GID_1), 1, 'only the fulfilled unit ships')
         # A backorder holds the unfulfilled remainder (1 of line 1 + all of line 2).
         self.assertTrue(
@@ -816,7 +816,7 @@ class TestShpfyOrderImport(TransactionCase):
             'FULFILLED', {self.LINE_GID_1: 2, self.LINE_GID_2: 1})
         line = self._make_line(fixture=fixture)
         line._process_inbound()
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         picking = self._outgoing(order)
         self.assertEqual(picking.state, 'done')
 
@@ -841,7 +841,7 @@ class TestShpfyOrderImport(TransactionCase):
              'fulfillmentLineItems': {'nodes': [
                  {'quantity': 5, 'lineItem': {'id': self.LINE_GID_2}}]}},
         ]}
-        result = line._shpfy_fulfilled_qty_by_line(body)
+        result = line._luumos_shopify_fulfilled_qty_by_line(body)
         self.assertEqual(result.get(self.LINE_GID_1), 2, 'quantities sum across fulfillments')
         self.assertNotIn(
             self.LINE_GID_2, result, 'a cancelled fulfillment contributes nothing')
@@ -875,7 +875,7 @@ class TestShpfyOrderImport(TransactionCase):
             {'id': 'gid://shopify/LineItem/111', 'quantity': 1, 'currentQuantity': 0},
         ]}}
 
-        line._shpfy_sync_order_line_quantities(order, body)
+        line._luumos_shopify_sync_order_line_quantities(order, body)
 
         product_line = order.order_line - discount
         self.assertEqual(product_line.product_uom_qty, 0)
@@ -895,7 +895,7 @@ class TestShpfyOrderImport(TransactionCase):
             {'id': 'gid://shopify/LineItem/111', 'quantity': 2, 'currentQuantity': 1},
         ]}}
 
-        line._shpfy_sync_order_line_quantities(order, body)
+        line._luumos_shopify_sync_order_line_quantities(order, body)
 
         self.assertEqual((order.order_line - discount).product_uom_qty, 1)
         self.assertEqual(discount.product_uom_qty, 1)

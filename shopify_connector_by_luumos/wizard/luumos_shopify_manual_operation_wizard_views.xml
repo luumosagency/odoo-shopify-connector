@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="luumos_shopify_manual_operation_wizard_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.manual.operation.wizard.form</field>
+        <field name="model">luumos.shopify.manual.operation.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Manual Import / Export">
+                <div class="alert alert-warning" role="alert"
+                     invisible="instance_state == 'active'">
+                    This instance is not active — activate it before running a manual operation.
+                </div>
+                <group>
+                    <field name="luumos_shopify_instance_id"
+                           options="{'no_create': True, 'no_open': True}"
+                           context="{'default_state': 'active'}"/>
+                    <field name="instance_state" invisible="1"/>
+                </group>
+                <group>
+                    <group>
+                        <field name="operation"/>
+                        <field name="direction"/>
+                    </group>
+                    <group>
+                        <field name="input_mode"
+                               invisible="direction == 'outbound' or operation not in ('order', 'customer', 'product')"/>
+                    </group>
+                </group>
+
+                <!-- By Shopify ID / GID (all inbound single-record operations) -->
+                <group string="Shopify ID(s)"
+                       invisible="direction != 'inbound' or input_mode != 'ids' or operation in ('metafield', 'payment', 'migration')">
+                    <field name="external_ids" nolabel="1" colspan="2"
+                           placeholder="gid://shopify/Order/6009000000123&#10;6009000000124&#10;#1043"/>
+                </group>
+
+                <!-- By Date Range (order / customer / product import only) -->
+                <group string="Date Range"
+                       invisible="direction != 'inbound' or input_mode != 'date_range' or operation not in ('order', 'customer', 'product')">
+                    <field name="date_from"/>
+                    <field name="date_to"/>
+                </group>
+
+                <!-- Order export (push newly-added order lines to Shopify) -->
+                <group string="Orders to Export"
+                       invisible="not (operation == 'order' and direction == 'outbound')">
+                    <field name="order_export_ids" nolabel="1" colspan="2"
+                           widget="many2many_tags"/>
+                </group>
+
+                <!-- Product export -->
+                <group string="Products to Export"
+                       invisible="not (operation == 'product' and direction == 'outbound')">
+                    <field name="product_tmpl_ids" nolabel="1" colspan="2"
+                           widget="many2many_tags"/>
+                </group>
+
+                <group string="Customers to Export"
+                       invisible="not (operation == 'customer' and direction == 'outbound')">
+                    <field name="customer_partner_ids" nolabel="1" colspan="2"
+                           widget="many2many_tags"/>
+                </group>
+
+                <!-- Fulfillment export -->
+                <group string="Deliveries to Fulfill"
+                       invisible="not (operation == 'fulfillment' and direction == 'outbound')">
+                    <field name="picking_ids" nolabel="1" colspan="2"
+                           widget="many2many_tags"/>
+                </group>
+
+                <!-- Stock export. Three shapes: the variants listed here,
+                     everything that moved since a date, or a whole-location reconcile against
+                     Shopify. The location is required for a hand-picked list;
+                     left empty for the other two it means every location with
+                     Export Stock on. -->
+                <group string="Push Stock to Shopify"
+                       invisible="not (operation == 'stock' and direction == 'outbound')">
+                    <field name="stock_mode" widget="radio"/>
+                    <field name="location_mapping_id"
+                           required="operation == 'stock' and direction == 'outbound' and stock_mode == 'variants'"/>
+                    <field name="export_stock_from"
+                           invisible="stock_mode != 'update'"/>
+                    <field name="stock_dry_run"
+                           invisible="stock_mode == 'variants'"/>
+                    <field name="stock_product_ids" nolabel="1" colspan="2"
+                           widget="many2many_tags"
+                           invisible="stock_mode != 'variants'"/>
+                </group>
+
+                <!-- Metafield push/pull -->
+                <group string="Metafield Records"
+                       invisible="operation != 'metafield'">
+                    <field name="metafield_model"/>
+                    <field name="metafield_product_tmpl_ids" nolabel="1" colspan="2"
+                           widget="many2many_tags"
+                           invisible="metafield_model != 'product.template'"/>
+                    <field name="metafield_product_ids" nolabel="1" colspan="2"
+                           widget="many2many_tags"
+                           invisible="metafield_model != 'product.product'"/>
+                    <field name="metafield_partner_ids" nolabel="1" colspan="2"
+                           widget="many2many_tags"
+                           invisible="metafield_model != 'res.partner'"/>
+                    <field name="metafield_order_ids" nolabel="1" colspan="2"
+                           widget="many2many_tags"
+                           invisible="metafield_model != 'sale.order'"/>
+                </group>
+
+                <!-- Payment payout -->
+                <group string="Payout Import" invisible="operation != 'payment'">
+                    <field name="days"/>
+                </group>
+
+                <!-- Link existing products / customers to Shopify -->
+                <group string="Link to Shopify" invisible="operation != 'migration'">
+                    <field name="migration_model" widget="radio"
+                           required="operation == 'migration'"/>
+                    <field name="migration_dry_run"/>
+                    <field name="migration_product_tmpl_ids" nolabel="1" colspan="2"
+                           widget="many2many_tags"
+                           invisible="migration_model != 'product.template'"/>
+                    <field name="migration_partner_ids" nolabel="1" colspan="2"
+                           widget="many2many_tags"
+                           invisible="migration_model != 'res.partner'"/>
+                </group>
+                <div class="text-muted" invisible="operation != 'migration'">
+                    Products and customers are looked up in Shopify by the match field set on the instance's Products / Customers tab. Existing
+                    links are never overwritten.
+                </div>
+
+                <field name="result_summary" invisible="not result_summary" readonly="1"/>
+
+                <footer>
+                    <button name="action_execute" type="object"
+                            string="Run" class="luumos_shopify_button"
+                            invisible="instance_state != 'active'"/>
+                    <button string="Close" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_luumos_shopify_manual_operation_wizard" model="ir.actions.act_window">
+        <field name="name">Manual Import / Export</field>
+        <field name="res_model">luumos.shopify.manual.operation.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="context">{'default_luumos_shopify_instance_id': active_id}</field>
+    </record>
+</odoo>

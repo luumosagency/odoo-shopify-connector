@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Stock OUTBOUND (`inventorySetQuantities`) handler tests.
 
-No network: the queue line's ``_shpfy_get_client`` is patched to a fake whose
+No network: the queue line's ``_luumos_shopify_get_client`` is patched to a fake whose
 ``execute`` records the (query, variables) and returns a canned success. We
 assert the two things the store's effective Admin API now requires:
 
@@ -35,31 +35,31 @@ class _FakeClient:
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyStockOutbound(TransactionCase):
+class TestLuumosShopifyStockOutbound(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Stock Export Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'stock-export-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'stock-export-test.myshopify.com',
         })
         cls.product = cls.env['product.product'].create({
             'name': 'Test Export Widget',
             'type': 'consu',
             'is_storable': True,
             'default_code': 'W6-EXPORT',
-            'shpfy_inventory_item_id': 'gid://shopify/InventoryItem/46000000009999',
+            'luumos_shopify_inventory_item_id': 'gid://shopify/InventoryItem/46000000009999',
         })
-        cls.stock_queue = cls.env['shpfy.stock.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.stock_queue = cls.env['luumos.shopify.stock.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
 
     def _make_line(self, available):
-        return self.env['shpfy.stock.queue.line'].create({
-            'shpfy_queue_id': self.stock_queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.stock.queue.line'].create({
+            'luumos_shopify_queue_id': self.stock_queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'stock',
             'direction': 'outbound',
             'res_model': 'product.product',
@@ -70,7 +70,7 @@ class TestShpfyStockOutbound(TransactionCase):
 
     def _run(self, line):
         fake = _FakeClient()
-        self.patch(type(self.instance), '_shpfy_get_client', lambda inst: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda inst: fake)
         result = line._process_outbound()
         self.assertEqual(len(fake.calls), 1)
         query, variables = fake.calls[0]
@@ -93,8 +93,8 @@ class TestShpfyStockOutbound(TransactionCase):
         key = variables['idempotencyKey']
         # Recomputing from the same work unit yields the same key (no random /
         # time component) — a retry of the SAME line reuses the SAME key.
-        recomputed = line._shpfy_stock_idempotency_key(
-            self.instance, self.product.shpfy_inventory_item_id, line.external_id, 7,
+        recomputed = line._luumos_shopify_stock_idempotency_key(
+            self.instance, self.product.luumos_shopify_inventory_item_id, line.external_id, 7,
         )
         self.assertEqual(key, recomputed)
 
@@ -116,5 +116,5 @@ class TestShpfyStockOutbound(TransactionCase):
         self.assertIn('changeFromQuantity', qty)
         self.assertIsNone(qty['changeFromQuantity'])
         self.assertEqual(qty['quantity'], 7)
-        self.assertEqual(qty['inventoryItemId'], self.product.shpfy_inventory_item_id)
+        self.assertEqual(qty['inventoryItemId'], self.product.luumos_shopify_inventory_item_id)
         self.assertEqual(qty['locationId'], line.external_id)

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Bulk Operations GraphQL — asynchronous server-side exports.
 
-Cursor pagination (see shpfy.instance._SHOPIFY_PRODUCTS_QUERY) is fine for a
+Cursor pagination (see luumos.shopify.instance._SHOPIFY_PRODUCTS_QUERY) is fine for a
 few hundred rows but scales poorly for a full-catalog backfill: N sequential
 round-trips, each burning rate-limit points and holding a worker. The Bulk
 Operations API instead runs ONE query server-side, writes the whole result set
@@ -19,7 +19,7 @@ Validated against the live Admin GraphQL schema (2026-01) via shopify-dev-mcp
   * bulkOperationRunQuery / currentBulkOperation      — SUCCESS.
   * PRODUCT_BULK_QUERY (the inner export query)        — SUCCESS.
     Required scopes: read_products, read_inventory (already in the module's
-    default OAuth scope set — see shpfy.instance.action_shpfy_open_install).
+    default OAuth scope set — see luumos.shopify.instance.action_luumos_shopify_open_install).
 
 NOTE on currentBulkOperation: 2026-01 flags it deprecated in favour of
 `bulkOperations(query: "status:...")` / `bulkOperation(id:)`, but it still
@@ -35,7 +35,7 @@ bulkOperation(id:) fetch keyed on the submitted op GID.
 # second while one is RUNNING fails with a userError — the driver pre-checks
 # currentBulkOperation to surface that as a clean guard instead.
 BULK_OPERATION_RUN_QUERY = """
-mutation shpfyBulkOperationRunQuery($query: String!) {
+mutation luumosShopifyBulkOperationRunQuery($query: String!) {
     bulkOperationRunQuery(query: $query) {
         bulkOperation {
             id
@@ -57,7 +57,7 @@ mutation shpfyBulkOperationRunQuery($query: String!) {
 # counts only root objects. `partialDataUrl` holds whatever was exported before
 # a failure. url/partialDataUrl expire 7 days after completion.
 CURRENT_BULK_OPERATION = """
-query shpfyCurrentBulkOperation {
+query luumosShopifyCurrentBulkOperation {
     currentBulkOperation(type: QUERY) {
         id
         status
@@ -74,8 +74,8 @@ query shpfyCurrentBulkOperation {
 """
 
 # Sample/product export query fed to bulkOperationRunQuery as $query. It mirrors
-# the field set the product import handler (shpfy.product.queue.line._process_inbound
-# + _shpfy_template_vals / _shpfy_sync_variants) reads, so a bulk-backfilled row
+# the field set the product import handler (luumos.shopify.product.queue.line._process_inbound
+# + _luumos_shopify_template_vals / _luumos_shopify_sync_variants) reads, so a bulk-backfilled row
 # needs no per-record re-fetch. In JSONL each Product node is emitted first,
 # immediately followed by its ProductVariant nodes (each carrying
 # `__parentId` = the product GID). `inventoryItem` and `selectedOptions` are
@@ -139,8 +139,8 @@ PRODUCT_BULK_QUERY = """
 """
 
 # Customer export query fed to bulkOperationRunQuery as $query. It mirrors the
-# field set the customer import handler (shpfy.customer.queue.line._process_inbound
-# + _shpfy_address_vals / _shpfy_upsert_child_address) reads, so a bulk-backfilled
+# field set the customer import handler (luumos.shopify.customer.queue.line._process_inbound
+# + _luumos_shopify_address_vals / _luumos_shopify_upsert_child_address) reads, so a bulk-backfilled
 # row needs no per-record re-fetch. Customer.defaultAddress is a single object and
 # Customer.addresses is a plain LIST (not a connection) — both stay INLINE on the
 # customer row rather than splitting onto their own JSONL lines, so a customer row
@@ -207,7 +207,7 @@ BULK_STATUS_IN_FLIGHT = (BULK_STATUS_CREATED, BULK_STATUS_RUNNING, BULK_STATUS_C
 # the customer handler still imports without a re-fetch. `addresses` is a plain
 # list, not a connection, so a page of 100 stays far below the cost limit.
 CUSTOMER_BACKFILL_PAGE_QUERY = """
-query shpfyCustomerBackfillPage($first: Int!, $after: String) {
+query luumosShopifyCustomerBackfillPage($first: Int!, $after: String) {
     customers(first: $first, after: $after, sortKey: ID) {
         edges {
             node {
@@ -239,10 +239,10 @@ query shpfyCustomerBackfillPage($first: Int!, $after: String) {
 """
 
 # Product lines re-fetch the full product by GID anyway
-# (`shpfy.product.queue.line._shpfy_force_full_fetch`), so the page only needs
+# (`luumos.shopify.product.queue.line._luumos_shopify_force_full_fetch`), so the page only needs
 # the ids.
 PRODUCT_BACKFILL_PAGE_QUERY = """
-query shpfyProductBackfillPage($first: Int!, $after: String) {
+query luumosShopifyProductBackfillPage($first: Int!, $after: String) {
     products(first: $first, after: $after, sortKey: ID) {
         edges { node { id } }
         pageInfo { hasNextPage endCursor }

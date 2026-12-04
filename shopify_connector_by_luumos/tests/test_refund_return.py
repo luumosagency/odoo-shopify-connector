@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Unit tests for the refund + return inbound handlers and cancel→credit note.
 
-``_shpfy_hydrate`` is monkeypatched to return inline fixture dicts, so these run
+``_luumos_shopify_hydrate`` is monkeypatched to return inline fixture dicts, so these run
 with NO network / no live client. They assert the business rules:
 
 Refund:
@@ -17,10 +17,10 @@ Return:
 * a missing return-location mapping RAISES (retryable).
 
 Cancel:
-* ``sale.order._shpfy_cancel_to_credit_note`` cancels the order and reverses its
+* ``sale.order._luumos_shopify_cancel_to_credit_note`` cancels the order and reverses its
   posted invoice into a posted credit note.
 
-Every queue line create first creates its queue HEADER (shpfy_queue_id required).
+Every queue line create first creates its queue HEADER (luumos_shopify_queue_id required).
 """
 import json
 
@@ -85,33 +85,33 @@ def _return_fixture():
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyRefundReturn(TransactionCase):
+class TestLuumosShopifyRefundReturn(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Refund Return Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'refund-return-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'refund-return-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
 
         # --- Partner + mapped variant product ---
         cls.partner = cls.env['res.partner'].create({
             'name': 'Lena Meier', 'email': 'lena.meier@example.ch', 'customer_rank': 1,
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
         cls.product = cls.env['product.product'].create({
             'name': 'Merino Wool Beanie - Charcoal',
             'default_code': 'BEANIE-CHR',
             'type': 'consu',
             'list_price': 27.66,
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product, 'variant', VARIANT_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product, 'variant', VARIANT_GID)
 
         # --- A return location mapping ---
         warehouse = cls.env['stock.warehouse'].search(
@@ -122,21 +122,21 @@ class TestShpfyRefundReturn(TransactionCase):
             'usage': 'internal',
             'location_id': warehouse.lot_stock_id.location_id.id,
         })
-        cls.location_mapping = cls.env['shpfy.location.mapping'].create({
-            'shpfy_instance_id': cls.instance.id,
-            'shpfy_location_id': 'gid://shopify/Location/1',
-            'shpfy_location_name': 'Returns Desk',
+        cls.location_mapping = cls.env['luumos.shopify.location.mapping'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
+            'luumos_shopify_location_id': 'gid://shopify/Location/1',
+            'luumos_shopify_location_name': 'Returns Desk',
             'warehouse_id': warehouse.id,
             'return_location_id': cls.return_location.id,
             'is_return_receipt': True,
         })
 
-        # --- Queue headers (shpfy_queue_id is required=True) ---
-        cls.refund_queue = cls.env['shpfy.refund.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        # --- Queue headers (luumos_shopify_queue_id is required=True) ---
+        cls.refund_queue = cls.env['luumos.shopify.refund.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
-        cls.return_queue = cls.env['shpfy.return.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.return_queue = cls.env['luumos.shopify.return.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
 
     # ------------------------------------------------------------------ #
@@ -147,8 +147,8 @@ class TestShpfyRefundReturn(TransactionCase):
         """Create a Shopify-linked sale order, deliver-agnostic, with a posted invoice."""
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': ORDER_GID,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': ORDER_GID,
             'order_line': [(0, 0, {
                 'product_id': self.product.id,
                 'name': 'Merino Wool Beanie',
@@ -156,7 +156,7 @@ class TestShpfyRefundReturn(TransactionCase):
                 'price_unit': 27.66,
             })],
         })
-        self.Mapper._shpfy_set(self.instance, order, 'order', ORDER_GID)
+        self.Mapper._luumos_shopify_set(self.instance, order, 'order', ORDER_GID)
         order.action_confirm()
         # Force full invoiceable qty then create + post the invoice.
         for line in order.order_line:
@@ -166,29 +166,29 @@ class TestShpfyRefundReturn(TransactionCase):
         return order, invoice
 
     def _make_refund_line(self, fixture=None, external_id=REFUND_GID):
-        line = self.env['shpfy.refund.queue.line'].create({
-            'shpfy_queue_id': self.refund_queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.refund.queue.line'].create({
+            'luumos_shopify_queue_id': self.refund_queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'refund',
             'direction': 'inbound',
             'external_id': external_id,
             'payload': json.dumps({'body': {}}),
         })
         data = json.loads(json.dumps(fixture if fixture is not None else _refund_fixture()))
-        self.patch(type(line), '_shpfy_hydrate', lambda self, _d=data: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda self, _d=data: _d)
         return line
 
     def _make_return_line(self, fixture=None, external_id=RETURN_GID):
-        line = self.env['shpfy.return.queue.line'].create({
-            'shpfy_queue_id': self.return_queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.return.queue.line'].create({
+            'luumos_shopify_queue_id': self.return_queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'return',
             'direction': 'inbound',
             'external_id': external_id,
             'payload': json.dumps({'body': {}}),
         })
         data = json.loads(json.dumps(fixture if fixture is not None else _return_fixture()))
-        self.patch(type(line), '_shpfy_hydrate', lambda self, _d=data: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda self, _d=data: _d)
         return line
 
     # ------------------------------------------------------------------ #
@@ -204,7 +204,7 @@ class TestShpfyRefundReturn(TransactionCase):
         numeric_body = {'id': 'gid://shopify/Refund/9', 'order': {},
                         'order_id': '5001234567890'}  # numeric form of ORDER_GID
         self.assertEqual(
-            line._shpfy_resolve_refund_order(self.instance, numeric_body), order,
+            line._luumos_shopify_resolve_refund_order(self.instance, numeric_body), order,
             'a numeric order_id must resolve to the GID-mapped order')
 
     def test_return_resolves_order_by_numeric_id(self):
@@ -214,7 +214,7 @@ class TestShpfyRefundReturn(TransactionCase):
         numeric_body = {'id': 'gid://shopify/Return/9', 'order': {},
                         'order_id': '5001234567890'}
         self.assertEqual(
-            line._shpfy_resolve_return_order(self.instance, numeric_body), order,
+            line._luumos_shopify_resolve_return_order(self.instance, numeric_body), order,
             'a numeric order_id must resolve to the GID-mapped order')
 
     # ------------------------------------------------------------------ #
@@ -237,13 +237,13 @@ class TestShpfyRefundReturn(TransactionCase):
                 'order_id': '5001234567890',
                 'totalRefundedSet': {'shopMoney': {'amount': str(cn.amount_total)}}}
         self.assertEqual(
-            line._shpfy_adopt_existing_credit_note(self.instance, order, body), cn,
+            line._luumos_shopify_adopt_existing_credit_note(self.instance, order, body), cn,
             'the matching un-mapped credit note must be adopted')
 
         # Once tied to a refund it is no longer adoptable (no cross-grab).
-        self.Mapper._shpfy_set(self.instance, cn, 'refund', 'gid://shopify/Refund/adopt1')
+        self.Mapper._luumos_shopify_set(self.instance, cn, 'refund', 'gid://shopify/Refund/adopt1')
         self.assertFalse(
-            line._shpfy_adopt_existing_credit_note(self.instance, order, body),
+            line._luumos_shopify_adopt_existing_credit_note(self.instance, order, body),
             'a CN already mapped to a refund must not be adopted again')
 
     def test_refund_builds_credit_note(self):
@@ -254,7 +254,7 @@ class TestShpfyRefundReturn(TransactionCase):
         result = line._process_inbound()
         self.assertIn('actual_cost', result)
 
-        credit_note = self.Mapper._shpfy_resolve(self.instance, 'refund', REFUND_GID)
+        credit_note = self.Mapper._luumos_shopify_resolve(self.instance, 'refund', REFUND_GID)
         self.assertTrue(credit_note, 'refund external.id mapping must be written')
         self.assertEqual(credit_note._name, 'account.move')
         self.assertEqual(credit_note.move_type, 'out_refund')
@@ -265,28 +265,28 @@ class TestShpfyRefundReturn(TransactionCase):
         self._order_with_posted_invoice()
         line = self._make_refund_line()
         line._process_inbound()
-        first = self.Mapper._shpfy_resolve(self.instance, 'refund', REFUND_GID)
+        first = self.Mapper._luumos_shopify_resolve(self.instance, 'refund', REFUND_GID)
 
         line._process_inbound()  # replay → dedup, no second move
-        again = self.Mapper._shpfy_resolve(self.instance, 'refund', REFUND_GID)
+        again = self.Mapper._luumos_shopify_resolve(self.instance, 'refund', REFUND_GID)
         self.assertEqual(first, again)
 
         # Exactly one credit note exists for this order's invoice reversal.
-        order = self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        order = self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
         credit_notes = order.invoice_ids.filtered(lambda m: m.move_type == 'out_refund')
         self.assertEqual(len(credit_notes), 1, 'replay must not spawn a second credit note')
 
     def test_a_refund_line_links_to_its_credit_note(self):
         """The finished line points at the credit note it built.
 
-        ``_shpfy_process`` — not ``_process_inbound`` — is what stamps the link,
+        ``_luumos_shopify_process`` — not ``_process_inbound`` — is what stamps the link,
         so the test drives the dispatcher the drain uses.
         """
         self._order_with_posted_invoice()
         line = self._make_refund_line()
-        line._shpfy_process()
+        line._luumos_shopify_process()
 
-        credit_note = self.Mapper._shpfy_resolve(self.instance, 'refund', REFUND_GID)
+        credit_note = self.Mapper._luumos_shopify_resolve(self.instance, 'refund', REFUND_GID)
         self.assertEqual(line.res_model, 'account.move')
         self.assertEqual(line.res_id, credit_note.id)
 
@@ -294,18 +294,18 @@ class TestShpfyRefundReturn(TransactionCase):
         """A refund on an order with no posted invoice raises (retryable)."""
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': ORDER_GID,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': ORDER_GID,
             'order_line': [(0, 0, {
                 'product_id': self.product.id, 'name': 'Beanie',
                 'product_uom_qty': 1, 'price_unit': 27.66,
             })],
         })
-        self.Mapper._shpfy_set(self.instance, order, 'order', ORDER_GID)
+        self.Mapper._luumos_shopify_set(self.instance, order, 'order', ORDER_GID)
         line = self._make_refund_line()
         with self.assertRaises(ValueError):
             line._process_inbound()
-        self.assertFalse(self.Mapper._shpfy_resolve(self.instance, 'refund', REFUND_GID))
+        self.assertFalse(self.Mapper._luumos_shopify_resolve(self.instance, 'refund', REFUND_GID))
 
     def test_refund_unknown_order_raises(self):
         """A refund referencing an unimported order raises (retryable)."""
@@ -325,7 +325,7 @@ class TestShpfyRefundReturn(TransactionCase):
         result = line._process_inbound()
         self.assertIn('actual_cost', result)
 
-        picking = self.Mapper._shpfy_resolve(self.instance, 'return', RETURN_GID)
+        picking = self.Mapper._luumos_shopify_resolve(self.instance, 'return', RETURN_GID)
         self.assertTrue(picking, 'return external.id mapping must be written')
         self.assertEqual(picking._name, 'stock.picking')
         self.assertEqual(picking.picking_type_code, 'incoming')
@@ -339,9 +339,9 @@ class TestShpfyRefundReturn(TransactionCase):
         """The finished line points at the return picking it built."""
         self._order_with_posted_invoice()
         line = self._make_return_line()
-        line._shpfy_process()
+        line._luumos_shopify_process()
 
-        picking = self.Mapper._shpfy_resolve(self.instance, 'return', RETURN_GID)
+        picking = self.Mapper._luumos_shopify_resolve(self.instance, 'return', RETURN_GID)
         self.assertEqual(line.res_model, 'stock.picking')
         self.assertEqual(line.res_id, picking.id)
 
@@ -350,9 +350,9 @@ class TestShpfyRefundReturn(TransactionCase):
         self._order_with_posted_invoice()
         line = self._make_return_line()
         line._process_inbound()
-        first = self.Mapper._shpfy_resolve(self.instance, 'return', RETURN_GID)
+        first = self.Mapper._luumos_shopify_resolve(self.instance, 'return', RETURN_GID)
         line._process_inbound()
-        again = self.Mapper._shpfy_resolve(self.instance, 'return', RETURN_GID)
+        again = self.Mapper._luumos_shopify_resolve(self.instance, 'return', RETURN_GID)
         self.assertEqual(first, again)
 
     def test_return_without_location_mapping_raises(self):
@@ -362,7 +362,7 @@ class TestShpfyRefundReturn(TransactionCase):
         line = self._make_return_line()
         with self.assertRaises(ValueError):
             line._process_inbound()
-        self.assertFalse(self.Mapper._shpfy_resolve(self.instance, 'return', RETURN_GID))
+        self.assertFalse(self.Mapper._luumos_shopify_resolve(self.instance, 'return', RETURN_GID))
 
     def test_return_unresolved_variant_raises(self):
         """A return line whose variant isn't imported raises (no placeholder)."""
@@ -391,7 +391,7 @@ class TestShpfyRefundReturn(TransactionCase):
         line with the sync_return toggle. The enum form must be a valid Shopify
         WebhookSubscriptionTopic (RETURNS_APPROVE / RETURNS_UPDATE).
         """
-        from odoo.addons.shopify_connector_by_luumos.models.shpfy_webhook_subscription import (
+        from odoo.addons.shopify_connector_by_luumos.models.luumos_shopify_webhook_subscription import (
             SHOPIFY_MANAGED_TOPICS, _topic_to_enum,
         )
         from odoo.addons.shopify_connector_by_luumos.controllers.webhook import TOPIC_ROUTES
@@ -404,7 +404,7 @@ class TestShpfyRefundReturn(TransactionCase):
             self.assertEqual(_topic_to_enum(topic), enum)
             self.assertIn(topic, TOPIC_ROUTES, '%s must be routed by the controller' % topic)
             model, direction, sync_param = TOPIC_ROUTES[topic]
-            self.assertEqual(model, 'shpfy.return.queue.line')
+            self.assertEqual(model, 'luumos.shopify.return.queue.line')
             self.assertEqual(direction, 'inbound')
             self.assertEqual(sync_param, 'shopify_connector_by_luumos.sync_return')
 
@@ -416,7 +416,7 @@ class TestShpfyRefundReturn(TransactionCase):
     def test_return_webhook_enqueue_processes_once(self):
         """A returns webhook enqueues a return line that builds exactly one picking.
 
-        Mirrors the controller path: env['shpfy.return.queue.line']._shpfy_enqueue
+        Mirrors the controller path: env['luumos.shopify.return.queue.line']._luumos_shopify_enqueue
         with the webhook's X-Shopify-Webhook-Id as source_event_id. Processing the
         line builds ONE inbound picking; a redelivery of the SAME webhook id dedups
         to the done line and never builds a second picking.
@@ -424,7 +424,7 @@ class TestShpfyRefundReturn(TransactionCase):
         self._order_with_posted_invoice()
 
         def _enqueue(webhook_id):
-            return self.env['shpfy.return.queue.line'].sudo()._shpfy_enqueue(
+            return self.env['luumos.shopify.return.queue.line'].sudo()._luumos_shopify_enqueue(
                 self.instance, direction='inbound', external_id=RETURN_GID,
                 payload={'topic': 'returns/approve', 'webhook_id': webhook_id,
                          'body': _return_fixture()},
@@ -435,20 +435,20 @@ class TestShpfyRefundReturn(TransactionCase):
         self.assertEqual(line.entity_type, 'return')
         # Patch hydrate on this concrete line so processing runs network-free.
         data = json.loads(json.dumps(_return_fixture()))
-        self.patch(type(line), '_shpfy_hydrate', lambda self, _d=data: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda self, _d=data: _d)
         line._process_inbound()
 
-        picking = self.Mapper._shpfy_resolve(self.instance, 'return', RETURN_GID)
+        picking = self.Mapper._luumos_shopify_resolve(self.instance, 'return', RETURN_GID)
         self.assertTrue(picking)
         self.assertEqual(picking._name, 'stock.picking')
-        pickings = self.env['stock.picking'].search([('shpfy_return_id', '=', RETURN_GID)])
+        pickings = self.env['stock.picking'].search([('luumos_shopify_return_id', '=', RETURN_GID)])
         self.assertEqual(len(pickings), 1, 'exactly one return picking for the return')
 
         # Redelivery of the SAME webhook id dedups to the done line (no reprocess).
         line.write({'state': 'done'})
         again = _enqueue('WH-RET-1')
         self.assertEqual(again.id, line.id, 'same webhook id must dedup to the done line')
-        pickings_after = self.env['stock.picking'].search([('shpfy_return_id', '=', RETURN_GID)])
+        pickings_after = self.env['stock.picking'].search([('luumos_shopify_return_id', '=', RETURN_GID)])
         self.assertEqual(len(pickings_after), 1, 'redelivery must not build a second picking')
 
     # ------------------------------------------------------------------ #
@@ -456,10 +456,10 @@ class TestShpfyRefundReturn(TransactionCase):
     # ------------------------------------------------------------------ #
 
     def test_cancel_reverses_posted_invoice(self):
-        """_shpfy_cancel_to_credit_note cancels the order + reverses its invoice."""
+        """_luumos_shopify_cancel_to_credit_note cancels the order + reverses its invoice."""
         order, invoice = self._order_with_posted_invoice()
 
-        applied = order._shpfy_cancel_to_credit_note()
+        applied = order._luumos_shopify_cancel_to_credit_note()
 
         self.assertTrue(applied)
         self.assertEqual(order.state, 'cancel')
@@ -469,12 +469,12 @@ class TestShpfyRefundReturn(TransactionCase):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyDocumentTabs(TestShpfyRefundReturn):
+class TestLuumosShopifyDocumentTabs(TestLuumosShopifyRefundReturn):
     """The Shopify link is VISIBLE on the documents that carry one.
 
     Two tabs, one rule each:
     * a credit note built for a Shopify refund mirrors the external-id mapping
-      onto the move (`shpfy_refund_id`), so staff see which refund it settles;
+      onto the move (`luumos_shopify_refund_id`), so staff see which refund it settles;
     * every transfer of a Shopify order carries its instance from the moment it
       is created — NOT only once Shopify has fulfilled it, which is what used to
       keep the tab hidden through the whole pick-and-pack window.
@@ -483,29 +483,29 @@ class TestShpfyDocumentTabs(TestShpfyRefundReturn):
     def test_credit_note_shows_the_refund_it_settles(self):
         order, _invoice = self._order_with_posted_invoice()
         self._make_refund_line()._process_inbound()
-        credit_note = self.Mapper._shpfy_resolve(self.instance, 'refund', REFUND_GID)
-        self.assertEqual(credit_note.shpfy_refund_id, REFUND_GID)
-        self.assertEqual(credit_note.shpfy_instance_id, self.instance)
-        self.assertEqual(credit_note.shpfy_order_id, order)
-        self.assertTrue(credit_note.shpfy_initial_sync_date)
-        self.assertTrue(credit_note.shpfy_last_sync_date)
+        credit_note = self.Mapper._luumos_shopify_resolve(self.instance, 'refund', REFUND_GID)
+        self.assertEqual(credit_note.luumos_shopify_refund_id, REFUND_GID)
+        self.assertEqual(credit_note.luumos_shopify_instance_id, self.instance)
+        self.assertEqual(credit_note.luumos_shopify_order_id, order)
+        self.assertTrue(credit_note.luumos_shopify_initial_sync_date)
+        self.assertTrue(credit_note.luumos_shopify_last_sync_date)
 
     def test_the_invoice_itself_carries_no_shopify_link(self):
         """Shopify has no invoice object — the tab must stay off ordinary moves."""
         _order, invoice = self._order_with_posted_invoice()
         self._make_refund_line()._process_inbound()
-        self.assertFalse(invoice.shpfy_refund_id)
-        self.assertFalse(invoice.shpfy_instance_id)
+        self.assertFalse(invoice.luumos_shopify_refund_id)
+        self.assertFalse(invoice.luumos_shopify_instance_id)
 
     def test_replaying_the_refund_keeps_one_stamp(self):
         self._order_with_posted_invoice()
         self._make_refund_line()._process_inbound()
-        credit_note = self.Mapper._shpfy_resolve(self.instance, 'refund', REFUND_GID)
-        first_seen = credit_note.shpfy_initial_sync_date
+        credit_note = self.Mapper._luumos_shopify_resolve(self.instance, 'refund', REFUND_GID)
+        first_seen = credit_note.luumos_shopify_initial_sync_date
         self._make_refund_line()._process_inbound()
         credit_note.invalidate_recordset()
-        self.assertEqual(credit_note.shpfy_refund_id, REFUND_GID)
-        self.assertEqual(credit_note.shpfy_initial_sync_date, first_seen,
+        self.assertEqual(credit_note.luumos_shopify_refund_id, REFUND_GID)
+        self.assertEqual(credit_note.luumos_shopify_initial_sync_date, first_seen,
                          'the first-seen stamp never moves on a replay')
 
     # --- pre-fulfillment picking stamp ---------------------------------- #
@@ -520,8 +520,8 @@ class TestShpfyDocumentTabs(TestShpfyRefundReturn):
                                    'price_unit': 40.0})],
         }
         if shopify:
-            vals['shpfy_instance_id'] = self.instance.id
-            vals['shpfy_external_id'] = 'gid://shopify/Order/9900000000001'
+            vals['luumos_shopify_instance_id'] = self.instance.id
+            vals['luumos_shopify_external_id'] = 'gid://shopify/Order/9900000000001'
         order = self.env['sale.order'].create(vals)
         order.action_confirm()
         return order
@@ -530,13 +530,13 @@ class TestShpfyDocumentTabs(TestShpfyRefundReturn):
         order = self._storable_order()
         picking = order.picking_ids
         self.assertTrue(picking, 'confirming a storable order creates a delivery')
-        self.assertEqual(picking.shpfy_instance_id, self.instance)
-        self.assertFalse(picking.shpfy_fulfillment_id,
+        self.assertEqual(picking.luumos_shopify_instance_id, self.instance)
+        self.assertFalse(picking.luumos_shopify_fulfillment_id,
                          'nothing is fulfilled on Shopify yet — only the link exists')
 
     def test_a_non_shopify_delivery_stays_unstamped(self):
         order = self._storable_order(shopify=False)
-        self.assertFalse(order.picking_ids.shpfy_instance_id)
+        self.assertFalse(order.picking_ids.luumos_shopify_instance_id)
 
     def test_a_backorder_inherits_the_link(self):
         order = self._storable_order()
@@ -545,16 +545,16 @@ class TestShpfyDocumentTabs(TestShpfyRefundReturn):
         picking._action_done()
         backorder = order.picking_ids - picking
         self.assertTrue(backorder, 'a partial validation leaves a backorder')
-        self.assertEqual(backorder.shpfy_instance_id, self.instance)
+        self.assertEqual(backorder.luumos_shopify_instance_id, self.instance)
 
     def test_an_existing_instance_is_never_overwritten(self):
-        other = self.env['shpfy.instance'].create({
+        other = self.env['luumos.shopify.instance'].create({
             'name': 'Second Shop', 'company_id': self.company.id,
-            'shpfy_shop_domain': 'second-shop.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'second-shop.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
         order = self._storable_order()
         picking = order.picking_ids
-        picking.shpfy_instance_id = other
-        picking._shpfy_link_to_order_instance()
-        self.assertEqual(picking.shpfy_instance_id, other)
+        picking.luumos_shopify_instance_id = other
+        picking._luumos_shopify_link_to_order_instance()
+        self.assertEqual(picking.luumos_shopify_instance_id, other)

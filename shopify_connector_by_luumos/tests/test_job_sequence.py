@@ -14,18 +14,18 @@ from odoo.tests import TransactionCase, tagged
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyJobSequence(TransactionCase):
+class TestLuumosShopifyJobSequence(TransactionCase):
 
     def test_the_job_sequence_is_standard(self):
-        sequence = self.env.ref('shopify_connector_by_luumos.ir_sequence_shpfy_job')
+        sequence = self.env.ref('shopify_connector_by_luumos.ir_sequence_luumos_shopify_job')
         self.assertEqual(sequence.implementation, 'standard')
 
     def test_the_migration_switches_a_no_gap_sequence(self):
-        sequence = self.env.ref('shopify_connector_by_luumos.ir_sequence_shpfy_job')
+        sequence = self.env.ref('shopify_connector_by_luumos.ir_sequence_luumos_shopify_job')
         sequence.implementation = 'no_gap'
         path = os.path.join(get_module_path('shopify_connector_by_luumos'),
                             'migrations', '18.0.2.115.3', 'post-migrate.py')
-        spec = importlib.util.spec_from_file_location('shpfy_mig_115_3', path)
+        spec = importlib.util.spec_from_file_location('luumos_shopify_mig_115_3', path)
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)
         migration.migrate(self.env.cr, '18.0.2.115.2')

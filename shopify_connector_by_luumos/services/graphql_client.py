@@ -2,7 +2,7 @@
 """GraphQL client for the Shopify Admin API.
 
 One client object per (instance, request). Stateless beyond the per-call
-HTTP client; all rate-limit state lives on the shpfy.instance row so it
+HTTP client; all rate-limit state lives on the luumos.shopify.instance row so it
 survives worker churn on odoo.sh.
 """
 import json
@@ -43,8 +43,8 @@ class ShopifyGraphQLClient:
 
     def __init__(self, instance, request_timeout=30.0, api_version=None):
         self.instance = instance
-        self.endpoint = instance._shpfy_resolve_endpoint(api_version=api_version)
-        self.access_token = instance.shpfy_access_token
+        self.endpoint = instance._luumos_shopify_resolve_endpoint(api_version=api_version)
+        self.access_token = instance.luumos_shopify_access_token
         self.timeout = request_timeout
 
     def _build_headers(self):
@@ -77,7 +77,7 @@ class ShopifyGraphQLClient:
         attempt = 0
         while True:
             attempt += 1
-            self._write_bookkeeping({'shpfy_last_call_at': fields.Datetime.now()})
+            self._write_bookkeeping({'luumos_shopify_last_call_at': fields.Datetime.now()})
             call_start = time.monotonic()
             try:
                 # HTTP/1.1 is fine at our volume; HTTP/2 would need the optional
@@ -204,7 +204,7 @@ class ShopifyGraphQLClient:
 
     def _record_execution_log(self, *, query, status_code, duration_ms,
                               message, actual_cost=0):
-        """Best-effort write into shpfy.execution.log. Never raises.
+        """Best-effort write into luumos.shopify.execution.log. Never raises.
 
         Special-cases the "model has no table" path (which happens between
         a code reload and the matching schema migration on odoo.sh) by
@@ -215,14 +215,14 @@ class ShopifyGraphQLClient:
         # Cheap pre-check: if the model isn't registered at all (e.g.
         # mid-upgrade or partial install), skip silently. Avoids relying
         # on catching a downstream ProgrammingError.
-        if 'shpfy.execution.log' not in env.registry:
+        if 'luumos.shopify.execution.log' not in env.registry:
             return
         # `_record_call` opens a savepoint, which flushes pending writes
         # before SAVEPOINT. Flush the caller's writes here, outside the try,
         # so their errors reach the caller instead of being swallowed.
         env.cr.flush()
         try:
-            env['shpfy.execution.log']._record_call(
+            env['luumos.shopify.execution.log']._record_call(
                 instance=self.instance,
                 http_method='POST',
                 endpoint=self.endpoint,
@@ -240,7 +240,7 @@ class ShopifyGraphQLClient:
             # between a Python reload and the next --update). Log at DEBUG
             # instead of WARNING so we don't paint the odoo.sh status red.
             msg = str(exc)
-            if 'has no table' in msg or 'relation "shpfy_execution_log" does not exist' in msg:
+            if 'has no table' in msg or 'relation "luumos_shopify_execution_log" does not exist' in msg:
                 _logger.debug(
                     'shopify_connector_by_luumos: execution log table missing — '
                     'run a module upgrade. (%s)', msg,
@@ -256,10 +256,10 @@ class ShopifyGraphQLClient:
         if not throttle:
             return
         self._write_bookkeeping({
-            'shpfy_currently_available': float(throttle.get('currentlyAvailable', 0)),
-            'shpfy_restore_rate': float(throttle.get('restoreRate', self.instance.shpfy_restore_rate)),
-            'shpfy_max_cost_points': float(throttle.get('maximumAvailable', self.instance.shpfy_max_cost_points)),
-            'shpfy_last_throttle_at': fields.Datetime.now(),
+            'luumos_shopify_currently_available': float(throttle.get('currentlyAvailable', 0)),
+            'luumos_shopify_restore_rate': float(throttle.get('restoreRate', self.instance.luumos_shopify_restore_rate)),
+            'luumos_shopify_max_cost_points': float(throttle.get('maximumAvailable', self.instance.luumos_shopify_max_cost_points)),
+            'luumos_shopify_last_throttle_at': fields.Datetime.now(),
         })
 
     def _write_bookkeeping(self, vals):
@@ -283,7 +283,7 @@ class ShopifyGraphQLClient:
         try:
             with cr.savepoint():
                 cr.execute(
-                    'SELECT id FROM shpfy_instance WHERE id = %s FOR NO KEY UPDATE NOWAIT',
+                    'SELECT id FROM luumos_shopify_instance WHERE id = %s FOR NO KEY UPDATE NOWAIT',
                     [instance.id],
                 )
                 instance.sudo().write(vals)
@@ -302,6 +302,6 @@ class ShopifyGraphQLClient:
     def _compute_throttle_sleep(self):
         """Compute how long to wait until the bucket has enough points for an average call."""
         instance = self.instance
-        deficit = max(0.0, instance.shpfy_max_cost_points * 0.1 - instance.shpfy_currently_available)
-        rate = max(1.0, instance.shpfy_restore_rate)
+        deficit = max(0.0, instance.luumos_shopify_max_cost_points * 0.1 - instance.luumos_shopify_currently_available)
+        rate = max(1.0, instance.luumos_shopify_restore_rate)
         return min(30.0, deficit / rate + 0.5)

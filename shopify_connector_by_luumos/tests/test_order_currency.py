@@ -2,7 +2,7 @@
 """Unit tests for the currency an imported order is booked in.
 
 Network-free: the recorded order fixture is loaded and driven through the order
-queue whose ``_shpfy_hydrate`` is patched to it, exactly as the risk tests do.
+queue whose ``_luumos_shopify_hydrate`` is patched to it, exactly as the risk tests do.
 The fixture is a CHF, shopMoney-only payload; ``_as_presentment`` walks it and
 adds the ``presentmentMoney`` side Shopify really sends, so one fixture covers
 both shapes.
@@ -73,7 +73,7 @@ def _as_presentment(node, code='EUR', rate=EUR_RATE):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOrderCurrency(TransactionCase):
+class TestLuumosShopifyOrderCurrency(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
@@ -85,23 +85,23 @@ class TestShpfyOrderCurrency(TransactionCase):
         cls.chf = cls.env.ref('base.CHF')
         cls.chf.sudo().write({'active': True})
 
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Order Currency Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'order-currency-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'order-currency-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        cls.queue = cls.env['shpfy.order.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.order.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
 
         cls.partner = cls.env['res.partner'].create({
             'name': 'Lena Meier',
             'email': 'lena.meier@example.ch',
             'customer_rank': 1,
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
 
         cls.product = cls.env['product.product'].create({
             'name': 'Merino Wool Beanie - Charcoal',
@@ -119,8 +119,8 @@ class TestShpfyOrderCurrency(TransactionCase):
             'list_price': 27.66,
             'taxes_id': [(6, 0, [])],
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product, 'variant', VARIANT_GID_1)
-        cls.Mapper._shpfy_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product, 'variant', VARIANT_GID_1)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
 
     # ------------------------------------------------------------------ #
     #  Helpers                                                            #
@@ -136,23 +136,23 @@ class TestShpfyOrderCurrency(TransactionCase):
         return json.loads(json.dumps(_load_order()))
 
     def _make_queue_line(self, fixture, external_id=ORDER_GID):
-        line = self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': external_id,
             'payload': json.dumps({'body': {}}),
         })
         data = json.loads(json.dumps(fixture))
-        self.patch(type(line), '_shpfy_hydrate', lambda self, _d=data: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda self, _d=data: _d)
         return line
 
     def _import(self, fixture, external_id=ORDER_GID):
         self._make_queue_line(fixture, external_id=external_id)._process_inbound()
         return self.env['sale.order'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
-            ('shpfy_external_id', '=', external_id),
+            ('luumos_shopify_instance_id', '=', self.instance.id),
+            ('luumos_shopify_external_id', '=', external_id),
         ], limit=1)
 
     def _pricelist(self, name, currency):
@@ -180,7 +180,7 @@ class TestShpfyOrderCurrency(TransactionCase):
 
     def test_the_shop_setting_still_books_the_converted_amounts(self):
         """The shop-currency behaviour, one setting away."""
-        self.instance.shpfy_order_currency = 'shop'
+        self.instance.luumos_shopify_order_currency = 'shop'
 
         order = self._import(self._eur_order())
 
@@ -239,9 +239,9 @@ class TestShpfyOrderCurrency(TransactionCase):
     def test_the_markets_mapped_pricelist_wins(self):
         mapped = self._pricelist('Market EUR', self.eur)
         self._pricelist('EUR', self.eur)
-        self.env['shpfy.market'].create({
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_market_id': 'gid://shopify/Market/900001',
+        self.env['luumos.shopify.market'].create({
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_market_id': 'gid://shopify/Market/900001',
             'name': 'Europe',
             'is_primary': True,
             'pricelist_id': mapped.id,
@@ -255,9 +255,9 @@ class TestShpfyOrderCurrency(TransactionCase):
 
     def test_a_market_pricelist_in_another_currency_is_ignored(self):
         chf_list = self._pricelist('Market CHF', self.chf)
-        self.env['shpfy.market'].create({
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_market_id': 'gid://shopify/Market/900002',
+        self.env['luumos.shopify.market'].create({
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_market_id': 'gid://shopify/Market/900002',
             'name': 'Europe',
             'is_primary': True,
             'pricelist_id': chf_list.id,
@@ -283,12 +283,12 @@ class TestShpfyOrderCurrency(TransactionCase):
         line = self._make_queue_line(self._eur_order())
         body = self._eur_order()
 
-        self.assertAlmostEqual(line._shpfy_order_tax_total(body),
+        self.assertAlmostEqual(line._luumos_shopify_order_tax_total(body),
                                round(6.72 * EUR_RATE, 2), places=2)
         self.assertAlmostEqual(
-            line._shpfy_tax_line_amount(
+            line._luumos_shopify_tax_line_amount(
                 {'priceSet': body['taxLines'][0]['priceSet']}),
             round(4.82 * EUR_RATE, 2), places=2)
 
-        line.shpfy_instance_id.shpfy_order_currency = 'shop'
-        self.assertAlmostEqual(line._shpfy_order_tax_total(body), 6.72, places=2)
+        line.luumos_shopify_instance_id.luumos_shopify_order_currency = 'shop'
+        self.assertAlmostEqual(line._luumos_shopify_order_tax_total(body), 6.72, places=2)

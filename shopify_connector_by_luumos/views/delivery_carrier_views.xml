@@ -5,22 +5,22 @@
          The fields already live on delivery.carrier (models/delivery_carrier.py);
          this is what lets an operator map each Odoo carrier to the carrier name
          Shopify recognises, so fulfillments push the right tracking company/URL. -->
-    <record id="view_delivery_carrier_form_shpfy" model="ir.ui.view">
+    <record id="view_delivery_carrier_form_luumos_shopify" model="ir.ui.view">
         <field name="name">delivery.carrier.form.shopify</field>
         <field name="model">delivery.carrier</field>
         <field name="inherit_id" ref="delivery.view_delivery_carrier_form"/>
         <field name="arch" type="xml">
             <xpath expr="//notebook" position="inside">
-                <page string="Shopify" name="shpfy">
+                <page string="Shopify" name="luumos_shopify">
                     <group>
                         <group string="Outbound Tracking">
-                            <field name="shpfy_carrier_name"
+                            <field name="luumos_shopify_carrier_name"
                                    placeholder="e.g. Swiss Post, DHL, DPD, GLS, UPS, PostNL"/>
-                            <field name="shpfy_tracking_url_template"
+                            <field name="luumos_shopify_tracking_url_template"
                                    placeholder="https://track.example.com/{tracking_number}"/>
                         </group>
                         <group string="Carrier Allocation">
-                            <field name="shpfy_map_to_carrier_id"/>
+                            <field name="luumos_shopify_map_to_carrier_id"/>
                         </group>
                     </group>
                     <div class="text-muted mt-2">

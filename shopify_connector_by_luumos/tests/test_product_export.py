@@ -1,17 +1,17 @@
 # -*- coding: utf-8 -*-
 """Tier 2 — product / variant / price / image EXPORT (Odoo → Shopify) tests.
 
-Network-free: `shpfy.instance._shpfy_get_client` is monkeypatched to a fake
+Network-free: `luumos.shopify.instance._luumos_shopify_get_client` is monkeypatched to a fake
 recording client whose `execute` answers productSet / publications /
 publishablePublish from scripted data, so `_process_outbound` runs end-to-end
 (input build → GID storage → publish) without a live Shopify client.
 
-Every queue line is created against a real header (shpfy_queue_id is
-required=True) and passes shpfy_instance_id.
+Every queue line is created against a real header (luumos_shopify_queue_id is
+required=True) and passes luumos_shopify_instance_id.
 """
 from odoo.tests import TransactionCase, tagged
 
-from odoo.addons.shopify_connector_by_luumos.models.queues import shpfy_product_queue as pq_mod
+from odoo.addons.shopify_connector_by_luumos.models.queues import luumos_shopify_product_queue as pq_mod
 from odoo.addons.shopify_connector_by_luumos.services.graphql_client import (
     ShopifyAPIError,
     ShopifyTransientError,
@@ -104,18 +104,18 @@ class _StagingClient:
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyProductExport(TransactionCase):
+class TestLuumosShopifyProductExport(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Product Export Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'product-export-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'product-export-test.myshopify.com',
             'state': 'active',
         })
-        cls.ExternalId = cls.env['shpfy.external.id']
+        cls.ExternalId = cls.env['luumos.shopify.external.id']
 
         attr = cls.env['product.attribute'].create({'name': 'Beanie Colour'})
         values = cls.env['product.attribute.value'].create([
@@ -125,7 +125,7 @@ class TestShpfyProductExport(TransactionCase):
         cls.template = cls.env['product.template'].create({
             'name': 'Merino Wool Beanie',
             'list_price': 39.0,
-            'shpfy_status': 'active',
+            'luumos_shopify_status': 'active',
             'image_1920': PNG_1x1,
             'attribute_line_ids': [(0, 0, {
                 'attribute_id': attr.id,
@@ -145,19 +145,19 @@ class TestShpfyProductExport(TransactionCase):
         cls.simple_template = cls.env['product.template'].create({
             'name': 'Plain Tote Bag',
             'list_price': 12.0,
-            'shpfy_status': 'active',
+            'luumos_shopify_status': 'active',
         })
         cls.simple_template.product_variant_ids.default_code = 'TOTE-1'
 
     # -- helpers ------------------------------------------------------- #
 
     def _make_line(self, external_id=None):
-        queue = self.env['shpfy.product.queue'].create({
-            'shpfy_instance_id': self.instance.id,
+        queue = self.env['luumos.shopify.product.queue'].create({
+            'luumos_shopify_instance_id': self.instance.id,
         })
-        return self.env['shpfy.product.queue.line'].create({
-            'shpfy_queue_id': queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.product.queue.line'].create({
+            'luumos_shopify_queue_id': queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'product',
             'direction': 'outbound',
             'res_model': 'product.template',
@@ -197,7 +197,7 @@ class TestShpfyProductExport(TransactionCase):
         return node
 
     def _patch_client(self, fake):
-        self.patch(type(self.instance), '_shpfy_get_client', lambda self: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda self: fake)
 
     # -- tests --------------------------------------------------------- #
 
@@ -207,26 +207,26 @@ class TestShpfyProductExport(TransactionCase):
 
         class Client(_FakeClient):
             def execute(self, query, variables=None):
-                if 'shpfyProductOnlineStoreUrl' in query:
+                if 'luumosShopifyProductOnlineStoreUrl' in query:
                     self.calls.append((query, variables))
                     return {'data': {'product': {'onlineStoreUrl': url}}}
                 return super().execute(query, variables)
 
         self._patch_client(Client(product=self._product_node()))
         self._make_line()._process_outbound()
-        self.assertEqual(self.template.shpfy_online_store_url, url)
+        self.assertEqual(self.template.luumos_shopify_online_store_url, url)
 
     def test_export_survives_online_store_url_read_failure(self):
         class Client(_FakeClient):
             def execute(self, query, variables=None):
-                if 'shpfyProductOnlineStoreUrl' in query:
+                if 'luumosShopifyProductOnlineStoreUrl' in query:
                     raise RuntimeError('simulated transport failure')
                 return super().execute(query, variables)
 
         self._patch_client(Client(product=self._product_node()))
         result = self._make_line()._process_outbound()
         self.assertEqual(result['actual_cost'], 10)
-        self.assertFalse(self.template.shpfy_online_store_url)
+        self.assertFalse(self.template.luumos_shopify_online_store_url)
 
     def test_export_takes_online_store_url_from_product_set(self):
         url = 'https://www.example.com/products/beanie'
@@ -235,19 +235,19 @@ class TestShpfyProductExport(TransactionCase):
         fake = _FakeClient(product=node)
         self._patch_client(fake)
         self._make_line()._process_outbound()
-        self.assertEqual(self.template.shpfy_online_store_url, url)
-        self.assertFalse(fake.op_calls('shpfyProductOnlineStoreUrl'))
+        self.assertEqual(self.template.luumos_shopify_online_store_url, url)
+        self.assertFalse(fake.op_calls('luumosShopifyProductOnlineStoreUrl'))
 
     def test_sku_write_on_linked_variant_enqueues_export(self):
         """Writing default_code on a Shopify-LINKED variant enqueues
         exactly one outbound product line for its template, gated on sync_product
         and only when the variant carries a Variant GID."""
         Param = self.env['ir.config_parameter'].sudo()
-        QueueLine = self.env['shpfy.product.queue.line']
-        self.template.shpfy_external_id = PRODUCT_GID
-        self.template.shpfy_instance_id = self.instance.id
+        QueueLine = self.env['luumos.shopify.product.queue.line']
+        self.template.luumos_shopify_external_id = PRODUCT_GID
+        self.template.luumos_shopify_instance_id = self.instance.id
         variant = self.template.product_variant_ids[0]
-        variant.shpfy_external_id = VARIANT_GIDS[variant.default_code]
+        variant.luumos_shopify_external_id = VARIANT_GIDS[variant.default_code]
 
         domain = [
             ('res_model', '=', 'product.template'),
@@ -272,11 +272,11 @@ class TestShpfyProductExport(TransactionCase):
         """A default_code write on a variant with NO Variant GID never enqueues,
         even with sync_product on — the hook is scoped to already-linked variants."""
         Param = self.env['ir.config_parameter'].sudo()
-        QueueLine = self.env['shpfy.product.queue.line']
+        QueueLine = self.env['luumos.shopify.product.queue.line']
         Param.set_param('shopify_connector_by_luumos.sync_product', '1')
-        self.template.shpfy_instance_id = self.instance.id
+        self.template.luumos_shopify_instance_id = self.instance.id
         variant = self.template.product_variant_ids[0]
-        # Deliberately NOT linked (no shpfy_external_id).
+        # Deliberately NOT linked (no luumos_shopify_external_id).
         variant.default_code = 'BEANIE-CHR-UNLINKED'
 
         self.assertEqual(QueueLine.search_count([
@@ -313,26 +313,26 @@ class TestShpfyProductExport(TransactionCase):
 
         # Product GID stored on template + external.id.
         self.template.invalidate_recordset()
-        self.assertEqual(self.template.shpfy_external_id, PRODUCT_GID)
+        self.assertEqual(self.template.luumos_shopify_external_id, PRODUCT_GID)
         self.assertEqual(
-            self.ExternalId._shpfy_resolve(self.instance, 'product', PRODUCT_GID),
+            self.ExternalId._luumos_shopify_resolve(self.instance, 'product', PRODUCT_GID),
             self.template,
         )
         # Both variants mapped back + inventoryItem GID captured.
-        chr_variant = self.ExternalId._shpfy_resolve(
+        chr_variant = self.ExternalId._luumos_shopify_resolve(
             self.instance, 'variant', VARIANT_GIDS['BEANIE-CHR'])
         self.assertTrue(chr_variant)
         self.assertEqual(chr_variant.default_code, 'BEANIE-CHR')
-        self.assertEqual(chr_variant.shpfy_inventory_item_id, INV_GIDS['BEANIE-CHR'])
+        self.assertEqual(chr_variant.luumos_shopify_inventory_item_id, INV_GIDS['BEANIE-CHR'])
         # inventory_level reverse-mapping written (mirror of the import).
         self.assertEqual(
-            self.ExternalId._shpfy_resolve(
+            self.ExternalId._luumos_shopify_resolve(
                 self.instance, 'inventory_level', INV_GIDS['BEANIE-CHR']),
             chr_variant,
         )
         # Featured media GID stored.
         self.assertEqual(
-            self.ExternalId._shpfy_lookup(
+            self.ExternalId._luumos_shopify_lookup(
                 self.instance, 'product.template', self.template.id, 'image'),
             MEDIA_GID,
         )
@@ -341,21 +341,21 @@ class TestShpfyProductExport(TransactionCase):
         publish_calls = fake.op_calls('publishablePublish')
         self.assertEqual(len(publish_calls), 1)
         self.assertEqual(publish_calls[0][1]['input'], [{'publicationId': PUBLICATION_GID}])
-        self.assertTrue(self.template.shpfy_published_at)
+        self.assertTrue(self.template.luumos_shopify_published_at)
 
     def test_draft_status_is_sent_in_product_set_input(self):
-        """shpfy_status='draft' → ProductSetInput carries status DRAFT.
+        """luumos_shopify_status='draft' → ProductSetInput carries status DRAFT.
 
         The status field itself was never the bug — this pins the contract so a
         regression on the input build is caught: DRAFT (and ARCHIVED) must reach
         productSet verbatim, never be coerced back to ACTIVE."""
-        self.template.write({'shpfy_status': 'draft'})
+        self.template.write({'luumos_shopify_status': 'draft'})
         line = self._make_line()
-        product_input = line._shpfy_build_product_set_input(self.template, False)
+        product_input = line._luumos_shopify_build_product_set_input(self.template, False)
         self.assertEqual(product_input['status'], 'DRAFT')
 
-        self.template.write({'shpfy_status': 'archived'})
-        product_input = line._shpfy_build_product_set_input(self.template, False)
+        self.template.write({'luumos_shopify_status': 'archived'})
+        product_input = line._luumos_shopify_build_product_set_input(self.template, False)
         self.assertEqual(product_input['status'], 'ARCHIVED')
 
     def test_draft_export_is_not_published(self):
@@ -364,7 +364,7 @@ class TestShpfyProductExport(TransactionCase):
         Root cause: the publish step ignored product status, so a
         draft product got published (appearing live on the storefront). It is
         now gated on ACTIVE status — productSet still runs, publish does not."""
-        self.template.write({'shpfy_status': 'draft'})
+        self.template.write({'luumos_shopify_status': 'draft'})
         fake = _FakeClient(product=self._product_node_status('DRAFT'))
         self._patch_client(fake)
         line = self._make_line()
@@ -381,11 +381,11 @@ class TestShpfyProductExport(TransactionCase):
         self.assertFalse(fake.op_calls('publications'))
         self.assertFalse(fake.op_calls('publishablePublish'))
         self.template.invalidate_recordset()
-        self.assertFalse(self.template.shpfy_published_at)
+        self.assertFalse(self.template.luumos_shopify_published_at)
 
     def test_archived_export_is_not_published(self):
         """An ARCHIVED export is likewise never published."""
-        self.template.write({'shpfy_status': 'archived'})
+        self.template.write({'luumos_shopify_status': 'archived'})
         fake = _FakeClient(product=self._product_node_status('ARCHIVED'))
         self._patch_client(fake)
         line = self._make_line()
@@ -404,54 +404,54 @@ class TestShpfyProductExport(TransactionCase):
 
         self.assertEqual(len(fake.op_calls('publishablePublish')), 1)
         self.template.invalidate_recordset()
-        self.assertTrue(self.template.shpfy_published_at)
+        self.assertTrue(self.template.luumos_shopify_published_at)
 
-    def test_tags_are_exported_when_shpfy_tags_populated(self):
-        """shpfy_tags (many2many shpfy.tag) → ProductSetInput.tags as the tag
+    def test_tags_are_exported_when_luumos_shopify_tags_populated(self):
+        """luumos_shopify_tags (many2many luumos.shopify.tag) → ProductSetInput.tags as the tag
         names; an empty relation leaves the key off entirely.
 
-        shpfy_tags is a relational m2m to shpfy.tag rather
+        luumos_shopify_tags is a relational m2m to luumos.shopify.tag rather
         than a comma-separated Char. The export maps the linked tags' names."""
-        Tag = self.env['shpfy.tag']
+        Tag = self.env['luumos.shopify.tag']
         foo, bar = Tag.create([{'name': 'foo'}, {'name': 'bar'}])
-        self.template.write({'shpfy_tags': [(6, 0, (foo | bar).ids)]})
+        self.template.write({'luumos_shopify_tags': [(6, 0, (foo | bar).ids)]})
         line = self._make_line()
-        product_input = line._shpfy_build_product_set_input(self.template, False)
+        product_input = line._luumos_shopify_build_product_set_input(self.template, False)
         self.assertEqual(sorted(product_input['tags']), ['bar', 'foo'])
 
         # No linked tags → no tags key at all (nothing to sync).
-        self.template.write({'shpfy_tags': [(5, 0, 0)]})
-        product_input = line._shpfy_build_product_set_input(self.template, False)
+        self.template.write({'luumos_shopify_tags': [(5, 0, 0)]})
+        product_input = line._luumos_shopify_build_product_set_input(self.template, False)
         self.assertNotIn('tags', product_input)
 
     def test_import_tags_populate_m2m_without_dupes(self):
-        """Shopify `tags` (list or CSV) → the m2m via shpfy.tag._shpfy_get_or_create,
-        with no duplicate shpfy.tag records even across casing / repeats."""
+        """Shopify `tags` (list or CSV) → the m2m via luumos.shopify.tag._luumos_shopify_get_or_create,
+        with no duplicate luumos.shopify.tag records even across casing / repeats."""
         line = self._make_line()
 
         # GraphQL list shape, with a case-variant + a repeat that must collapse.
-        cmds = line._shpfy_import_tag_commands(['Sale', 'sale', 'New', ' New '])
+        cmds = line._luumos_shopify_import_tag_commands(['Sale', 'sale', 'New', ' New '])
         self.assertEqual(cmds[0][0], 6)
-        tags = self.env['shpfy.tag'].browse(cmds[0][2])
+        tags = self.env['luumos.shopify.tag'].browse(cmds[0][2])
         self.assertEqual({t.name.lower() for t in tags}, {'sale', 'new'})
         self.assertEqual(len(tags), 2)
 
         # Webhook CSV shape resolves to the SAME records (no new rows minted).
-        Tag = self.env['shpfy.tag']
+        Tag = self.env['luumos.shopify.tag']
         before = Tag.search_count([])
-        cmds2 = line._shpfy_import_tag_commands('Sale, New')
+        cmds2 = line._luumos_shopify_import_tag_commands('Sale, New')
         self.assertEqual(set(cmds2[0][2]), set(tags.ids))
         self.assertEqual(Tag.search_count([]), before)
 
         # Empty / falsy → a clear command that mirrors "no tags on Shopify".
-        self.assertEqual(line._shpfy_import_tag_commands([]), [(6, 0, [])])
-        self.assertEqual(line._shpfy_import_tag_commands(None), [(6, 0, [])])
+        self.assertEqual(line._luumos_shopify_import_tag_commands([]), [(6, 0, [])])
+        self.assertEqual(line._luumos_shopify_import_tag_commands(None), [(6, 0, [])])
 
     def test_multi_attribute_options_and_option_values(self):
         """A template WITH a variant-defining attribute maps each axis onto
         productOptions and every variant carries the aligned optionValues."""
         line = self._make_line()
-        product_input = line._shpfy_build_product_set_input(self.template, False)
+        product_input = line._luumos_shopify_build_product_set_input(self.template, False)
 
         # One product option ("Beanie Colour") covering both values.
         self.assertEqual(len(product_input['productOptions']), 1)
@@ -472,18 +472,18 @@ class TestShpfyProductExport(TransactionCase):
         """A template with NO variant-defining attribute must still emit a single
         Title/Default Title product option AND a matching optionValues on its one
         variant — the previously-missing optionValues that crashed productSet."""
-        queue = self.env['shpfy.product.queue'].create({
-            'shpfy_instance_id': self.instance.id,
+        queue = self.env['luumos.shopify.product.queue'].create({
+            'luumos_shopify_instance_id': self.instance.id,
         })
-        line = self.env['shpfy.product.queue.line'].create({
-            'shpfy_queue_id': queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.product.queue.line'].create({
+            'luumos_shopify_queue_id': queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'product',
             'direction': 'outbound',
             'res_model': 'product.template',
             'res_id': self.simple_template.id,
         })
-        product_input = line._shpfy_build_product_set_input(self.simple_template, False)
+        product_input = line._luumos_shopify_build_product_set_input(self.simple_template, False)
 
         # Exactly one default option on the product.
         self.assertEqual(product_input['productOptions'], [{
@@ -499,8 +499,8 @@ class TestShpfyProductExport(TransactionCase):
 
     def test_export_update_passes_existing_gid(self):
         """Existing external id → productSet UPDATE (input carries the GID)."""
-        self.template.write({'shpfy_external_id': PRODUCT_GID})
-        self.ExternalId._shpfy_set(self.instance, self.template, 'product', PRODUCT_GID)
+        self.template.write({'luumos_shopify_external_id': PRODUCT_GID})
+        self.ExternalId._luumos_shopify_set(self.instance, self.template, 'product', PRODUCT_GID)
 
         fake = _FakeClient(product=self._product_node(published_at='2026-07-01T10:00:00Z'))
         self._patch_client(fake)
@@ -520,11 +520,11 @@ class TestShpfyProductExport(TransactionCase):
         self._make_line(external_id=PRODUCT_GID)._process_outbound()
 
         product_rows = self.ExternalId.search([
-            ('shpfy_instance_id', '=', self.instance.id),
+            ('luumos_shopify_instance_id', '=', self.instance.id),
             ('external_type', '=', 'product'),
         ])
         variant_rows = self.ExternalId.search([
-            ('shpfy_instance_id', '=', self.instance.id),
+            ('luumos_shopify_instance_id', '=', self.instance.id),
             ('external_type', '=', 'variant'),
         ])
         self.assertEqual(len(product_rows), 1)
@@ -564,9 +564,9 @@ class TestShpfyProductExport(TransactionCase):
         # Export still succeeded: product GID stored, no exception raised.
         self.assertEqual(result['actual_cost'], 10)
         self.template.invalidate_recordset()
-        self.assertEqual(self.template.shpfy_external_id, PRODUCT_GID)
+        self.assertEqual(self.template.luumos_shopify_external_id, PRODUCT_GID)
         # Publish failed → published_at NOT stamped.
-        self.assertFalse(self.template.shpfy_published_at)
+        self.assertFalse(self.template.luumos_shopify_published_at)
 
     def test_variant_file_is_mirrored_into_product_files(self):
         """A variant carrying its OWN image must have its file.originalSource
@@ -576,7 +576,7 @@ class TestShpfyProductExport(TransactionCase):
 
         Network-free: the client answers stagedUploadsCreate with a distinct
         resourceUrl per filename and the multipart POST is stubbed True, so
-        _shpfy_build_product_set_input builds real FileSetInput dicts without any
+        _luumos_shopify_build_product_set_input builds real FileSetInput dicts without any
         network."""
         # A distinct 2x2 red PNG so the variant image differs from the template
         # image (else the variant file is skipped as a duplicate upload).
@@ -590,10 +590,10 @@ class TestShpfyProductExport(TransactionCase):
         fake = _StagingClient(product=self._product_node())
         self._patch_client(fake)
         # Stub the module-level multipart POST so staging "succeeds" offline.
-        self.patch(pq_mod, '_shpfy_post_staged_upload', lambda *a, **k: True)
+        self.patch(pq_mod, '_luumos_shopify_post_staged_upload', lambda *a, **k: True)
         line = self._make_line()
 
-        product_input = line._shpfy_build_product_set_input(self.template, False)
+        product_input = line._luumos_shopify_build_product_set_input(self.template, False)
 
         product_files = product_input.get('files') or []
         product_sources = [
@@ -625,7 +625,7 @@ class TestShpfyProductExport(TransactionCase):
 
         We shrink the cap to 1 so the single template image fills it; the
         variant's own file can then no longer be mirrored into product files, so
-        _shpfy_merge_variant_files must strip the variant `file` rather than emit
+        _luumos_shopify_merge_variant_files must strip the variant `file` rather than emit
         an orphan that productSet would reject."""
         red_png = (
             b'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR4nGP8'
@@ -636,12 +636,12 @@ class TestShpfyProductExport(TransactionCase):
 
         fake = _StagingClient(product=self._product_node())
         self._patch_client(fake)
-        self.patch(pq_mod, '_shpfy_post_staged_upload', lambda *a, **k: True)
+        self.patch(pq_mod, '_luumos_shopify_post_staged_upload', lambda *a, **k: True)
         # Cap of 1: the template image alone exhausts the shared budget.
-        self.patch(pq_mod, '_SHPFY_MAX_EXPORT_IMAGES', 1)
+        self.patch(pq_mod, '_LUUMOS_SHOPIFY_MAX_EXPORT_IMAGES', 1)
         line = self._make_line()
 
-        product_input = line._shpfy_build_product_set_input(self.template, False)
+        product_input = line._luumos_shopify_build_product_set_input(self.template, False)
 
         product_files = product_input.get('files') or []
         product_source_set = {
@@ -656,7 +656,7 @@ class TestShpfyProductExport(TransactionCase):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyProductSyncActions(TransactionCase):
+class TestLuumosShopifyProductSyncActions(TransactionCase):
     """"Shopify: Sync Template" / "Shopify: Sync Variant" gear-menu actions
     (18.0.2.43.0): manual outbound lines, queued notes, outcome on the chatter.
 
@@ -666,10 +666,10 @@ class TestShpfyProductSyncActions(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Sync Actions Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'sync-actions-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'sync-actions-test.myshopify.com',
             'state': 'active',
         })
         attr = cls.env['product.attribute'].create({'name': 'Beanie Colour'})
@@ -680,7 +680,7 @@ class TestShpfyProductSyncActions(TransactionCase):
         cls.template = cls.env['product.template'].create({
             'name': 'Merino Wool Beanie',
             'list_price': 39.0,
-            'shpfy_status': 'active',
+            'luumos_shopify_status': 'active',
             'attribute_line_ids': [(0, 0, {
                 'attribute_id': attr.id,
                 'value_ids': [(6, 0, values.ids)],
@@ -693,17 +693,17 @@ class TestShpfyProductSyncActions(TransactionCase):
         by_name['Charcoal'].default_code = 'BEANIE-CHR'
         by_name['Oatmeal'].default_code = 'BEANIE-OAT'
         cls.simple_template = cls.env['product.template'].create({
-            'name': 'Plain Tote Bag', 'list_price': 12.0, 'shpfy_status': 'active',
+            'name': 'Plain Tote Bag', 'list_price': 12.0, 'luumos_shopify_status': 'active',
         })
         cls.simple_template.product_variant_ids.default_code = 'TOTE-1'
 
     def _make_line(self):
-        queue = self.env['shpfy.product.queue'].create({
-            'shpfy_instance_id': self.instance.id, 'trigger_source': 'cron',
+        queue = self.env['luumos.shopify.product.queue'].create({
+            'luumos_shopify_instance_id': self.instance.id, 'trigger_source': 'cron',
         })
-        return self.env['shpfy.product.queue.line'].create({
-            'shpfy_queue_id': queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.product.queue.line'].create({
+            'luumos_shopify_queue_id': queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'product',
             'direction': 'outbound',
             'res_model': 'product.template',
@@ -729,54 +729,54 @@ class TestShpfyProductSyncActions(TransactionCase):
 
     def test_sync_template_action_enqueues_manual_line_and_posts_chatter(self):
         before = self._notes(self.template)
-        action = self.template.action_shpfy_export_to_shopify()
-        line = self.env['shpfy.product.queue.line'].browse(action['res_id'])
+        action = self.template.action_luumos_shopify_export_to_shopify()
+        line = self.env['luumos.shopify.product.queue.line'].browse(action['res_id'])
         self.assertEqual(action['view_mode'], 'form')
         self.assertEqual(line.direction, 'outbound')
         self.assertEqual((line.res_model, line.res_id), ('product.template', self.template.id))
-        self.assertEqual(line.shpfy_queue_id.trigger_source, 'manual')
+        self.assertEqual(line.luumos_shopify_queue_id.trigger_source, 'manual')
         new_notes = self._notes(self.template) - before
         self.assertEqual(len(new_notes), 1)
         self.assertIn('Shopify template sync queued', new_notes.body)
         self.assertIn('create on Shopify', new_notes.body)
         # A second click while the line is pending dedups onto the same line.
-        action2 = self.template.action_shpfy_export_to_shopify()
+        action2 = self.template.action_luumos_shopify_export_to_shopify()
         self.assertEqual(action2['res_id'], line.id)
 
     def test_sync_variant_action_collapses_onto_parent_template(self):
         variants = self.template.product_variant_ids
         before_t = self._notes(self.template)
-        action = variants.action_shpfy_sync_variant()
-        line = self.env['shpfy.product.queue.line'].browse(action['res_id'])
+        action = variants.action_luumos_shopify_sync_variant()
+        line = self.env['luumos.shopify.product.queue.line'].browse(action['res_id'])
         self.assertEqual(line.res_id, self.template.id)
-        self.assertEqual(sorted(line._shpfy_payload_dict()['variant_skus']),
+        self.assertEqual(sorted(line._luumos_shopify_payload_dict()['variant_skus']),
                          ['BEANIE-CHR', 'BEANIE-OAT'])
         self.assertIn('Shopify variant sync queued for', (self._notes(self.template) - before_t).body)
         for variant in variants:
             self.assertIn('Shopify variant sync queued', self._notes(variant)[:1].body)
         # Two templates' variants → two lines, opened as a list.
         both = variants | self.simple_template.product_variant_ids
-        action = both.action_shpfy_sync_variant()
+        action = both.action_luumos_shopify_sync_variant()
         self.assertEqual(action['view_mode'], 'list,form')
         self.assertEqual(len(action['domain'][0][2]), 2)
 
     def test_manual_outbound_outcome_lands_on_template_chatter(self):
-        line = self.template.action_shpfy_export_to_shopify()
-        line = self.env['shpfy.product.queue.line'].browse(line['res_id'])
+        line = self.template.action_luumos_shopify_export_to_shopify()
+        line = self.env['luumos.shopify.product.queue.line'].browse(line['res_id'])
         fake = _FakeClient(product=self._product_node())
-        self.patch(type(self.instance), '_shpfy_get_client', lambda self: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda self: fake)
         before = self._notes(self.template)
-        line._shpfy_mark_done(line._process_outbound())
+        line._luumos_shopify_mark_done(line._process_outbound())
         done = self._notes(self.template) - before
         self.assertEqual(len(done), 1)
         self.assertIn('Shopify sync done', done.body)
         self.assertIn('Created product "Merino Wool Beanie"', done.body)
         # And a failure reports too.
         line2 = self._make_line()  # NOT manual: a hook/cron line stays quiet
-        line2._shpfy_mark_retry('boom', retryable=False)
+        line2._luumos_shopify_mark_retry('boom', retryable=False)
         self.assertEqual(len(self._notes(self.template) - before), 1)
         line.write({'state': 'pending'})
-        line._shpfy_mark_retry('productSet userErrors: boom', retryable=False)
+        line._luumos_shopify_mark_retry('productSet userErrors: boom', retryable=False)
         failed = self._notes(self.template) - before - done
         self.assertEqual(len(failed), 1)
         self.assertIn('FAILED', failed.body)
@@ -785,14 +785,14 @@ class TestShpfyProductSyncActions(TransactionCase):
         """A barcode write on a Shopify-LINKED variant enqueues one outbound
         product line, like a SKU write: GTINs allocated in Odoo (gs1_gtin_connector)
         must reach the Shopify variant. Same gates as the SKU hook; an inbound
-        write (`shpfy_skip_outbound`) never ping-pongs; an unrelated write on
+        write (`luumos_shopify_skip_outbound`) never ping-pongs; an unrelated write on
         the variant does not enqueue."""
         Param = self.env['ir.config_parameter'].sudo()
-        QueueLine = self.env['shpfy.product.queue.line']
-        self.template.shpfy_external_id = PRODUCT_GID
-        self.template.shpfy_instance_id = self.instance.id
+        QueueLine = self.env['luumos.shopify.product.queue.line']
+        self.template.luumos_shopify_external_id = PRODUCT_GID
+        self.template.luumos_shopify_instance_id = self.instance.id
         variant = self.template.product_variant_ids[0]
-        variant.shpfy_external_id = VARIANT_GIDS[variant.default_code]
+        variant.luumos_shopify_external_id = VARIANT_GIDS[variant.default_code]
         domain = [
             ('res_model', '=', 'product.template'),
             ('res_id', '=', self.template.id),
@@ -805,7 +805,7 @@ class TestShpfyProductSyncActions(TransactionCase):
                          'barcode export must not enqueue while sync_product is off.')
 
         Param.set_param('shopify_connector_by_luumos.sync_product', '1')
-        variant.with_context(shpfy_skip_outbound=True).barcode = '9999999900020'
+        variant.with_context(luumos_shopify_skip_outbound=True).barcode = '9999999900020'
         self.assertEqual(QueueLine.search_count(domain), 0,
                          'an inbound barcode write must not re-export.')
 
@@ -819,5 +819,5 @@ class TestShpfyProductSyncActions(TransactionCase):
         self.assertEqual(lines.res_id, self.template.id)
 
         # the payload the queue builds for that variant carries the new barcode
-        variant_input = QueueLine._shpfy_build_variant_set_input(variant, True)
+        variant_input = QueueLine._luumos_shopify_build_variant_set_input(variant, True)
         self.assertEqual(variant_input.get('barcode'), '9999999900037')

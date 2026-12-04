@@ -2,7 +2,7 @@
 """Result-summary framework tests — network-free.
 
 Asserts that a processed queue line records a human-readable
-``shpfy_result_summary``:
+``luumos_shopify_result_summary``:
 
 * product IMPORT — always an UPDATE (the import never creates a product); a
   run that changes the title spells out the field-level old→new diff
@@ -54,21 +54,21 @@ class _FakeStockClient:
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyResultSummary(TransactionCase):
+class TestLuumosShopifyResultSummary(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Summary Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'summary-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'summary-test.myshopify.com',
             'state': 'active',
         })
         cls.template = cls.env['product.template'].create({
             'name': 'Summary Tote',
             'list_price': 50.0,
-            'shpfy_status': 'active',
+            'luumos_shopify_status': 'active',
         })
         cls.template.product_variant_ids.default_code = 'TOTE-1'
 
@@ -92,12 +92,12 @@ class TestShpfyResultSummary(TransactionCase):
         }
 
     def _product_line(self, external_id=None):
-        queue = self.env['shpfy.product.queue'].create({
-            'shpfy_instance_id': self.instance.id,
+        queue = self.env['luumos.shopify.product.queue'].create({
+            'luumos_shopify_instance_id': self.instance.id,
         })
-        return self.env['shpfy.product.queue.line'].create({
-            'shpfy_queue_id': queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.product.queue.line'].create({
+            'luumos_shopify_queue_id': queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'product',
             'direction': 'outbound',
             'res_model': 'product.template',
@@ -130,17 +130,17 @@ class TestShpfyResultSummary(TransactionCase):
         misparsed. This suite is about result summaries, not hydration, so
         short-circuit the fetch the same way `test_product_import` does.
         """
-        Line = self.env['shpfy.product.queue.line']
-        self.patch(type(Line), '_shpfy_hydrate',
+        Line = self.env['luumos.shopify.product.queue.line']
+        self.patch(type(Line), '_luumos_shopify_hydrate',
                    lambda line: json.loads(line.payload)['body'])
 
     def _product_import_line(self, body, topic='products/update'):
-        queue = self.env['shpfy.product.queue'].create({
-            'shpfy_instance_id': self.instance.id,
+        queue = self.env['luumos.shopify.product.queue'].create({
+            'luumos_shopify_instance_id': self.instance.id,
         })
-        return self.env['shpfy.product.queue.line'].create({
-            'shpfy_queue_id': queue.id,
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.product.queue.line'].create({
+            'luumos_shopify_queue_id': queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'product',
             'direction': 'inbound',
             'external_id': body.get('admin_graphql_api_id'),
@@ -164,45 +164,45 @@ class TestShpfyResultSummary(TransactionCase):
             'default_code': 'TP-IMP-1',
         })
         seed.product_tmpl_id.write({
-            'shpfy_handle': 'test-product-bb',
-            'shpfy_status': 'active',
+            'luumos_shopify_handle': 'test-product-bb',
+            'luumos_shopify_status': 'active',
         })
         line = self._product_import_line(self._import_body('Test Product BBB'))
-        line._shpfy_mark_done(line._shpfy_process())
-        self.assertIn('Updated product "Test Product BBB"', line.shpfy_result_summary)
-        self.assertNotIn('→', line.shpfy_result_summary)
+        line._luumos_shopify_mark_done(line._luumos_shopify_process())
+        self.assertIn('Updated product "Test Product BBB"', line.luumos_shopify_result_summary)
+        self.assertNotIn('→', line.luumos_shopify_result_summary)
 
         # Second import UPDATES the title BBB -> BB — the reporter's ask.
         line2 = self._product_import_line(self._import_body('Test Product BB'))
-        line2._shpfy_mark_done(line2._shpfy_process())
-        self.assertIn('Updated product "Test Product BB"', line2.shpfy_result_summary)
+        line2._luumos_shopify_mark_done(line2._luumos_shopify_process())
+        self.assertIn('Updated product "Test Product BB"', line2.luumos_shopify_result_summary)
         self.assertIn('title "Test Product BBB" → "Test Product BB"',
-                      line2.shpfy_result_summary)
+                      line2.luumos_shopify_result_summary)
 
         # Third import is IDENTICAL to the second → no spurious field diff.
         line3 = self._product_import_line(self._import_body('Test Product BB'))
-        line3._shpfy_mark_done(line3._shpfy_process())
-        self.assertIn('Updated product "Test Product BB"', line3.shpfy_result_summary)
-        self.assertNotIn('→', line3.shpfy_result_summary)
+        line3._luumos_shopify_mark_done(line3._luumos_shopify_process())
+        self.assertIn('Updated product "Test Product BB"', line3.luumos_shopify_result_summary)
+        self.assertNotIn('→', line3.luumos_shopify_result_summary)
 
     def test_product_export_create_then_update_price(self):
         """CREATE lists the new variant; a follow-up UPDATE after a price change
         reflects the pushed price on the SAME variant."""
         fake = _FakeProductClient(self._product_node())
-        self.patch(type(self.instance), '_shpfy_get_client', lambda inst: fake)
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda inst: fake)
 
         # CREATE — no external id yet.
         line = self._product_line()
-        line._shpfy_mark_done(line._shpfy_process())
-        self.assertIn('Created product "Summary Tote"', line.shpfy_result_summary)
-        self.assertIn('new variant TOTE-1 created', line.shpfy_result_summary)
+        line._luumos_shopify_mark_done(line._luumos_shopify_process())
+        self.assertIn('Created product "Summary Tote"', line.luumos_shopify_result_summary)
+        self.assertIn('new variant TOTE-1 created', line.luumos_shopify_result_summary)
 
         # UPDATE — the variant now carries a Shopify GID; change price 50 -> 55.
         self.template.list_price = 55.0
         line2 = self._product_line(external_id='gid://shopify/Product/555')
-        line2._shpfy_mark_done(line2._shpfy_process())
-        self.assertIn('Updated product "Summary Tote"', line2.shpfy_result_summary)
-        self.assertIn('variant TOTE-1 price 55.00', line2.shpfy_result_summary)
+        line2._luumos_shopify_mark_done(line2._luumos_shopify_process())
+        self.assertIn('Updated product "Summary Tote"', line2.luumos_shopify_result_summary)
+        self.assertIn('variant TOTE-1 price 55.00', line2.luumos_shopify_result_summary)
 
     def test_stock_export_summary(self):
         product = self.env['product.product'].create({
@@ -210,14 +210,14 @@ class TestShpfyResultSummary(TransactionCase):
             'type': 'consu',
             'is_storable': True,
             'default_code': 'SUM-1',
-            'shpfy_inventory_item_id': 'gid://shopify/InventoryItem/999',
+            'luumos_shopify_inventory_item_id': 'gid://shopify/InventoryItem/999',
         })
-        queue = self.env['shpfy.stock.queue'].create({
-            'shpfy_instance_id': self.instance.id,
+        queue = self.env['luumos.shopify.stock.queue'].create({
+            'luumos_shopify_instance_id': self.instance.id,
         })
-        line = self.env['shpfy.stock.queue.line'].create({
-            'shpfy_queue_id': queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.stock.queue.line'].create({
+            'luumos_shopify_queue_id': queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'stock',
             'direction': 'outbound',
             'res_model': 'product.product',
@@ -225,39 +225,39 @@ class TestShpfyResultSummary(TransactionCase):
             'external_id': 'gid://shopify/Location/321',
             'payload': json.dumps({'available_quantity': 7}),
         })
-        self.patch(type(self.instance), '_shpfy_get_client', lambda inst: _FakeStockClient())
+        self.patch(type(self.instance), '_luumos_shopify_get_client', lambda inst: _FakeStockClient())
 
-        line._shpfy_mark_done(line._shpfy_process())
-        self.assertIn('Set available = 7', line.shpfy_result_summary)
-        self.assertIn('SUM-1', line.shpfy_result_summary)
+        line._luumos_shopify_mark_done(line._luumos_shopify_process())
+        self.assertIn('Set available = 7', line.luumos_shopify_result_summary)
+        self.assertIn('SUM-1', line.luumos_shopify_result_summary)
 
     def test_generic_fallback_when_handler_returns_only_cost(self):
         """A handler result with only actual_cost (or a bare int) still records a
         generic "<verb> <entity> <ref>" note — every object type gets something."""
-        queue = self.env['shpfy.stock.queue'].create({
-            'shpfy_instance_id': self.instance.id,
+        queue = self.env['luumos.shopify.stock.queue'].create({
+            'luumos_shopify_instance_id': self.instance.id,
         })
-        line = self.env['shpfy.stock.queue.line'].create({
-            'shpfy_queue_id': queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.stock.queue.line'].create({
+            'luumos_shopify_queue_id': queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'stock',
             'direction': 'outbound',
             'external_id': 'gid://shopify/Location/1',
         })
         # Dict carrying only a cost → generic fallback fills the summary.
-        line._shpfy_mark_done({'actual_cost': 5})
-        self.assertTrue(line.shpfy_result_summary)
-        self.assertIn('stock', line.shpfy_result_summary)
-        self.assertIn('gid://shopify/Location/1', line.shpfy_result_summary)
+        line._luumos_shopify_mark_done({'actual_cost': 5})
+        self.assertTrue(line.luumos_shopify_result_summary)
+        self.assertIn('stock', line.luumos_shopify_result_summary)
+        self.assertIn('gid://shopify/Location/1', line.luumos_shopify_result_summary)
 
         # A bare int (older shape) is tolerated and still sets a note.
-        line2 = self.env['shpfy.stock.queue.line'].create({
-            'shpfy_queue_id': queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line2 = self.env['luumos.shopify.stock.queue.line'].create({
+            'luumos_shopify_queue_id': queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'stock',
             'direction': 'outbound',
             'external_id': 'gid://shopify/Location/2',
         })
-        line2._shpfy_mark_done(0)
-        self.assertTrue(line2.shpfy_result_summary)
-        self.assertIn('gid://shopify/Location/2', line2.shpfy_result_summary)
+        line2._luumos_shopify_mark_done(0)
+        self.assertTrue(line2.luumos_shopify_result_summary)
+        self.assertIn('gid://shopify/Location/2', line2.luumos_shopify_result_summary)

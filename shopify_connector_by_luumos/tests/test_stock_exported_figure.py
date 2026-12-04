@@ -15,32 +15,32 @@ from odoo.tests import TransactionCase, tagged
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyStockExportedFigure(TransactionCase):
+class TestLuumosShopifyStockExportedFigure(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Exported Figure Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'exported-figure.myshopify.com',
+            'luumos_shopify_shop_domain': 'exported-figure.myshopify.com',
             'state': 'active',
         })
         cls.warehouse = cls.env['stock.warehouse'].create({
             'name': 'Figure WH', 'code': 'FIGWH',
             'company_id': cls.env.company.id,
         })
-        cls.mapping = cls.env['shpfy.location.mapping'].create({
-            'shpfy_instance_id': cls.instance.id,
-            'shpfy_location_id': 'gid://shopify/Location/62000000777',
+        cls.mapping = cls.env['luumos.shopify.location.mapping'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
+            'luumos_shopify_location_id': 'gid://shopify/Location/62000000777',
             'warehouse_id': cls.warehouse.id,
             'export_stock': True,
         })
         cls.variant = cls.env['product.product'].create({
             'name': 'Figure Widget', 'type': 'consu', 'is_storable': True,
             'default_code': 'FIGURE-1',
-            'shpfy_inventory_item_id': 'gid://shopify/InventoryItem/8877',
+            'luumos_shopify_inventory_item_id': 'gid://shopify/InventoryItem/8877',
         })
         cls.customer = cls.env['res.partner'].create({'name': 'Figure Buyer'})
 
@@ -96,7 +96,7 @@ class TestShpfyStockExportedFigure(TransactionCase):
         return picking
 
     def _exported(self):
-        return self.mapping._shpfy_export_quantity(self.variant)
+        return self.mapping._luumos_shopify_export_quantity(self.variant)
 
     # ------------------------------------------------------------------ #
     #  The three figures, on stock that makes them disagree               #
@@ -105,14 +105,14 @@ class TestShpfyStockExportedFigure(TransactionCase):
     def test_free_to_use_leaves_out_what_is_reserved(self):
         self._stock(10)
         self._reserve(4)
-        self.instance.shpfy_stock_field = 'free_qty'
+        self.instance.luumos_shopify_stock_field = 'free_qty'
         self.assertEqual(self._exported(), 6,
                          '10 on hand − 4 reserved for an open order')
 
     def test_on_hand_counts_what_is_reserved(self):
         self._stock(10)
         self._reserve(4)
-        self.instance.shpfy_stock_field = 'qty_available'
+        self.instance.luumos_shopify_stock_field = 'qty_available'
         self.assertEqual(self._exported(), 10,
                          'on hand ignores the open order — the oversell shape')
 
@@ -120,18 +120,18 @@ class TestShpfyStockExportedFigure(TransactionCase):
         self._stock(10)
         self._reserve(4)
         self._incoming(5)
-        self.instance.shpfy_stock_field = 'virtual_available'
+        self.instance.luumos_shopify_stock_field = 'virtual_available'
         self.assertEqual(self._exported(), 11,
                          '10 on hand + 5 incoming − 4 outgoing')
 
     def test_a_fresh_shop_publishes_free_to_use(self):
         """The default is Free To Use, not on-hand."""
-        shop = self.env['shpfy.instance'].create({
+        shop = self.env['luumos.shopify.instance'].create({
             'name': 'Brand New Shop',
             'company_id': self.env.company.id,
-            'shpfy_shop_domain': 'brand-new.myshopify.com',
+            'luumos_shopify_shop_domain': 'brand-new.myshopify.com',
         })
-        self.assertEqual(shop.shpfy_stock_field, 'free_qty')
+        self.assertEqual(shop.luumos_shopify_stock_field, 'free_qty')
 
     # ------------------------------------------------------------------ #
     #  Edges                                                             #
@@ -141,7 +141,7 @@ class TestShpfyStockExportedFigure(TransactionCase):
         """Shopify levels are whole units; half a unit cannot be picked."""
         self._stock(10)
         self._reserve(4)
-        self.instance.shpfy_stock_field = 'free_qty'
+        self.instance.luumos_shopify_stock_field = 'free_qty'
         self.env['stock.quant'].with_context(inventory_mode=True).create({
             'product_id': self.variant.id,
             'location_id': self.warehouse.lot_stock_id.id,
@@ -157,7 +157,7 @@ class TestShpfyStockExportedFigure(TransactionCase):
         actually short — so the same count would be sold again.
         """
         self._stock(-0.5)
-        self.instance.shpfy_stock_field = 'free_qty'
+        self.instance.luumos_shopify_stock_field = 'free_qty'
         self.assertEqual(self._exported(), -1,
                          '-0.5 floors to -1, never to 0')
 

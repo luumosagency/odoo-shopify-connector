@@ -9,8 +9,8 @@ ROOT object (children nested under a synthetic ``__children`` key).
 Design notes
 ------------
 * Network is confined to two seams so tests stay offline:
-  ``instance._shpfy_get_client().execute`` (submit + poll, already logs to
-  shpfy.execution.log and reconciles the rate-limit bucket) and the
+  ``instance._luumos_shopify_get_client().execute`` (submit + poll, already logs to
+  luumos.shopify.execution.log and reconciles the rate-limit bucket) and the
   module-level ``_iter_jsonl_lines(url, ...)`` httpx stream. Tests monkeypatch
   the client and ``_iter_jsonl_lines``.
 * Error contract mirrors the rest of the connector: transient conditions
@@ -54,7 +54,7 @@ def _current_bulk_operation(instance):
     Thin wrapper around the poll query so both the pre-submit guard and the
     poll loop share one code path.
     """
-    client = instance._shpfy_get_client()
+    client = instance._luumos_shopify_get_client()
     response = client.execute(CURRENT_BULK_OPERATION)
     return ((response.get('data') or {}).get('currentBulkOperation')) or {}
 
@@ -64,7 +64,7 @@ def _submit_bulk_query(instance, query):
 
     Raises ShopifyAPIError on userErrors or a missing operation.
     """
-    client = instance._shpfy_get_client()
+    client = instance._luumos_shopify_get_client()
     response = client.execute(BULK_OPERATION_RUN_QUERY, {'query': query})
     payload = ((response.get('data') or {}).get('bulkOperationRunQuery')) or {}
     user_errors = payload.get('userErrors') or []
@@ -164,7 +164,7 @@ def run_bulk_query(instance, query, *, poll_interval=DEFAULT_POLL_INTERVAL,
     """Run a bulk export end-to-end and yield root dict rows.
 
     Args:
-        instance: shpfy.instance record (provides the GraphQL client + logging).
+        instance: luumos.shopify.instance record (provides the GraphQL client + logging).
         query: the inner export query string (un-paginated; see PRODUCT_BULK_QUERY).
         poll_interval: seconds between currentBulkOperation polls.
         timeout: max seconds to wait for COMPLETED before giving up.

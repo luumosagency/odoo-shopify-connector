@@ -54,16 +54,16 @@ Four operations, all validated against the live Admin GraphQL schema
   (or split) a ``Fulfillment`` that already exists — a Fulfillment is immutable
   once created. Only *fulfillment orders* that still hold unfulfilled line items
   can be merged. So merge is only mirrorable while BOTH pickings are still
-  un-shipped (no ``shpfy_fulfillment_id``); once a picking has been fulfilled its
+  un-shipped (no ``luumos_shopify_fulfillment_id``); once a picking has been fulfilled its
   fulfillment cannot be folded into another (it would have to be cancelled and
   recreated). The connector refuses the merge in that case rather than doing
-  something lossy — see ``stock.picking._shpfy_merge_fulfillment_orders``.
+  something lossy — see ``stock.picking._luumos_shopify_merge_fulfillment_orders``.
 
 * ``FULFILLMENT_ORDER_MOVE`` — ``fulfillmentOrderMove(id, newLocationId)``.
   Reassigns an OPEN fulfillment order to another Shopify location. Used when an
   Odoo delivery's operation type / source location is changed BEFORE it is
   validated: we resolve the picking's new fulfilling location → Shopify Location
-  GID (``shpfy.location.mapping``) and move the linked fulfillment order there so
+  GID (``luumos.shopify.location.mapping``) and move the linked fulfillment order there so
   Shopify fulfils from the same place Odoo will ship from. The payload returns
   ``movedFulfillmentOrder`` (now at the destination location — equals the source
   FO when it held no already-fulfilled line items) and ``originalFulfillmentOrder``
@@ -76,9 +76,9 @@ Four operations, all validated against the live Admin GraphQL schema
   handler re-derives the per-move stamps from these nodes and warns about what
   stayed behind — otherwise the Shopify order silently grows a second open
   fulfillment order for one Odoo delivery. Only movable while the picking is
-  un-shipped (no ``shpfy_fulfillment_id``): a created ``Fulfillment`` closes its
+  un-shipped (no ``luumos_shopify_fulfillment_id``): a created ``Fulfillment`` closes its
   fulfillment order, and a CLOSED/CANCELLED FO cannot be moved — the caller guards
-  on that (see ``stock.picking._shpfy_maybe_enqueue_location_move`` and the queue
+  on that (see ``stock.picking._luumos_shopify_maybe_enqueue_location_move`` and the queue
   handler ``_process_outbound_location_move``).
 
   Validated 2026-01 via shopify-dev-mcp ``validate_graphql_codeblocks``. Extra
@@ -97,12 +97,12 @@ permission (a staff-permission, not an OAuth scope).
 
 # --- Read one fulfillment by GID (inbound reconciliation hydrate). -----------
 # Bind $id to the fulfillment GID (gid://shopify/Fulfillment/<n>). Used by the
-# inbound handler's ``_shpfy_hydrate_query`` when a `fulfillments/create|update`
+# inbound handler's ``_luumos_shopify_hydrate_query`` when a `fulfillments/create|update`
 # webhook is thin (GID only) — it returns the owning order, the tracking block
 # and the fulfilled line items so the handler can drive the matching Odoo
 # picking to done and write tracking back. Validated 2026-04.
 FULFILLMENT_BY_GID = """
-query shpfyFulfillment($id: ID!) {
+query luumosShopifyFulfillment($id: ID!) {
   fulfillment(id: $id) {
     id
     status
@@ -149,7 +149,7 @@ query shpfyFulfillment($id: ID!) {
 # (+ tracking numbers) let the handler adopt a shipment Shopify already has
 # instead of creating it twice.
 FULFILLMENT_ORDERS_QUERY = """
-query shpfyFulfillmentOrders($id: ID!) {
+query luumosShopifyFulfillmentOrders($id: ID!) {
   order(id: $id) {
     id
     name
@@ -197,7 +197,7 @@ query shpfyFulfillmentOrders($id: ID!) {
 # items that ARE stocked there, leaving the rest on the original fulfillment
 # order. The handler activates the missing levels before it moves.
 FULFILLMENT_ORDER_STOCK_AT_LOCATION = """
-query shpfyFulfillmentOrderStockAtLocation($id: ID!, $locationId: ID!) {
+query luumosShopifyFulfillmentOrderStockAtLocation($id: ID!, $locationId: ID!) {
   fulfillmentOrder(id: $id) {
     id
     status
@@ -227,7 +227,7 @@ query shpfyFulfillmentOrderStockAtLocation($id: ID!, $locationId: ID!) {
 """
 
 FULFILLMENT_CREATE = """
-mutation shpfyFulfillmentCreate($fulfillment: FulfillmentV2Input!) {
+mutation luumosShopifyFulfillmentCreate($fulfillment: FulfillmentV2Input!) {
   fulfillmentCreateV2(fulfillment: $fulfillment) {
     fulfillment {
       id
@@ -250,7 +250,7 @@ mutation shpfyFulfillmentCreate($fulfillment: FulfillmentV2Input!) {
 # instead of FulfillmentV2Input. Kept validated + ready; swap FULFILLMENT_CREATE
 # to this once the connector drops fulfillmentCreateV2 (BACKLOG follow-up).
 FULFILLMENT_CREATE_V3 = """
-mutation shpfyFulfillmentCreate($fulfillment: FulfillmentInput!) {
+mutation luumosShopifyFulfillmentCreate($fulfillment: FulfillmentInput!) {
   fulfillmentCreate(fulfillment: $fulfillment) {
     fulfillment {
       id
@@ -278,7 +278,7 @@ mutation shpfyFulfillmentCreate($fulfillment: FulfillmentInput!) {
 # `remainingFulfillmentOrder` = the backorder. Both return their new line-item
 # ids so the caller can rewrite the picking→FO / move→FOLineItem mappings.
 FULFILLMENT_ORDER_SPLIT = """
-mutation shpfyFulfillmentOrderSplit($fulfillmentOrderSplits: [FulfillmentOrderSplitInput!]!) {
+mutation luumosShopifyFulfillmentOrderSplit($fulfillmentOrderSplits: [FulfillmentOrderSplitInput!]!) {
   fulfillmentOrderSplit(fulfillmentOrderSplits: $fulfillmentOrderSplits) {
     fulfillmentOrderSplits {
       fulfillmentOrder {
@@ -312,13 +312,13 @@ mutation shpfyFulfillmentOrderSplit($fulfillmentOrderSplits: [FulfillmentOrderSp
 #            "fulfillmentOrderLineItems": [{"id": "<FOLineItem GID>", "quantity": <int>}]}]}]}
 # Each mergeIntent set is folded into ONE new merged fulfillment order returned
 # as `fulfillmentOrder`; its line-item ids are read back so the caller can
-# repoint every merged picking's shpfy_fulfillment_order_id to it.
+# repoint every merged picking's luumos_shopify_fulfillment_order_id to it.
 # Validated against the 2026-01 Admin schema via shopify-dev-mcp.
 # NOTE: this merges fulfillment ORDERS only. Shopify exposes no mutation to merge
 # an existing Fulfillment (immutable once created) — the caller MUST guard on
-# `shpfy_fulfillment_id` being empty before invoking this.
+# `luumos_shopify_fulfillment_id` being empty before invoking this.
 FULFILLMENT_ORDER_MERGE = """
-mutation shpfyFulfillmentOrderMerge($fulfillmentOrderMergeInputs: [FulfillmentOrderMergeInput!]!) {
+mutation luumosShopifyFulfillmentOrderMerge($fulfillmentOrderMergeInputs: [FulfillmentOrderMergeInput!]!) {
   fulfillmentOrderMerge(fulfillmentOrderMergeInputs: $fulfillmentOrderMergeInputs) {
     fulfillmentOrderMerges {
       fulfillmentOrder {
@@ -352,7 +352,7 @@ mutation shpfyFulfillmentOrderMerge($fulfillmentOrderMergeInputs: [FulfillmentOr
 # `remainingFulfillmentOrder` is DEPRECATED on this payload and not selected.
 # Validated against the 2026-01 Admin schema via shopify-dev-mcp.
 FULFILLMENT_ORDER_MOVE = """
-mutation shpfyFulfillmentOrderMove($id: ID!, $newLocationId: ID!) {
+mutation luumosShopifyFulfillmentOrderMove($id: ID!, $newLocationId: ID!) {
   fulfillmentOrderMove(id: $id, newLocationId: $newLocationId) {
     movedFulfillmentOrder {
       id

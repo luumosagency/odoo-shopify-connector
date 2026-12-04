@@ -22,7 +22,7 @@ Design notes:
   ``query: "payout_id:<id>"``.
 * The GraphQL BalanceTransaction exposes ``associatedOrder { id }`` (the order GID)
   directly, so the handler resolves the sale.order through
-  ``shpfy.external.id`` ('order') on that GID — no numeric-id lookup needed.
+  ``luumos.shopify.external.id`` ('order') on that GID — no numeric-id lookup needed.
   ``sourceType`` still tells charge vs refund vs adjustment.
 """
 
@@ -62,7 +62,7 @@ query payoutList($first: Int!, $after: String, $query: String) {
 
 # Paginated balance transactions for ONE payout. Bind $query to
 # "payout_id:<legacyResourceId>" (numeric id, not the GID). `associatedOrder.id`
-# is the Order GID → resolve the sale.order through shpfy.external.id ('order').
+# is the Order GID → resolve the sale.order through luumos.shopify.external.id ('order').
 PAYOUT_TRANSACTIONS = """
 query payoutTransactions($first: Int!, $after: String, $query: String) {
   shopifyPaymentsAccount {

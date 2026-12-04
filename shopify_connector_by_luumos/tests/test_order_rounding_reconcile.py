@@ -4,7 +4,7 @@
 A tax-inclusive discount is imported as a rounded *net*
 (``round(gross / (1 + rate), 2)``); Odoo re-adds tax per line and the re-grossed
 discount can miss Shopify's authoritative total by a cent or two — always on
-discounted orders. ``_shpfy_reconcile_rounding`` now absorbs that sub-tolerance
+discounted orders. ``_luumos_shopify_reconcile_rounding`` now absorbs that sub-tolerance
 drift into the discount line(s) so the Odoo total matches Shopify to the cent,
 rather than accepting it or bolting on a visible rounding line.
 
@@ -16,12 +16,12 @@ from odoo.tests import TransactionCase, tagged
 
 
 def _money(amount):
-    """Minimal MoneyBag the reconciler reads via ``_shpfy_amount``."""
+    """Minimal MoneyBag the reconciler reads via ``_luumos_shopify_amount``."""
     return {'shopMoney': {'amount': str(amount), 'currencyCode': 'CHF'}}
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyRoundingReconcile(TransactionCase):
+class TestLuumosShopifyRoundingReconcile(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
@@ -32,21 +32,21 @@ class TestShpfyRoundingReconcile(TransactionCase):
         # line totals). It is Odoo's default, but pin it so the test is hermetic.
         cls.company.tax_calculation_rounding_method = 'round_per_line'
 
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Rounding Recon Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'rounding-recon-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'rounding-recon-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        header = cls.env['shpfy.order.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        header = cls.env['luumos.shopify.order.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
         # The import helpers under test live on the QUEUE LINE, not the header —
         # calling them on the header raised AttributeError and left this whole
         # class in the pre-existing failure baseline.
-        cls.queue = cls.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': header.id,
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': header.id,
+            'luumos_shopify_instance_id': cls.instance.id,
             'direction': 'inbound',
         })
         cls.partner = cls.env['res.partner'].create({'name': 'Rounding Tester'})
@@ -100,7 +100,7 @@ class TestShpfyRoundingReconcile(TransactionCase):
         ])
         self.assertEqual(order.amount_total, 103.98)
 
-        self.queue._shpfy_reconcile_rounding(
+        self.queue._luumos_shopify_reconcile_rounding(
             order, {'currentTotalPriceSet': _money('104.00')})
 
         self.assertEqual(order.amount_total, 104.00,
@@ -122,7 +122,7 @@ class TestShpfyRoundingReconcile(TransactionCase):
         ])
         self.assertEqual(order.amount_total, 119.99)
 
-        self.queue._shpfy_reconcile_rounding(
+        self.queue._luumos_shopify_reconcile_rounding(
             order, {'currentTotalPriceSet': _money('120.00')})
 
         self.assertEqual(order.amount_total, 120.00)
@@ -135,7 +135,7 @@ class TestShpfyRoundingReconcile(TransactionCase):
         order = self._order([(self.product, 52.73)])
         self.assertEqual(order.amount_total, 57.00)
 
-        self.queue._shpfy_reconcile_rounding(
+        self.queue._luumos_shopify_reconcile_rounding(
             order, {'currentTotalPriceSet': _money('57.01')})
 
         self.assertEqual(order.amount_total, 57.01,
@@ -153,7 +153,7 @@ class TestShpfyRoundingReconcile(TransactionCase):
 
         # 2.00 gap is well past tolerance → the absorb path must NOT engage;
         # with no rounding product configured it records an auditable note line.
-        self.queue._shpfy_reconcile_rounding(
+        self.queue._luumos_shopify_reconcile_rounding(
             order, {'currentTotalPriceSet': _money('53.99')})
 
         note_lines = order.order_line.filtered(
@@ -165,7 +165,7 @@ class TestShpfyRoundingReconcile(TransactionCase):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyRoundingQuantity(TestShpfyRoundingReconcile):
+class TestLuumosShopifyRoundingQuantity(TestLuumosShopifyRoundingReconcile):
     """Quantity is what breaks the cent-for-cent absorb.
 
     On a qty > 1 line, one cent of ``price_unit`` moves the order total by
@@ -206,7 +206,7 @@ class TestShpfyRoundingQuantity(TestShpfyRoundingReconcile):
         self.assertEqual(order.amount_total, 725.03)
         self._set_rounding_product()
 
-        self.queue._shpfy_reconcile_rounding(
+        self.queue._luumos_shopify_reconcile_rounding(
             order, {'currentTotalPriceSet': _money('725.00')})
 
         self.assertEqual(order.amount_total, 725.00,
@@ -223,7 +223,7 @@ class TestShpfyRoundingQuantity(TestShpfyRoundingReconcile):
         rather than a silent mismatch — the total stays wrong, visibly."""
         order = self._order_qty(self.product, 134.14, 5)
 
-        self.queue._shpfy_reconcile_rounding(
+        self.queue._luumos_shopify_reconcile_rounding(
             order, {'currentTotalPriceSet': _money('725.00')})
 
         notes = order.order_line.filtered(lambda l: l.display_type == 'line_note')
@@ -237,17 +237,17 @@ class TestShpfyRoundingQuantity(TestShpfyRoundingReconcile):
         fifty = self._order_qty(self.product, 134.14, 50)
         huge = self._order_qty(self.product, 134.14, 5000)
 
-        self.assertEqual(self.queue._shpfy_rounding_budget(one), 0.05,
+        self.assertEqual(self.queue._luumos_shopify_rounding_budget(one), 0.05,
                          'floor stays at the historical flat tolerance')
-        self.assertEqual(self.queue._shpfy_rounding_budget(fifty), 0.50)
-        self.assertEqual(self.queue._shpfy_rounding_budget(huge), 1.00,
+        self.assertEqual(self.queue._luumos_shopify_rounding_budget(fifty), 0.50)
+        self.assertEqual(self.queue._luumos_shopify_rounding_budget(huge), 1.00,
                          'capped — beyond this it is a missing line, not rounding')
 
     def test_large_mismatch_on_a_big_order_still_flagged(self):
         """The scaled budget must not turn a real missing line into rounding."""
         order = self._order_qty(self.product, 134.14, 50)   # 7250.31
 
-        self.queue._shpfy_reconcile_rounding(
+        self.queue._luumos_shopify_reconcile_rounding(
             order, {'currentTotalPriceSet': _money('7150.31')})
 
         notes = order.order_line.filtered(lambda l: l.display_type == 'line_note')
@@ -255,7 +255,7 @@ class TestShpfyRoundingQuantity(TestShpfyRoundingReconcile):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyPriceIncludeGuard(TestShpfyRoundingReconcile):
+class TestLuumosShopifyPriceIncludeGuard(TestLuumosShopifyRoundingReconcile):
     """A price-INCLUDED Odoo tax must not have the price stripped.
 
     The importer stores a NET ``price_unit`` and lets Odoo re-add an *excluded*
@@ -286,11 +286,11 @@ class TestShpfyPriceIncludeGuard(TestShpfyRoundingReconcile):
         }
 
     def test_excluded_tax_still_strips_to_net(self):
-        unit = self.queue._shpfy_line_unit_net(self._node(), 5, self.tax.ids)
+        unit = self.queue._luumos_shopify_line_unit_net(self._node(), 5, self.tax.ids)
         self.assertEqual(unit, 134.14, 'excluded tax keeps the historical strip')
 
     def test_included_tax_keeps_the_gross_price(self):
-        unit = self.queue._shpfy_line_unit_net(
+        unit = self.queue._luumos_shopify_line_unit_net(
             self._node(), 5, self.tax_incl.ids)
         self.assertEqual(unit, 145.00,
                          'Odoo reads this price as gross — stripping would '
@@ -314,32 +314,32 @@ class TestShpfyPriceIncludeGuard(TestShpfyRoundingReconcile):
     def test_no_resolved_tax_is_treated_as_excluded(self):
         """``None``/empty tax_ids means "leave Odoo's default" — historical
         behaviour, so the price is still stripped."""
-        self.assertFalse(self.queue._shpfy_taxes_price_included(None))
-        self.assertFalse(self.queue._shpfy_taxes_price_included([]))
+        self.assertFalse(self.queue._luumos_shopify_taxes_price_included(None))
+        self.assertFalse(self.queue._luumos_shopify_taxes_price_included([]))
         self.assertEqual(
-            self.queue._shpfy_line_unit_net(self._node(), 5, None), 134.14)
+            self.queue._luumos_shopify_line_unit_net(self._node(), 5, None), 134.14)
 
     def test_mixed_taxes_are_treated_as_included(self):
         """If ANY resolved tax is price-included the stored price is gross."""
-        self.assertTrue(self.queue._shpfy_taxes_price_included(
+        self.assertTrue(self.queue._luumos_shopify_taxes_price_included(
             (self.tax + self.tax_incl).ids))
 
     def test_discount_line_is_not_stripped_under_included_tax(self):
         """The discount strips against the same rate, so it needs the same
         guard — otherwise the discount under-offsets by 8.1%."""
         node = self._node()
-        cmd = self.queue._shpfy_build_line_discount_cmd(
+        cmd = self.queue._luumos_shopify_build_line_discount_cmd(
             node, self.product, self.tax_incl.ids, 10.00, self.discount_product)
         self.assertEqual(cmd[2]['price_unit'], -10.00, 'gross discount stays gross')
 
-        cmd_excl = self.queue._shpfy_build_line_discount_cmd(
+        cmd_excl = self.queue._luumos_shopify_build_line_discount_cmd(
             node, self.product, self.tax.ids, 10.00, self.discount_product)
         self.assertEqual(cmd_excl[2]['price_unit'], -9.25,
                          'excluded tax keeps the historical net strip')
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyDiscountPercentFallback(TestShpfyRoundingReconcile):
+class TestLuumosShopifyDiscountPercentFallback(TestLuumosShopifyRoundingReconcile):
     """The native-% discount fallback must not mix gross with net.
 
     Used whenever ``shopify_connector_by_luumos.discount_product_id`` is unset. Shopify's
@@ -372,10 +372,10 @@ class TestShpfyDiscountPercentFallback(TestShpfyRoundingReconcile):
 
     def test_shpf2186_percentage_no_longer_overstates_the_discount(self):
         node = self._node()
-        unit_net = self.queue._shpfy_line_unit_net(node, 1, self.tax.ids)
+        unit_net = self.queue._luumos_shopify_line_unit_net(node, 1, self.tax.ids)
         self.assertEqual(unit_net, 69.38)
 
-        pct = self.queue._shpfy_line_discount_pct(node, unit_net, 1, self.tax.ids)
+        pct = self.queue._luumos_shopify_line_discount_pct(node, unit_net, 1, self.tax.ids)
 
         self.assertNotAlmostEqual(pct, 14.41, places=2,
                                   msg='14.41% was the gross-over-net bug')
@@ -384,8 +384,8 @@ class TestShpfyDiscountPercentFallback(TestShpfyRoundingReconcile):
     def test_shpf2186_line_total_matches_what_shopify_charged(self):
         """The real assertion: 75.00 less a 10.00 discount is 65.00."""
         node = self._node()
-        unit_net = self.queue._shpfy_line_unit_net(node, 1, self.tax.ids)
-        pct = self.queue._shpfy_line_discount_pct(node, unit_net, 1, self.tax.ids)
+        unit_net = self.queue._luumos_shopify_line_unit_net(node, 1, self.tax.ids)
+        pct = self.queue._luumos_shopify_line_discount_pct(node, unit_net, 1, self.tax.ids)
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
             'order_line': [(0, 0, {
@@ -403,10 +403,10 @@ class TestShpfyDiscountPercentFallback(TestShpfyRoundingReconcile):
         """With a price-included tax ``unit_net`` is gross too, so both sides of
         the ratio are gross already and stripping would UNDER-discount."""
         node = self._node()
-        unit_gross = self.queue._shpfy_line_unit_net(node, 1, self.tax_incl.ids)
+        unit_gross = self.queue._luumos_shopify_line_unit_net(node, 1, self.tax_incl.ids)
         self.assertEqual(unit_gross, 75.00)
 
-        pct = self.queue._shpfy_line_discount_pct(
+        pct = self.queue._luumos_shopify_line_discount_pct(
             node, unit_gross, 1, self.tax_incl.ids)
 
         self.assertAlmostEqual(pct, 13.3333, places=3)
@@ -417,17 +417,17 @@ class TestShpfyDiscountPercentFallback(TestShpfyRoundingReconcile):
             'originalUnitPriceSet': _money('50.00'),
             'discountAllocations': [{'allocatedAmountSet': _money('5.00')}],
         }
-        pct = self.queue._shpfy_line_discount_pct(node, 50.00, 1, None)
+        pct = self.queue._luumos_shopify_line_discount_pct(node, 50.00, 1, None)
         self.assertAlmostEqual(pct, 10.0, places=4)
 
     def test_no_discount_is_zero(self):
         node = self._node(discount=0.0)
         self.assertEqual(
-            self.queue._shpfy_line_discount_pct(node, 69.38, 1, self.tax.ids), 0.0)
+            self.queue._luumos_shopify_line_discount_pct(node, 69.38, 1, self.tax.ids), 0.0)
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyTaxesIncluded(TestShpfyRoundingReconcile):
+class TestLuumosShopifyTaxesIncluded(TestLuumosShopifyRoundingReconcile):
     """Honour Shopify's ``taxesIncluded`` so there is no drift to absorb.
 
     Example: 2 + 3 units at CHF 145.00 gross, MwSt 8.1% INCLUDED, Shopify
@@ -458,7 +458,7 @@ class TestShpfyTaxesIncluded(TestShpfyRoundingReconcile):
         }
 
     def test_inclusive_order_resolves_the_price_included_tax(self):
-        ids = self.queue._shpfy_line_tax_ids(
+        ids = self.queue._luumos_shopify_line_tax_ids(
             self._node(), self.env['product.product'],
             self.env['account.fiscal.position'], {'taxesIncluded': True})
 
@@ -466,7 +466,7 @@ class TestShpfyTaxesIncluded(TestShpfyRoundingReconcile):
                          'must reuse the existing included tax, not create one')
 
     def test_exclusive_order_still_resolves_an_excluded_tax(self):
-        ids = self.queue._shpfy_line_tax_ids(
+        ids = self.queue._luumos_shopify_line_tax_ids(
             self._node(), self.env['product.product'],
             self.env['account.fiscal.position'], {'taxesIncluded': False})
 
@@ -475,16 +475,16 @@ class TestShpfyTaxesIncluded(TestShpfyRoundingReconcile):
 
     def test_price_included_tax_keeps_the_gross_price_verbatim(self):
         """The whole point: no stripping, so no per-unit rounding error."""
-        unit = self.queue._shpfy_line_unit_net(self._node(), 5, self.tax_incl.ids)
+        unit = self.queue._luumos_shopify_line_unit_net(self._node(), 5, self.tax_incl.ids)
 
         self.assertEqual(unit, 145.00)
 
     def test_shpf2220_total_is_exactly_what_shopify_charged(self):
         node = self._node()
-        tax_ids = self.queue._shpfy_line_tax_ids(
+        tax_ids = self.queue._luumos_shopify_line_tax_ids(
             node, self.env['product.product'],
             self.env['account.fiscal.position'], {'taxesIncluded': True})
-        unit = self.queue._shpfy_line_unit_net(node, 5, tax_ids)
+        unit = self.queue._luumos_shopify_line_unit_net(node, 5, tax_ids)
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
             'order_line': [
@@ -499,9 +499,9 @@ class TestShpfyTaxesIncluded(TestShpfyRoundingReconcile):
 
     def test_odoo_tax_mode_keeps_the_old_behaviour(self):
         """Opting out must still give Odoo's own fiscal-position answer."""
-        self.instance.shpfy_apply_tax_in_order = 'odoo_tax'
+        self.instance.luumos_shopify_apply_tax_in_order = 'odoo_tax'
 
-        ids = self.queue._shpfy_line_tax_ids(
+        ids = self.queue._luumos_shopify_line_tax_ids(
             self._node(), self.product,
             self.env['account.fiscal.position'], {'taxesIncluded': True})
 
@@ -510,7 +510,7 @@ class TestShpfyTaxesIncluded(TestShpfyRoundingReconcile):
     def test_missing_tax_is_created_rather_than_dropped(self):
         node = self._node(rate=0.077)   # old Swiss rate, nothing in the books
 
-        ids = self.queue._shpfy_line_tax_ids(
+        ids = self.queue._luumos_shopify_line_tax_ids(
             node, self.env['product.product'],
             self.env['account.fiscal.position'], {'taxesIncluded': True})
 
@@ -523,17 +523,17 @@ class TestShpfyTaxesIncluded(TestShpfyRoundingReconcile):
         node = {'originalUnitPriceSet': _money('145.00'),
                 'tax_lines': [{'title': 'MwSt', 'rate': 0.081}]}
 
-        ids = self.queue._shpfy_line_tax_ids(
+        ids = self.queue._luumos_shopify_line_tax_ids(
             node, self.env['product.product'],
             self.env['account.fiscal.position'], {'taxes_included': True})
 
         self.assertEqual(ids, self.tax_incl.ids)
-        self.assertEqual(self.queue._shpfy_line_unit_net(node, 5, ids), 145.00)
+        self.assertEqual(self.queue._luumos_shopify_line_unit_net(node, 5, ids), 145.00)
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyTaxCode(TestShpfyRoundingReconcile):
-    """Explicit Shopify→Odoo tax mapping via ``account.tax.shpfy_tax_code``.
+class TestLuumosShopifyTaxCode(TestLuumosShopifyRoundingReconcile):
+    """Explicit Shopify→Odoo tax mapping via ``account.tax.luumos_shopify_tax_code``.
 
     Matching on the accounting facts alone (rate + inclusion) identifies a tax
     only while there is exactly one per pair. Two 8.1%-included taxes posting to
@@ -560,7 +560,7 @@ class TestShpfyTaxCode(TestShpfyRoundingReconcile):
         return [{'title': title, 'rate': rate}]
 
     def _resolve(self, title='MwSt', rate=0.081, included=True):
-        return self.queue._shpfy_shopify_tax_ids(
+        return self.queue._luumos_shopify_shopify_tax_ids(
             self.instance, self._tax_lines(title, rate), included)
 
     # ---- The key itself --------------------------------------------------- #
@@ -568,22 +568,22 @@ class TestShpfyTaxCode(TestShpfyRoundingReconcile):
     def test_code_carries_title_rate_and_inclusion(self):
         Tax = self.env['account.tax']
 
-        self.assertEqual(Tax._shpfy_build_tax_code('MwSt', 8.1, True),
+        self.assertEqual(Tax._luumos_shopify_build_tax_code('MwSt', 8.1, True),
                          'mwst|8.1|incl')
-        self.assertEqual(Tax._shpfy_build_tax_code('VAT', 20.0, False),
+        self.assertEqual(Tax._luumos_shopify_build_tax_code('VAT', 20.0, False),
                          'vat|20|excl')
 
     def test_rate_is_part_of_the_key(self):
         """A title-only key would book 8.1% VAT forever after a rate change."""
         Tax = self.env['account.tax']
 
-        self.assertNotEqual(Tax._shpfy_build_tax_code('MwSt', 8.1, True),
-                            Tax._shpfy_build_tax_code('MwSt', 8.5, True))
+        self.assertNotEqual(Tax._luumos_shopify_build_tax_code('MwSt', 8.1, True),
+                            Tax._luumos_shopify_build_tax_code('MwSt', 8.5, True))
 
     def test_codes_are_stored_normalised(self):
-        self.tax_incl.shpfy_tax_code = '  MwSt|8.1|INCL  '
+        self.tax_incl.luumos_shopify_tax_code = '  MwSt|8.1|INCL  '
 
-        self.assertEqual(self.tax_incl.shpfy_tax_code, 'mwst|8.1|incl')
+        self.assertEqual(self.tax_incl.luumos_shopify_tax_code, 'mwst|8.1|incl')
 
     # ---- Resolution order ------------------------------------------------- #
 
@@ -595,7 +595,7 @@ class TestShpfyTaxCode(TestShpfyRoundingReconcile):
             'type_tax_use': 'sale',
             'price_include_override': 'tax_included',
             'company_id': self.company.id,
-            'shpfy_tax_code': 'mwst|8.1|incl',
+            'luumos_shopify_tax_code': 'mwst|8.1|incl',
         })
 
         self.assertEqual(self._resolve(), other.ids,
@@ -610,7 +610,7 @@ class TestShpfyTaxCode(TestShpfyRoundingReconcile):
 
     def test_renaming_the_tax_does_not_break_matching(self):
         """Taxes can be renamed in accounting without breaking the match."""
-        self.tax_incl.shpfy_tax_code = 'mwst|8.1|incl'
+        self.tax_incl.luumos_shopify_tax_code = 'mwst|8.1|incl'
         self.tax_incl.name = 'MwSt 8.1% Inland'
 
         self.assertEqual(self._resolve(), self.tax_incl.ids)
@@ -619,7 +619,7 @@ class TestShpfyTaxCode(TestShpfyRoundingReconcile):
         first = self._resolve(title='GST', rate=0.123)
         created = self.env['account.tax'].browse(first)
 
-        self.assertEqual(created.shpfy_tax_code, 'gst|12.3|incl')
+        self.assertEqual(created.luumos_shopify_tax_code, 'gst|12.3|incl')
         self.assertEqual(self._resolve(title='GST', rate=0.123), first,
                          'the stamped code must make the next order reuse it')
 
@@ -631,7 +631,7 @@ class TestShpfyTaxCode(TestShpfyRoundingReconcile):
             'type_tax_use': 'sale',
             'price_include_override': 'tax_included',
             'company_id': self.company.id,
-            'shpfy_tax_code': 'mwst|8.1|incl',
+            'luumos_shopify_tax_code': 'mwst|8.1|incl',
             'active': False,
         })
 
@@ -640,7 +640,7 @@ class TestShpfyTaxCode(TestShpfyRoundingReconcile):
     # ---- Guard rails ------------------------------------------------------ #
 
     def test_a_code_may_only_identify_one_tax(self):
-        self.tax_incl.shpfy_tax_code = 'mwst|8.1|incl'
+        self.tax_incl.luumos_shopify_tax_code = 'mwst|8.1|incl'
 
         with self.assertRaises(ValidationError):
             self.env['account.tax'].create({
@@ -650,12 +650,12 @@ class TestShpfyTaxCode(TestShpfyRoundingReconcile):
                 'type_tax_use': 'sale',
                 'price_include_override': 'tax_included',
                 'company_id': self.company.id,
-                'shpfy_tax_code': 'MwSt|8.1|incl',
+                'luumos_shopify_tax_code': 'MwSt|8.1|incl',
             })
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyShippingLineTax(TestShpfyRoundingReconcile):
+class TestLuumosShopifyShippingLineTax(TestLuumosShopifyRoundingReconcile):
     """The shipping line obeys ``taxesIncluded`` too.
 
     Example: CHF 13.00 of shipping on a tax-INCLUDED shop was
@@ -699,7 +699,7 @@ class TestShpfyShippingLineTax(TestShpfyRoundingReconcile):
         }
 
     def _line(self, taxes_included):
-        cmds = self.queue._shpfy_build_shipping_lines(
+        cmds = self.queue._luumos_shopify_build_shipping_lines(
             self._body(taxes_included), self.env['account.fiscal.position'])
         self.assertEqual(len(cmds), 1)
         return cmds[0][2]

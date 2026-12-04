@@ -54,19 +54,19 @@ def _products(*products):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyManualMigration(TransactionCase):
+class TestLuumosShopifyManualMigration(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, no_reset_password=True))
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Manual Migration Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'manual-migration-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'manual-migration-test.myshopify.com',
             'state': 'active',
         })
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
         cls.partner = cls.env['res.partner'].create({'name': 'Migration Customer'})
         cls.product = cls.env['product.product'].create({
             'name': 'Migration Shoe', 'default_code': 'MM-SHOE', 'type': 'consu',
@@ -80,8 +80,8 @@ class TestShpfyManualMigration(TransactionCase):
             'product.template': 'migration_product_tmpl_ids',
             'res.partner': 'migration_partner_ids',
         }[model]
-        return self.env['shpfy.manual.operation.wizard'].create({
-            'shpfy_instance_id': self.instance.id,
+        return self.env['luumos.shopify.manual.operation.wizard'].create({
+            'luumos_shopify_instance_id': self.instance.id,
             'operation': 'migration',
             'direction': 'inbound',
             'migration_model': model,
@@ -91,7 +91,7 @@ class TestShpfyManualMigration(TransactionCase):
 
     def _run_with_client(self, model, records, pages, dry_run=False):
         client = _FakeClient(pages)
-        with patch.object(type(self.instance), '_shpfy_get_client', lambda self: client):
+        with patch.object(type(self.instance), '_luumos_shopify_get_client', lambda self: client):
             wizard = self._wizard(model, records, dry_run=dry_run)
             wizard.action_execute()
         return wizard, client
@@ -111,8 +111,8 @@ class TestShpfyManualMigration(TransactionCase):
                 {'id': 'gid://shopify/Customer/802', 'email': 'anna@example.ch'}),
         })
         self.assertEqual(client.queries, ['email:"anna.muster@example.ch"'])
-        self.assertEqual(contact.shpfy_external_id, gid)
-        self.assertEqual(self.Mapper._shpfy_resolve(self.instance, 'customer', gid), contact)
+        self.assertEqual(contact.luumos_shopify_external_id, gid)
+        self.assertEqual(self.Mapper._luumos_shopify_resolve(self.instance, 'customer', gid), contact)
         self.assertIn('Newly linked: 1', wizard.result_summary)
 
     def test_customer_preview_writes_nothing(self):
@@ -122,7 +122,7 @@ class TestShpfyManualMigration(TransactionCase):
             'email:"berta@example.ch"': _customers(
                 {'id': 'gid://shopify/Customer/803', 'email': 'berta@example.ch'}),
         }, dry_run=True)
-        self.assertFalse(contact.shpfy_external_id)
+        self.assertFalse(contact.luumos_shopify_external_id)
         self.assertFalse(self.Mapper.search([
             ('res_model', '=', 'res.partner'), ('res_id', '=', contact.id)]))
         self.assertIn('DRY RUN', wizard.result_summary)
@@ -139,8 +139,8 @@ class TestShpfyManualMigration(TransactionCase):
             'email': 'address.mig@example.ch'})
         wizard, client = self._run_with_client('res.partner', staff | address, {})
         self.assertFalse(client.queries, 'no Shopify lookup for a contact never linked')
-        self.assertFalse(staff.shpfy_external_id)
-        self.assertFalse(address.shpfy_external_id)
+        self.assertFalse(staff.luumos_shopify_external_id)
+        self.assertFalse(address.luumos_shopify_external_id)
         self.assertIn('never a Shopify customer', wizard.result_summary)
         self.assertIn('pick the main contact', wizard.result_summary)
 
@@ -152,7 +152,7 @@ class TestShpfyManualMigration(TransactionCase):
                 {'id': 'gid://shopify/Customer/804', 'email': 'clara@example.ch'},
                 {'id': 'gid://shopify/Customer/805', 'email': 'clara@example.ch'}),
         })
-        self.assertFalse(contact.shpfy_external_id)
+        self.assertFalse(contact.luumos_shopify_external_id)
         self.assertIn('2 Shopify customers share', wizard.result_summary)
 
     # ---- products ------------------------------------------------------- #
@@ -168,10 +168,10 @@ class TestShpfyManualMigration(TransactionCase):
                                                           'MM-BOOT-2')])),
         })
         self.assertEqual(client.queries, ['sku:"MM-BOOT"'])
-        self.assertEqual(template.product_variant_id.shpfy_external_id, variant_gid)
-        self.assertEqual(template.product_variant_id.shpfy_inventory_item_id,
+        self.assertEqual(template.product_variant_id.luumos_shopify_external_id, variant_gid)
+        self.assertEqual(template.product_variant_id.luumos_shopify_inventory_item_id,
                          'gid://shopify/InventoryItem/9011')
-        self.assertEqual(template.shpfy_external_id, product_gid)
+        self.assertEqual(template.luumos_shopify_external_id, product_gid)
         self.assertIn('Newly linked: 1', wizard.result_summary)
 
     def test_product_preview_writes_nothing(self):
@@ -182,8 +182,8 @@ class TestShpfyManualMigration(TransactionCase):
                 ('gid://shopify/Product/902', [('gid://shopify/ProductVariant/9021',
                                                 'MM-SANDAL')])),
         }, dry_run=True)
-        self.assertFalse(template.product_variant_id.shpfy_external_id)
-        self.assertFalse(template.shpfy_external_id)
+        self.assertFalse(template.product_variant_id.luumos_shopify_external_id)
+        self.assertFalse(template.luumos_shopify_external_id)
         self.assertIn('DRY RUN', wizard.result_summary)
 
     def test_sku_on_two_shopify_variants_is_not_guessed(self):
@@ -194,9 +194,9 @@ class TestShpfyManualMigration(TransactionCase):
                 ('gid://shopify/Product/903', [('gid://shopify/ProductVariant/9031', 'MM-CLOG')]),
                 ('gid://shopify/Product/904', [('gid://shopify/ProductVariant/9041', 'MM-CLOG')])),
         })
-        self.assertFalse(template.product_variant_id.shpfy_external_id)
+        self.assertFalse(template.product_variant_id.luumos_shopify_external_id)
         self.assertIn('2 Shopify variants share', wizard.result_summary)
 
     def test_search_term_escapes_quotes(self):
-        self.assertEqual(self.instance._shpfy_search_term('sku', 'A"B\\C'),
+        self.assertEqual(self.instance._luumos_shopify_search_term('sku', 'A"B\\C'),
                          'sku:"A\\"B\\\\C"')

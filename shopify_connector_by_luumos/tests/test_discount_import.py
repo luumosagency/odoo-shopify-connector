@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Discount import tests (network-free).
 
-Monkeypatches ``shpfy.instance._shpfy_get_client`` with a fake that serves a
+Monkeypatches ``luumos.shopify.instance._luumos_shopify_get_client`` with a fake that serves a
 canned ``discountNodes`` page, built from the shapes the real shop has: a
 percentage code discount, a fixed-amount automatic one, a free-shipping code,
 and a buy-X-get-Y with no single value. Asserts:
@@ -113,36 +113,36 @@ class FakeShopifyClient:
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyDiscountImport(TransactionCase):
+class TestLuumosShopifyDiscountImport(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Discount Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'discount-test.myshopify.com',
+            'luumos_shopify_shop_domain': 'discount-test.myshopify.com',
             'state': 'active',
         })
-        cls.Discount = cls.env['shpfy.discount']
+        cls.Discount = cls.env['luumos.shopify.discount']
 
     def _import(self, nodes=None, page_size=None):
         fake = FakeShopifyClient(_page() if nodes is None else nodes, page_size)
         InstanceModel = type(self.instance)
-        with patch.object(InstanceModel, '_shpfy_get_client', lambda self: fake):
-            self.instance._shpfy_import_discounts()
+        with patch.object(InstanceModel, '_luumos_shopify_get_client', lambda self: fake):
+            self.instance._luumos_shopify_import_discounts()
         return fake
 
     def _mirror(self):
         return self.Discount.with_context(active_test=False).search([
-            ('shpfy_instance_id', '=', self.instance.id),
+            ('luumos_shopify_instance_id', '=', self.instance.id),
         ])
 
     def _one(self, gid):
         return self.Discount.with_context(active_test=False).search([
-            ('shpfy_instance_id', '=', self.instance.id),
-            ('shpfy_discount_id', '=', gid),
+            ('luumos_shopify_instance_id', '=', self.instance.id),
+            ('luumos_shopify_discount_id', '=', gid),
         ])
 
     # ------------------------------------------------------------------ #
@@ -206,7 +206,7 @@ class TestShpfyDiscountImport(TransactionCase):
         self._import()
         first = self._mirror()
         self.assertEqual(len(first), 4)
-        stamp = self._one(WELCOME).shpfy_last_sync
+        stamp = self._one(WELCOME).luumos_shopify_last_sync
 
         # Shopify now reports a different usage count for the same discount.
         nodes = _page()
@@ -217,7 +217,7 @@ class TestShpfyDiscountImport(TransactionCase):
 
         self.assertEqual(self._mirror().ids, first.ids, 'same rows, no duplicates')
         self.assertEqual(self._one(WELCOME).usage_count, 99)
-        self.assertTrue(self._one(WELCOME).shpfy_last_sync >= stamp)
+        self.assertTrue(self._one(WELCOME).luumos_shopify_last_sync >= stamp)
 
     def test_pagination_walks_every_page(self):
         fake = self._import(page_size=2)

@@ -12,7 +12,7 @@ import logging
 _logger = logging.getLogger(__name__)
 
 
-def verify_shpfy_webhook(raw_body, hmac_header, secret):
+def verify_luumos_shopify_webhook(raw_body, hmac_header, secret):
     """Return True iff the HMAC header matches a recomputation against the body.
 
     Uses hmac.compare_digest for constant-time comparison.

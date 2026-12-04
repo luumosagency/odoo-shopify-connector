@@ -27,7 +27,7 @@ DISCOUNT_PAGE_SIZE = 100
 DISCOUNT_MAX_PAGES = 50
 
 DISCOUNTS_READ = """
-query ShpfyDiscounts($first: Int!, $after: String) {
+query LuumosShopifyDiscounts($first: Int!, $after: String) {
   discountNodes(first: $first, after: $after) {
     pageInfo { hasNextPage endCursor }
     nodes {

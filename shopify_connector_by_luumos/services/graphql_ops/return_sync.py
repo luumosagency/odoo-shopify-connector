@@ -26,7 +26,7 @@ Three rules are baked into the shapes below:
 * **``gateway`` is selected on the refund transactions.** The connector owns the
   money leg:
   after Shopify refunds, the queue registers the refund payment on the Odoo
-  credit note through the instance's ``shpfy.payment.gateway`` mapping, and the
+  credit note through the instance's ``luumos.shopify.payment.gateway`` mapping, and the
   gateway code is what picks the journal.
 
 Validated against the Shopify Admin GraphQL schema via ``validate_graphql_codeblocks``.
@@ -41,7 +41,7 @@ Required scopes: ``read_returns, write_returns, read_orders, write_orders``.
 # leaves the return OPEN (closing is the separate call below), so status is how
 # a replay tells "already finished" from "still to do".
 RETURN_PROCESS_REFUND = """
-mutation shpfyReturnProcessRefund($processInput: ReturnProcessInput!) {
+mutation luumosShopifyReturnProcessRefund($processInput: ReturnProcessInput!) {
   processReturn: returnProcess(input: $processInput) {
     return {
       id
@@ -77,7 +77,7 @@ mutation shpfyReturnProcessRefund($processInput: ReturnProcessInput!) {
 
 # SEPARATE document, fired only once the refund is confirmed.
 RETURN_CLOSE = """
-mutation shpfyReturnClose($returnId: ID!) {
+mutation luumosShopifyReturnClose($returnId: ID!) {
   closeReturn: returnClose(id: $returnId) {
     return { id status }
     userErrors { field message }
@@ -89,7 +89,7 @@ mutation shpfyReturnClose($returnId: ID!) {
 # transfer, so the Shopify return must not stay open against the order. Success
 # is ``status == 'CANCELED'`` (Shopify's spelling, one L).
 RETURN_CANCEL = """
-mutation shpfyReturnCancel($returnId: ID!) {
+mutation luumosShopifyReturnCancel($returnId: ID!) {
   returnCancel(id: $returnId) {
     return { id status }
     userErrors { field message }
@@ -109,7 +109,7 @@ mutation shpfyReturnCancel($returnId: ID!) {
 # The order's transactions ride along too, so the refund can be split
 # across the payments it came from (``services/refund_split.py``).
 RETURN_SYNC_STATE = """
-query shpfyReturnSyncState($id: ID!) {
+query luumosShopifyReturnSyncState($id: ID!) {
   return(id: $id) {
     id
     name
@@ -141,7 +141,7 @@ query shpfyReturnSyncState($id: ID!) {
 # the refund. Before calling such a run a failure, ask the order whether the
 # money actually moved.
 ORDER_REFUNDS = """
-query shpfyOrderRefunds($orderId: ID!) {
+query luumosShopifyOrderRefunds($orderId: ID!) {
   order(id: $orderId) {
     id
     name
@@ -185,7 +185,7 @@ query shpfyOrderRefunds($orderId: ID!) {
 # the id the outbound mutations actually address — so the
 # ReverseFulfillmentOrderLineItem id has no reader and is not worth carrying.
 RETURN_CREATE = """
-mutation shpfyReturnCreate($returnInput: ReturnInput!) {
+mutation luumosShopifyReturnCreate($returnInput: ReturnInput!) {
   returnCreate(returnInput: $returnInput) {
     return {
       id
@@ -219,7 +219,7 @@ mutation shpfyReturnCreate($returnInput: ReturnInput!) {
 # the failure mode: one extra
 # query per return created, which happens once per return.
 ORDER_FULFILLMENT_LINE_ITEMS = """
-query shpfyOrderFulfillmentLineItems($orderId: ID!) {
+query luumosShopifyOrderFulfillmentLineItems($orderId: ID!) {
   order(id: $orderId) {
     id
     name
@@ -247,7 +247,7 @@ query shpfyOrderFulfillmentLineItems($orderId: ID!) {
 # that return's ids is the correct answer: failing leaves Odoo holding a return
 # Shopify knows nothing about, and retrying can never succeed.
 ORDER_OPEN_RETURNS = """
-query shpfyOrderOpenReturns($orderId: ID!) {
+query luumosShopifyOrderOpenReturns($orderId: ID!) {
   order(id: $orderId) {
     id
     name
@@ -292,7 +292,7 @@ query shpfyOrderOpenReturns($orderId: ID!) {
 # (see RETURN_PROCESS_EXCHANGE) — but the node ids and quantities are needed to
 # build the process payload, so the selection is carried on both documents.
 RETURN_CREATE_EXCHANGE = """
-mutation shpfyReturnCreateExchange($returnInput: ReturnInput!) {
+mutation luumosShopifyReturnCreateExchange($returnInput: ReturnInput!) {
   returnCreate(returnInput: $returnInput) {
     return {
       id
@@ -352,7 +352,7 @@ mutation shpfyReturnCreateExchange($returnInput: ReturnInput!) {
 # releasing the exchange item is what mints the order line whose id the
 # replacement sale line has to carry before the order-update webhook arrives.
 RETURN_PROCESS_EXCHANGE = """
-mutation shpfyReturnProcessExchange($processInput: ReturnProcessInput!) {
+mutation luumosShopifyReturnProcessExchange($processInput: ReturnProcessInput!) {
   processReturn: returnProcess(input: $processInput) {
     return {
       id
@@ -394,7 +394,7 @@ mutation shpfyReturnProcessExchange($processInput: ReturnProcessInput!) {
 # ``unprocessedQuantity`` on both halves is what makes that replay safe: a
 # partially processed return is never double-processed.
 RETURN_EXCHANGE_STATE = """
-query shpfyReturnExchangeState($id: ID!) {
+query luumosShopifyReturnExchangeState($id: ID!) {
   return(id: $id) {
     id
     name
@@ -447,7 +447,7 @@ query shpfyReturnExchangeState($id: ID!) {
 # market follows the delivery country, which is why the country is an INPUT: it
 # cannot be read out of the answer to a question it is needed to ask.
 EXCHANGE_PRICING = """
-query shpfyExchangePricing($orderId: ID!, $variantIds: [ID!]!, $country: CountryCode!) {
+query luumosShopifyExchangePricing($orderId: ID!, $variantIds: [ID!]!, $country: CountryCode!) {
   order(id: $orderId) {
     id
     name

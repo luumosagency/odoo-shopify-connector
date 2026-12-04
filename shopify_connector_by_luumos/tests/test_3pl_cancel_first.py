@@ -8,7 +8,7 @@ Shopify stops before anything changes, an import never fails on it and tells
 CC instead, and Remove Items cancels at the warehouse before it cuts the moves.
 
 The warehouse is the fake in ``fake_warehouse``, which implements the
-``stock.picking._shpfy_3pl_*`` extension points a bridge module would.
+``stock.picking._luumos_shopify_3pl_*`` extension points a bridge module would.
 """
 from odoo.exceptions import UserError
 from odoo.tests import tagged
@@ -18,7 +18,7 @@ from .test_order_cancel import _CancelCase
 
 
 @tagged('post_install', '-at_install')
-class TestShpfy3plCancelFirst(_CancelCase):
+class TestLuumosShopify3plCancelFirst(_CancelCase):
 
     @classmethod
     def setUpClass(cls):
@@ -49,11 +49,11 @@ class TestShpfy3plCancelFirst(_CancelCase):
     def test_defaults_are_no_ops(self):
         order, _invoice = self._make_order()
         picking = order.picking_ids
-        self.assertFalse(picking._shpfy_3pl_applies())
-        self.assertEqual(picking._shpfy_3pl_cancel_blockers(), {})
-        self.assertEqual(picking._shpfy_3pl_try_cancel(), 'skipped')
-        self.assertEqual(picking._shpfy_3pl_skip_cancel_context(), {})
-        self.assertEqual(order._shpfy_3pl_release_pickings(picking)[0], 'ok')
+        self.assertFalse(picking._luumos_shopify_3pl_applies())
+        self.assertEqual(picking._luumos_shopify_3pl_cancel_blockers(), {})
+        self.assertEqual(picking._luumos_shopify_3pl_try_cancel(), 'skipped')
+        self.assertEqual(picking._luumos_shopify_3pl_skip_cancel_context(), {})
+        self.assertEqual(order._luumos_shopify_3pl_release_pickings(picking)[0], 'ok')
 
     # -- Cancel in Shopify ---------------------------------------------- #
 
@@ -64,7 +64,7 @@ class TestShpfy3plCancelFirst(_CancelCase):
         self.assertEqual(len(self.wh.cancels()), 1)
         self.assertEqual(picking.state, 'cancel')
         self.assertEqual(order.state, 'cancel')
-        self.assertTrue(self.env['shpfy.order.cancel.queue.line'].search(
+        self.assertTrue(self.env['luumos.shopify.order.cancel.queue.line'].search(
             [('res_id', '=', order.id), ('res_model', '=', 'sale.order')]))
 
     def test_cancel_in_shopify_too_late_changes_nothing(self):
@@ -74,7 +74,7 @@ class TestShpfy3plCancelFirst(_CancelCase):
         self.assertFalse(self.wh.cancels())
         self.assertEqual(order.state, 'sale')
         self.assertNotEqual(picking.state, 'cancel')
-        self.assertFalse(self.env['shpfy.order.cancel.queue.line'].search(
+        self.assertFalse(self.env['luumos.shopify.order.cancel.queue.line'].search(
             [('res_id', '=', order.id), ('res_model', '=', 'sale.order')]))
 
     def test_cancel_in_shopify_warehouse_down_changes_nothing(self):
@@ -95,11 +95,11 @@ class TestShpfy3plCancelFirst(_CancelCase):
 
     def test_shopify_cancel_too_late_keeps_order_and_tells_cc_once(self):
         order, picking = self._synced_order(status='picking')
-        Line = self.env['shpfy.order.queue.line']
+        Line = self.env['luumos.shopify.order.queue.line']
         body = {'cancelledAt': '2026-11-23T10:00:00Z'}
         with self.wh.running(self.env):
-            self.assertFalse(Line._shpfy_maybe_cancel(order, body))
-            self.assertFalse(Line._shpfy_maybe_cancel(order, body))
+            self.assertFalse(Line._luumos_shopify_maybe_cancel(order, body))
+            self.assertFalse(Line._luumos_shopify_maybe_cancel(order, body))
         self.assertEqual(order.state, 'sale')
         self.assertNotEqual(picking.state, 'cancel')
         todos = self._todos(order)
@@ -109,7 +109,7 @@ class TestShpfy3plCancelFirst(_CancelCase):
     def test_shopify_cancel_in_time_cancels_at_the_warehouse(self):
         order, picking = self._synced_order()
         with self.wh.running(self.env):
-            self.assertTrue(self.env['shpfy.order.queue.line']._shpfy_maybe_cancel(
+            self.assertTrue(self.env['luumos.shopify.order.queue.line']._luumos_shopify_maybe_cancel(
                 order, {'cancelledAt': '2026-11-23T10:00:00Z'}))
         self.assertEqual(len(self.wh.cancels()), 1)
         self.assertEqual(order.state, 'cancel')
@@ -119,7 +119,7 @@ class TestShpfy3plCancelFirst(_CancelCase):
         order, picking = self._synced_order()
         self.wh.later[picking.id] = 'picking'
         with self.wh.running(self.env):
-            status, blocked = order._shpfy_cancel_deliveries_first()
+            status, blocked = order._luumos_shopify_cancel_deliveries_first()
         self.assertEqual(status, 'blocked')
         self.assertEqual(blocked, {picking: 'too_late'})
         self.assertNotEqual(picking.state, 'cancel')
@@ -130,7 +130,7 @@ class TestShpfy3plCancelFirst(_CancelCase):
         order, _picking = self._synced_order(invoice=False, status='picking')
         sol = order.order_line
         with self.wh.running(self.env):
-            applied = order._shpfy_lower_line_qty(
+            applied = order._luumos_shopify_lower_line_qty(
                 sol, {'product_uom_qty': 0.0}, 'An order edit')
         self.assertFalse(applied)
         self.assertEqual(sol.product_uom_qty, 1.0)
@@ -141,7 +141,7 @@ class TestShpfy3plCancelFirst(_CancelCase):
         sol = order.order_line
         sol.product_uom_qty = 2.0
         with self.wh.running(self.env):
-            applied = order._shpfy_lower_line_qty(
+            applied = order._luumos_shopify_lower_line_qty(
                 sol, {'product_uom_qty': 1.0}, 'An order edit')
         self.assertTrue(applied)
         self.assertEqual(sol.product_uom_qty, 1.0)
@@ -152,7 +152,7 @@ class TestShpfy3plCancelFirst(_CancelCase):
     # -- Remove Items --------------------------------------------------- #
 
     def _removal(self, order, qty):
-        wizard = self.env['shpfy.order.removal.wizard'].with_context(
+        wizard = self.env['luumos.shopify.order.removal.wizard'].with_context(
             active_id=order.id, active_model='sale.order').create({})
         wizard.line_ids.write({
             'qty_to_remove': qty,

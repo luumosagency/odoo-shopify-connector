@@ -3,14 +3,14 @@
 
 Network-free: the recorded order fixture (PAID / shopify_payments) is loaded and a
 Shopify ``risk`` block is injected, then driven through the order queue whose
-``_shpfy_hydrate`` is patched to the fixture. Risk policy asserted:
+``_luumos_shopify_hydrate`` is patched to the fixture. Risk policy asserted:
 
 * risky order (recommendation != accept) → imported + CONFIRMED but NO invoice /
-  payment, and ``shpfy_risk_level`` / ``shpfy_risk_recommendation`` populated;
+  payment, and ``luumos_shopify_risk_level`` / ``luumos_shopify_risk_recommendation`` populated;
 * non-risky order (recommendation ACCEPT) → the payment workflow runs exactly as
   before (invoice posted + payment registered), with the risk fields still set;
 * an order with no risk block behaves exactly as today (baseline preserved);
-* ``_shpfy_is_risky()`` folds accept / none / empty → not risky, everything else →
+* ``_luumos_shopify_is_risky()`` folds accept / none / empty → not risky, everything else →
   risky.
 """
 import json
@@ -49,31 +49,31 @@ def _order_with_risk(recommendation, levels):
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOrderRisk(TransactionCase):
+class TestLuumosShopifyOrderRisk(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Order Risk Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'order-risk-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'order-risk-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        # Queue lines require a header (shpfy_queue_id is required=True).
-        cls.queue = cls.env['shpfy.order.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        # Queue lines require a header (luumos_shopify_queue_id is required=True).
+        cls.queue = cls.env['luumos.shopify.order.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
 
         cls.partner = cls.env['res.partner'].create({
             'name': 'Lena Meier',
             'email': 'lena.meier@example.ch',
             'customer_rank': 1,
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.partner, 'customer', CUSTOMER_GID)
 
         # Invoice-policy "order" so `_create_invoices()` works without a delivery.
         cls.product = cls.env['product.product'].create({
@@ -92,8 +92,8 @@ class TestShpfyOrderRisk(TransactionCase):
             'list_price': 27.66,
             'taxes_id': [(6, 0, [])],
         })
-        cls.Mapper._shpfy_set(cls.instance, cls.product, 'variant', VARIANT_GID_1)
-        cls.Mapper._shpfy_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product, 'variant', VARIANT_GID_1)
+        cls.Mapper._luumos_shopify_set(cls.instance, cls.product2, 'variant', VARIANT_GID_2)
 
         cls.journal = cls.env['account.journal'].search([
             ('type', '=', 'bank'), ('company_id', '=', cls.company.id),
@@ -111,39 +111,39 @@ class TestShpfyOrderRisk(TransactionCase):
 
     def _make_gateway(self, **overrides):
         vals = {
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_gateway_code': GATEWAY_CODE,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_gateway_code': GATEWAY_CODE,
             'auto_create_invoice': True,
             'auto_validate_picking': False,
             'journal_id': self.journal.id,
             'payment_method_line_id': self.method_line.id if self.method_line else False,
         }
         vals.update(overrides)
-        existing = self.env['shpfy.payment.gateway'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
-            ('shpfy_gateway_code', '=', vals['shpfy_gateway_code']),
+        existing = self.env['luumos.shopify.payment.gateway'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
+            ('luumos_shopify_gateway_code', '=', vals['luumos_shopify_gateway_code']),
         ])
         existing.unlink()
-        return self.env['shpfy.payment.gateway'].create(vals)
+        return self.env['luumos.shopify.payment.gateway'].create(vals)
 
     def _make_queue_line(self, fixture, external_id=ORDER_GID):
         """Inbound order line whose hydrate is patched to the fixture dict."""
-        line = self.env['shpfy.order.queue.line'].create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+        line = self.env['luumos.shopify.order.queue.line'].create({
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': external_id,
             'payload': json.dumps({'body': {}}),
         })
         data = json.loads(json.dumps(fixture))
-        self.patch(type(line), '_shpfy_hydrate', lambda self, _d=data: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda self, _d=data: _d)
         return line
 
     def _imported_order(self):
         return self.env['sale.order'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
-            ('shpfy_external_id', '=', ORDER_GID),
+            ('luumos_shopify_instance_id', '=', self.instance.id),
+            ('luumos_shopify_external_id', '=', ORDER_GID),
         ], limit=1)
 
     @staticmethod
@@ -166,9 +166,9 @@ class TestShpfyOrderRisk(TransactionCase):
         self.assertFalse(self._customer_invoices(order),
                          'risky order must NOT be invoiced')
         # Risk fields populated: recommendation lowercased, level = most severe.
-        self.assertEqual(order.shpfy_risk_recommendation, 'investigate')
-        self.assertEqual(order.shpfy_risk_level, 'high')
-        self.assertTrue(order._shpfy_is_risky())
+        self.assertEqual(order.luumos_shopify_risk_recommendation, 'investigate')
+        self.assertEqual(order.luumos_shopify_risk_level, 'high')
+        self.assertTrue(order._luumos_shopify_is_risky())
 
     def test_risky_cancel_recommendation_is_held(self):
         self._make_gateway()
@@ -179,7 +179,7 @@ class TestShpfyOrderRisk(TransactionCase):
         order = self._imported_order()
         self.assertEqual(order.state, 'sale')
         self.assertFalse(self._customer_invoices(order))
-        self.assertEqual(order.shpfy_risk_recommendation, 'cancel')
+        self.assertEqual(order.luumos_shopify_risk_recommendation, 'cancel')
 
     # ------------------------------------------------------------------ #
     #  Non-risky (ACCEPT) → workflow runs exactly as before               #
@@ -198,9 +198,9 @@ class TestShpfyOrderRisk(TransactionCase):
         self.assertEqual(invoices.state, 'posted')
         self.assertIn(invoices.payment_state, ('paid', 'in_payment'))
         # Risk fields still populated for an accepted order.
-        self.assertEqual(order.shpfy_risk_recommendation, 'accept')
-        self.assertEqual(order.shpfy_risk_level, 'low')
-        self.assertFalse(order._shpfy_is_risky())
+        self.assertEqual(order.luumos_shopify_risk_recommendation, 'accept')
+        self.assertEqual(order.luumos_shopify_risk_level, 'low')
+        self.assertFalse(order._luumos_shopify_is_risky())
 
     # ------------------------------------------------------------------ #
     #  No risk block → baseline behaviour preserved exactly               #
@@ -218,27 +218,27 @@ class TestShpfyOrderRisk(TransactionCase):
         self.assertEqual(len(invoices), 1)
         self.assertEqual(invoices.state, 'posted')
         self.assertIn(invoices.payment_state, ('paid', 'in_payment'))
-        self.assertFalse(order.shpfy_risk_recommendation)
-        self.assertFalse(order._shpfy_is_risky())
+        self.assertFalse(order.luumos_shopify_risk_recommendation)
+        self.assertFalse(order._luumos_shopify_is_risky())
 
     # ------------------------------------------------------------------ #
-    #  _shpfy_is_risky folding                                            #
+    #  _luumos_shopify_is_risky folding                                            #
     # ------------------------------------------------------------------ #
 
     def test_is_risky_folding(self):
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id,
             'company_id': self.company.id,
-            'shpfy_instance_id': self.instance.id,
+            'luumos_shopify_instance_id': self.instance.id,
         })
         for recommendation, expected in [
             ('accept', False), ('ACCEPT', False),
             ('none', False), ('NONE', False), ('', False), (False, False),
             ('investigate', True), ('INVESTIGATE', True), ('cancel', True),
         ]:
-            order.shpfy_risk_recommendation = recommendation
+            order.luumos_shopify_risk_recommendation = recommendation
             self.assertEqual(
-                order._shpfy_is_risky(), expected,
+                order._luumos_shopify_is_risky(), expected,
                 'recommendation %r should map to is_risky=%s' % (recommendation, expected),
             )
 
@@ -250,9 +250,9 @@ class TestShpfyOrderRisk(TransactionCase):
         return self.env['sale.order'].create({
             'partner_id': self.partner.id,
             'company_id': self.company.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_risk_level': 'high',
-            'shpfy_risk_recommendation': 'investigate',
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_risk_level': 'high',
+            'luumos_shopify_risk_recommendation': 'investigate',
             'order_line': [(0, 0, {
                 'product_id': self.product.id,
                 'product_uom_qty': 1,
@@ -262,8 +262,8 @@ class TestShpfyOrderRisk(TransactionCase):
         })
 
     def _hold_texts(self, order):
-        logs = self.env['shpfy.log'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
+        logs = self.env['luumos.shopify.log'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
             ('summary', 'ilike', order.name),
             ('summary', 'ilike', 'RISKY'),
         ])
@@ -277,7 +277,7 @@ class TestShpfyOrderRisk(TransactionCase):
             raise ValueError('simulated confirm failure')
 
         self.patch(type(order), 'action_confirm', _boom)
-        summary = order._shpfy_hold_risky_for_review()
+        summary = order._luumos_shopify_hold_risky_for_review()
 
         self.assertEqual(order.state, 'draft')
         self.assertFalse(summary['confirmed'])
@@ -290,7 +290,7 @@ class TestShpfyOrderRisk(TransactionCase):
     def test_risky_hold_says_confirmed_when_confirm_works(self):
         order = self._risky_order()
 
-        summary = order._shpfy_hold_risky_for_review()
+        summary = order._luumos_shopify_hold_risky_for_review()
 
         self.assertEqual(order.state, 'sale')
         self.assertTrue(summary['confirmed'])
@@ -308,4 +308,4 @@ class TestShpfyOrderRisk(TransactionCase):
 
         self.patch(type(order), 'action_confirm', _busy)
         with self.assertRaises(pg_errors.SerializationFailure):
-            order._shpfy_hold_risky_for_review()
+            order._luumos_shopify_hold_risky_for_review()

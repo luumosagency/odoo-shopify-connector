@@ -1,21 +1,21 @@
 # -*- coding: utf-8 -*-
-"""delivery.carrier extensions — connector fields use the shpfy_* prefix."""
+"""delivery.carrier extensions — connector fields use the luumos_shopify_* prefix."""
 from odoo import fields, models
 
 
 class DeliveryCarrier(models.Model):
     _inherit = 'delivery.carrier'
 
-    shpfy_carrier_name = fields.Char(
+    luumos_shopify_carrier_name = fields.Char(
         string='Shopify Carrier Name',
         help='Name pushed to Shopify on fulfillment create. If empty, falls back to the Odoo carrier name.',
     )
-    shpfy_tracking_url_template = fields.Char(
+    luumos_shopify_tracking_url_template = fields.Char(
         string='Tracking URL Template',
         help='Optional URL template with {tracking_number} placeholder. '
              'Used to construct the tracking URL on fulfillment create.',
     )
-    shpfy_map_to_carrier_id = fields.Many2one(
+    luumos_shopify_map_to_carrier_id = fields.Many2one(
         'delivery.carrier',
         string='Map chosen shipping to carrier (Shopify)',
         help="When an imported Shopify order's chosen shipping line resolves to THIS "

@@ -15,20 +15,20 @@ ORDER_GID = 'gid://shopify/Order/5019999999999'
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyInstantDrain(TransactionCase):
+class TestLuumosShopifyInstantDrain(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Instant Drain Test Shop',
             'company_id': cls.env.company.id,
-            'shpfy_shop_domain': 'instant-drain-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'instant-drain-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
-        cls.Line = cls.env['shpfy.order.queue.line']
-        cls.cron = cls.env.ref('shopify_connector_by_luumos.ir_cron_shpfy_drain_order')
+        cls.Line = cls.env['luumos.shopify.order.queue.line']
+        cls.cron = cls.env.ref('shopify_connector_by_luumos.ir_cron_luumos_shopify_drain_order')
         # The cron ships inactive and each database enables what it wants; an
         # inactive cron has its own test below, so pin the state here.
         cls.cron.active = True
@@ -42,7 +42,7 @@ class TestShpfyInstantDrain(TransactionCase):
         kwargs.setdefault('direction', 'inbound')
         kwargs.setdefault('external_id', '%s-%s' % (ORDER_GID, event))
         kwargs.setdefault('trigger_source', 'webhook')
-        return self.Line._shpfy_enqueue(
+        return self.Line._luumos_shopify_enqueue(
             self.instance, source_event_id=event, **kwargs)
 
     def test_a_webhook_enqueue_wakes_the_drain_cron(self):
@@ -86,12 +86,12 @@ class TestShpfyInstantDrain(TransactionCase):
         self.assertEqual(self._triggers(), before)
 
     def test_a_queue_with_no_drain_cron_asks_for_nothing(self):
-        """Only queues that opt in via `_shpfy_drain_cron` wake a cron; the
+        """Only queues that opt in via `_luumos_shopify_drain_cron` wake a cron; the
         rest keep their plain cadence and must not trip over the new path."""
-        Stock = self.env['shpfy.stock.queue.line']
-        self.assertFalse(Stock._shpfy_drain_cron, 'fixture assumes stock opted out')
+        Stock = self.env['luumos.shopify.stock.queue.line']
+        self.assertFalse(Stock._luumos_shopify_drain_cron, 'fixture assumes stock opted out')
         before = self.env['ir.cron.trigger'].search_count([])
-        Stock._shpfy_enqueue(
+        Stock._luumos_shopify_enqueue(
             self.instance, direction='outbound',
             external_id=ORDER_GID + '-stock',
             source_event_id='W6', trigger_source='webhook',

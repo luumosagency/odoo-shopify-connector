@@ -25,7 +25,7 @@ GIFT_CARD_CODE = 'gift_card'
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyPaymentCurrency(TransactionCase):
+class TestLuumosShopifyPaymentCurrency(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
@@ -43,11 +43,11 @@ class TestShpfyPaymentCurrency(TransactionCase):
             'rate': 1.07,
         })
 
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Payment Currency Test Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'payment-currency-test.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'payment-currency-test.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
         })
         cls.partner = cls.env['res.partner'].create({
             'name': 'Amélie Rousseau',
@@ -87,14 +87,14 @@ class TestShpfyPaymentCurrency(TransactionCase):
 
     def _gateway(self, code=GATEWAY_CODE, journal=None):
         journal = journal or self.journal
-        existing = self.env['shpfy.payment.gateway'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
-            ('shpfy_gateway_code', '=', code),
+        existing = self.env['luumos.shopify.payment.gateway'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
+            ('luumos_shopify_gateway_code', '=', code),
         ])
         existing.unlink()
-        return self.env['shpfy.payment.gateway'].create({
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_gateway_code': code,
+        return self.env['luumos.shopify.payment.gateway'].create({
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_gateway_code': code,
             'auto_create_invoice': True,
             'auto_validate_picking': False,
             'journal_id': journal.id,
@@ -105,8 +105,8 @@ class TestShpfyPaymentCurrency(TransactionCase):
         vals = {
             'partner_id': self.partner.id,
             'company_id': self.company.id,
-            'shpfy_instance_id': self.instance.id,
-            'shpfy_external_id': external_id,
+            'luumos_shopify_instance_id': self.instance.id,
+            'luumos_shopify_external_id': external_id,
             'order_line': [(0, 0, {
                 'product_id': self.product.id,
                 'product_uom_qty': 1,
@@ -146,7 +146,7 @@ class TestShpfyPaymentCurrency(TransactionCase):
         order = self._order(pricelist=self.eur_pricelist)
         self.assertEqual(order.currency_id, self.eur)
 
-        order._shpfy_apply_payment_workflow(self._gateway(), 'PAID')
+        order._luumos_shopify_apply_payment_workflow(self._gateway(), 'PAID')
 
         invoice = self._invoice(order)
         payment = self._payments(invoice)
@@ -160,7 +160,7 @@ class TestShpfyPaymentCurrency(TransactionCase):
         order = self._order(pricelist=self.eur_pricelist,
                             external_id='gid://shopify/Order/8800000002')
 
-        order._shpfy_apply_payment_workflow(self._gateway(), 'PAID')
+        order._luumos_shopify_apply_payment_workflow(self._gateway(), 'PAID')
 
         invoice = self._invoice(order)
         payment = self._payments(invoice)
@@ -177,7 +177,7 @@ class TestShpfyPaymentCurrency(TransactionCase):
         order = self._order(external_id='gid://shopify/Order/8800000003')
         self.assertEqual(order.currency_id, self.chf)
 
-        order._shpfy_apply_payment_workflow(self._gateway(), 'PAID')
+        order._luumos_shopify_apply_payment_workflow(self._gateway(), 'PAID')
 
         payment = self._payments(self._invoice(order))
         self.assertEqual(payment.currency_id, self.chf)
@@ -201,7 +201,7 @@ class TestShpfyPaymentCurrency(TransactionCase):
             self._tender(GATEWAY_CODE, 100.0, 'EUR'),
         ]
 
-        order._shpfy_apply_payment_workflow(gateway, 'PAID',
+        order._luumos_shopify_apply_payment_workflow(gateway, 'PAID',
                                             transactions=transactions)
 
         invoice = self._invoice(order)
@@ -228,7 +228,7 @@ class TestShpfyPaymentCurrency(TransactionCase):
         moves = (self._invoice(order) | self._invoice(eur_order))
         moves.action_post()
 
-        vals = order._shpfy_payment_currency_vals(moves, self.journal)
+        vals = order._luumos_shopify_payment_currency_vals(moves, self.journal)
 
         self.assertEqual(vals, {},
                          'no currency may be forced across mixed batches')

@@ -18,7 +18,7 @@ LOC_MAPPED = 'gid://shopify/Location/9110'
 
 
 @tagged('post_install', '-at_install')
-class TestShpfyOrderTestMode(TransactionCase):
+class TestLuumosShopifyOrderTestMode(TransactionCase):
 
     @classmethod
     def setUpClass(cls):
@@ -33,37 +33,37 @@ class TestShpfyOrderTestMode(TransactionCase):
         cls.wh_mapped = cls.env['stock.warehouse'].create({
             'name': 'Test Mode Mapped', 'code': 'TMMP', 'company_id': cls.company.id,
         })
-        cls.instance = cls.env['shpfy.instance'].create({
+        cls.instance = cls.env['luumos.shopify.instance'].create({
             'name': 'Test Mode Shop',
             'company_id': cls.company.id,
-            'shpfy_shop_domain': 'test-mode.myshopify.com',
-            'shpfy_currency_code': 'CHF',
+            'luumos_shopify_shop_domain': 'test-mode.myshopify.com',
+            'luumos_shopify_currency_code': 'CHF',
             'warehouse_id': cls.wh_main.id,
-            'shpfy_test_order_warehouse_id': cls.wh_test.id,
+            'luumos_shopify_test_order_warehouse_id': cls.wh_test.id,
         })
-        cls.env['shpfy.location.mapping'].create({
-            'shpfy_instance_id': cls.instance.id,
-            'shpfy_location_id': LOC_MAPPED,
-            'shpfy_location_name': 'Mapped',
+        cls.env['luumos.shopify.location.mapping'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
+            'luumos_shopify_location_id': LOC_MAPPED,
+            'luumos_shopify_location_name': 'Mapped',
             'warehouse_id': cls.wh_mapped.id,
         })
-        cls.queue = cls.env['shpfy.order.queue'].create({
-            'shpfy_instance_id': cls.instance.id,
+        cls.queue = cls.env['luumos.shopify.order.queue'].create({
+            'luumos_shopify_instance_id': cls.instance.id,
         })
-        cls.Queue = cls.env['shpfy.order.queue.line']
-        cls.Mapper = cls.env['shpfy.external.id']
+        cls.Queue = cls.env['luumos.shopify.order.queue.line']
+        cls.Mapper = cls.env['luumos.shopify.external.id']
 
         partner = cls.env['res.partner'].create({
             'name': 'Test Mode Customer', 'email': 'test.mode@example.ch',
             'customer_rank': 1,
         })
-        cls.Mapper._shpfy_set(cls.instance, partner, 'customer', CUSTOMER_GID)
+        cls.Mapper._luumos_shopify_set(cls.instance, partner, 'customer', CUSTOMER_GID)
         for gid, code in ((VARIANT_GID_1, 'TM-1'), (VARIANT_GID_2, 'TM-2')):
             product = cls.env['product.product'].create({
                 'name': 'Test Mode %s' % code, 'default_code': code,
                 'type': 'consu', 'invoice_policy': 'order', 'list_price': 27.66,
             })
-            cls.Mapper._shpfy_set(cls.instance, product, 'variant', gid)
+            cls.Mapper._luumos_shopify_set(cls.instance, product, 'variant', gid)
         cls.product_a, cls.product_b = cls.env['product.product'].create([
             {'name': 'Test Mode Widget A', 'type': 'consu', 'list_price': 10.0},
             {'name': 'Test Mode Widget B', 'type': 'consu', 'list_price': 20.0},
@@ -76,8 +76,8 @@ class TestShpfyOrderTestMode(TransactionCase):
                 'fulfillmentOrders': {'nodes': [_fo(FO_A, location, [LINE_A])]}}
 
     def _warning_logs(self):
-        return self.env['shpfy.log'].search([
-            ('shpfy_instance_id', '=', self.instance.id),
+        return self.env['luumos.shopify.log'].search([
+            ('luumos_shopify_instance_id', '=', self.instance.id),
             ('level', '=', 'warning'),
             ('summary', 'ilike', 'after it was imported'),
         ])
@@ -85,13 +85,13 @@ class TestShpfyOrderTestMode(TransactionCase):
     def _order(self, warehouse):
         return self.env['sale.order'].create({
             'partner_id': self.env['res.partner'].create({'name': 'TM Order'}).id,
-            'shpfy_instance_id': self.instance.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'warehouse_id': warehouse.id,
             'order_line': [
                 (0, 0, {'product_id': self.product_a.id, 'product_uom_qty': 1,
-                        'shpfy_line_id': LINE_A}),
+                        'luumos_shopify_line_id': LINE_A}),
                 (0, 0, {'product_id': self.product_b.id, 'product_uom_qty': 1,
-                        'shpfy_line_id': LINE_B}),
+                        'luumos_shopify_line_id': LINE_B}),
             ],
         })
 
@@ -101,14 +101,14 @@ class TestShpfyOrderTestMode(TransactionCase):
         for tags in (['web', 'testorder'], 'web, testorder', ['TestOrder'], ' testorder '):
             with self.subTest(tags=tags):
                 self.assertEqual(
-                    self.Queue._shpfy_order_warehouse(self.instance, self._body(tags)),
+                    self.Queue._luumos_shopify_order_warehouse(self.instance, self._body(tags)),
                     self.wh_test)
 
     def test_an_untagged_order_keeps_its_mapped_warehouse(self):
         for tags in (['web'], '', None, ['testorders'], 'my-testorder'):
             with self.subTest(tags=tags):
                 self.assertEqual(
-                    self.Queue._shpfy_order_warehouse(self.instance, self._body(tags)),
+                    self.Queue._luumos_shopify_order_warehouse(self.instance, self._body(tags)),
                     self.wh_mapped)
 
     def test_a_tagged_customer_makes_a_test_order(self):
@@ -118,7 +118,7 @@ class TestShpfyOrderTestMode(TransactionCase):
                 body = self._body(['web'])
                 body['customer'] = {'id': CUSTOMER_GID, 'tags': customer_tags}
                 self.assertEqual(
-                    self.Queue._shpfy_order_warehouse(self.instance, body),
+                    self.Queue._luumos_shopify_order_warehouse(self.instance, body),
                     self.wh_test)
 
     def test_an_untagged_customer_keeps_the_mapped_warehouse(self):
@@ -128,29 +128,29 @@ class TestShpfyOrderTestMode(TransactionCase):
                 body = self._body(['web'])
                 body['customer'] = customer
                 self.assertEqual(
-                    self.Queue._shpfy_order_warehouse(self.instance, body),
+                    self.Queue._luumos_shopify_order_warehouse(self.instance, body),
                     self.wh_mapped)
 
     def test_a_tagged_customer_is_ignored_when_test_mode_is_off(self):
-        self.instance.shpfy_test_order_warehouse_id = False
+        self.instance.luumos_shopify_test_order_warehouse_id = False
         body = self._body(['web'])
         body['customer'] = {'id': CUSTOMER_GID, 'tags': ['testorder']}
         self.assertEqual(
-            self.Queue._shpfy_order_warehouse(self.instance, body), self.wh_mapped)
+            self.Queue._luumos_shopify_order_warehouse(self.instance, body), self.wh_mapped)
 
     def test_no_test_warehouse_means_test_mode_is_off(self):
-        self.instance.shpfy_test_order_warehouse_id = False
+        self.instance.luumos_shopify_test_order_warehouse_id = False
         self.assertEqual(
-            self.Queue._shpfy_order_warehouse(self.instance, self._body(['testorder'])),
+            self.Queue._luumos_shopify_order_warehouse(self.instance, self._body(['testorder'])),
             self.wh_mapped)
 
     def test_the_tag_follows_the_instance_setting(self):
-        self.instance.shpfy_test_order_tag = 'qa-run'
+        self.instance.luumos_shopify_test_order_tag = 'qa-run'
         self.assertEqual(
-            self.Queue._shpfy_order_warehouse(self.instance, self._body(['testorder'])),
+            self.Queue._luumos_shopify_order_warehouse(self.instance, self._body(['testorder'])),
             self.wh_mapped)
         self.assertEqual(
-            self.Queue._shpfy_order_warehouse(self.instance, self._body(['QA-Run'])),
+            self.Queue._luumos_shopify_order_warehouse(self.instance, self._body(['QA-Run'])),
             self.wh_test)
 
     def test_a_tagged_split_order_stays_whole(self):
@@ -159,14 +159,14 @@ class TestShpfyOrderTestMode(TransactionCase):
             _fo(FO_A, LOC_MAPPED, [LINE_A]),
             _fo(FO_B, 'gid://shopify/Location/9120', [LINE_B]),
         ]}}
-        self.Queue._shpfy_route_lines_by_location(self.instance, order, body)
+        self.Queue._luumos_shopify_route_lines_by_location(self.instance, order, body)
         self.assertEqual(order.order_line.mapped('warehouse_id'), self.wh_test)
 
     # -- a tag added after the import ----------------------------------- #
 
     def test_a_late_tag_logs_a_warning_and_moves_nothing(self):
         order = self._order(self.wh_main)
-        self.Queue._shpfy_warn_late_test_tag(
+        self.Queue._luumos_shopify_warn_late_test_tag(
             self.instance, order, 'web', {'tags': ['web', 'testorder']})
         self.assertEqual(len(self._warning_logs()), 1)
         self.assertEqual(order.warehouse_id, self.wh_main)
@@ -180,13 +180,13 @@ class TestShpfyOrderTestMode(TransactionCase):
         )
         for label, warehouse, before, body in cases:
             with self.subTest(label):
-                self.Queue._shpfy_warn_late_test_tag(
+                self.Queue._luumos_shopify_warn_late_test_tag(
                     self.instance, self._order(warehouse), before, body)
         self.assertFalse(self._warning_logs())
 
     def test_no_late_tag_warning_when_test_mode_is_off(self):
-        self.instance.shpfy_test_order_warehouse_id = False
-        self.Queue._shpfy_warn_late_test_tag(
+        self.instance.luumos_shopify_test_order_warehouse_id = False
+        self.Queue._luumos_shopify_warn_late_test_tag(
             self.instance, self._order(self.wh_main), 'web', {'tags': ['testorder']})
         self.assertFalse(self._warning_logs())
 
@@ -199,17 +199,17 @@ class TestShpfyOrderTestMode(TransactionCase):
             fixture['customer'] = dict(fixture.get('customer') or {},
                                        tags=customer_tags)
         line = self.Queue.create({
-            'shpfy_queue_id': self.queue.id,
-            'shpfy_instance_id': self.instance.id,
+            'luumos_shopify_queue_id': self.queue.id,
+            'luumos_shopify_instance_id': self.instance.id,
             'entity_type': 'order',
             'direction': 'inbound',
             'external_id': ORDER_GID,
             'payload': json.dumps({'body': {}}),
         })
         data = json.loads(json.dumps(fixture))
-        self.patch(type(line), '_shpfy_hydrate', lambda self, _d=data: _d)
+        self.patch(type(line), '_luumos_shopify_hydrate', lambda self, _d=data: _d)
         line._process_inbound()
-        return self.Mapper._shpfy_resolve(self.instance, 'order', ORDER_GID)
+        return self.Mapper._luumos_shopify_resolve(self.instance, 'order', ORDER_GID)
 
     def test_a_tagged_import_lands_on_the_test_warehouse_with_a_note(self):
         order = self._import(['web', 'testorder'])
