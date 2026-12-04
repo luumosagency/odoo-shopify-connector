@@ -205,7 +205,7 @@ class TestLuumosShopifyOrderRemovalWizard(_WizardCase):
         bodies = ' '.join(order.message_ids.mapped('body'))
         self.assertIn('Items removed from the order', bodies)
         self.assertIn('Credit note posted for item removal', bodies)
-        self.assertIn('no Shopify refund was queued', bodies)
+        self.assertIn('nothing was sent to Shopify', bodies)
 
     def test_removal_gate_on_enqueues_refund_with_credit_note(self):
         order, sol = self._make_order(qty=2.0)
