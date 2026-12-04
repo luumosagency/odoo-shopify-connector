@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="luumos_shopify_store_add_wizard_view_form" model="ir.ui.view">
+        <field name="name">luumos.shopify.store.add.wizard.form</field>
+        <field name="model">luumos.shopify.store.add.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Add a Shopify Store">
+                <div class="alert alert-warning" role="alert" invisible="app_ready">
+                    Odoo connects to Shopify through your Shopify app. Add its
+                    <b>Client ID</b> and <b>Client Secret</b> in Settings first,
+                    or add the store now and connect it later.
+                    <div class="mt-2">
+                        <button name="action_open_settings"
+                                type="object" string="Open Settings" class="btn-link p-0"
+                                icon="fa-arrow-right"/>
+                    </div>
+                </div>
+                <group>
+                    <field name="shop_address" placeholder="my-shop.myshopify.com"/>
+                    <field name="shop_domain" invisible="not shop_address or shop_domain == shop_address"/>
+                    <field name="name" placeholder="e.g. My Shop Switzerland"/>
+                    <field name="company_id" groups="base.group_multi_company"
+                           options="{'no_create': True}"/>
+                    <field name="app_ready" invisible="1"/>
+                </group>
+                <p class="text-muted" invisible="not app_ready">
+                    Shopify opens next and asks you to approve the app for this store.
+                    When you approve it, you come back to the store's setup checklist.
+                </p>
+                <footer>
+                    <button name="action_add_and_connect" type="object"
+                            string="Add and Connect" class="btn-primary"
+                            invisible="not app_ready" data-hotkey="q"/>
+                    <button name="action_add_only" type="object"
+                            string="Add Without Connecting"
+                            class="btn-primary" invisible="app_ready" data-hotkey="w"/>
+                    <button name="action_add_only" type="object"
+                            string="Add Without Connecting"
+                            class="btn-secondary" invisible="not app_ready" data-hotkey="w"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_luumos_shopify_store_add" model="ir.actions.act_window">
+        <field name="name">Add a Store</field>
+        <field name="res_model">luumos.shopify.store.add.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

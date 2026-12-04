@@ -110,3 +110,4 @@ access_luumos_shopify_order_edit_request_manager,luumos.shopify.order.edit.reque
 access_luumos_shopify_order_edit_request_line_user,luumos.shopify.order.edit.request.line.user,model_luumos_shopify_order_edit_request_line,group_luumos_shopify_user,1,0,0,0
 access_luumos_shopify_order_edit_request_line_manager,luumos.shopify.order.edit.request.line.manager,model_luumos_shopify_order_edit_request_line,group_luumos_shopify_manager,1,1,1,1
 access_luumos_shopify_job_user,luumos.shopify.job.user,model_luumos_shopify_job,group_luumos_shopify_user,1,0,0,0
+access_luumos_shopify_store_add_wizard_manager,luumos.shopify.store.add.wizard.manager,model_luumos_shopify_store_add_wizard,group_luumos_shopify_manager,1,1,1,1

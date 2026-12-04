@@ -74,6 +74,112 @@
                             <field name="luumos_shopify_last_webhook_at" string="Last Webhook"/>
                         </group>
                     </group>
+                    <div name="setup" class="border rounded p-3 mb-3"
+                         invisible="not id or luumos_shopify_setup_complete">
+                        <field name="luumos_shopify_setup_app" invisible="1"/>
+                        <field name="luumos_shopify_setup_connected" invisible="1"/>
+                        <field name="luumos_shopify_setup_locations" invisible="1"/>
+                        <field name="luumos_shopify_setup_payments" invisible="1"/>
+                        <field name="luumos_shopify_setup_products" invisible="1"/>
+                        <field name="luumos_shopify_setup_syncs" invisible="1"/>
+                        <field name="luumos_shopify_setup_webhooks" invisible="1"/>
+                        <field name="luumos_shopify_setup_complete" invisible="1"/>
+                        <div class="d-flex align-items-baseline gap-3 mb-2">
+                            <h3 class="mb-0">Set up this store</h3>
+                            <field name="luumos_shopify_setup_progress" class="text-muted"/>
+                        </div>
+                        <div class="d-flex align-items-start gap-2 py-2 border-top">
+                            <i class="fa fa-fw fa-check-circle text-success fs-5" title="Done"
+                               invisible="not luumos_shopify_setup_app"/>
+                            <i class="fa fa-fw fa-circle-o text-muted fs-5" title="To do"
+                               invisible="luumos_shopify_setup_app"/>
+                            <div class="flex-grow-1">
+                                <div class="fw-bold">Add your Shopify app</div>
+                                <div class="text-muted">Its Client ID and Client Secret go in Settings, under Shopify App.</div>
+                            </div>
+                            <button name="action_luumos_shopify_open_settings" type="object" string="Open Settings"
+                                    class="btn-secondary btn-sm" invisible="luumos_shopify_setup_app"
+                                    groups="shopify_connector_by_luumos.group_luumos_shopify_manager"/>
+                        </div>
+                        <div class="d-flex align-items-start gap-2 py-2 border-top">
+                            <i class="fa fa-fw fa-check-circle text-success fs-5" title="Done"
+                               invisible="not luumos_shopify_setup_connected"/>
+                            <i class="fa fa-fw fa-circle-o text-muted fs-5" title="To do"
+                               invisible="luumos_shopify_setup_connected"/>
+                            <div class="flex-grow-1">
+                                <div class="fw-bold">Connect this store</div>
+                                <div class="text-muted">Shopify asks you to approve the app for this store, then brings you back here.</div>
+                            </div>
+                            <button name="action_luumos_shopify_open_install" type="object" string="Connect to Shopify"
+                                    class="btn-secondary btn-sm" invisible="luumos_shopify_setup_connected or not luumos_shopify_setup_app"
+                                    groups="shopify_connector_by_luumos.group_luumos_shopify_manager"/>
+                        </div>
+                        <div class="d-flex align-items-start gap-2 py-2 border-top">
+                            <i class="fa fa-fw fa-check-circle text-success fs-5" title="Done"
+                               invisible="not luumos_shopify_setup_locations"/>
+                            <i class="fa fa-fw fa-circle-o text-muted fs-5" title="To do"
+                               invisible="luumos_shopify_setup_locations"/>
+                            <div class="flex-grow-1">
+                                <div class="fw-bold">Map your locations</div>
+                                <div class="text-muted">Import the store's Shopify locations, then pick the Odoo warehouse for each on the Locations tab.</div>
+                            </div>
+                            <button name="action_luumos_shopify_import_locations" type="object" string="Import Locations"
+                                    class="btn-secondary btn-sm" invisible="luumos_shopify_setup_locations or state != 'active'"
+                                    groups="shopify_connector_by_luumos.group_luumos_shopify_manager"/>
+                        </div>
+                        <div class="d-flex align-items-start gap-2 py-2 border-top">
+                            <i class="fa fa-fw fa-check-circle text-success fs-5" title="Done"
+                               invisible="not luumos_shopify_setup_payments"/>
+                            <i class="fa fa-fw fa-circle-o text-muted fs-5" title="To do"
+                               invisible="luumos_shopify_setup_payments"/>
+                            <div class="flex-grow-1">
+                                <div class="fw-bold">Map your payment methods</div>
+                                <div class="text-muted">Find the payment methods the store uses, then pick the journal for each on the Payments tab.</div>
+                            </div>
+                            <button name="action_luumos_shopify_import_payment_gateways" type="object" string="Find Payment Methods"
+                                    class="btn-secondary btn-sm" invisible="luumos_shopify_setup_payments or state != 'active'"
+                                    groups="shopify_connector_by_luumos.group_luumos_shopify_manager"/>
+                        </div>
+                        <div class="d-flex align-items-start gap-2 py-2 border-top">
+                            <i class="fa fa-fw fa-check-circle text-success fs-5" title="Done"
+                               invisible="not luumos_shopify_setup_products"/>
+                            <i class="fa fa-fw fa-circle-o text-muted fs-5" title="To do"
+                               invisible="luumos_shopify_setup_products"/>
+                            <div class="flex-grow-1">
+                                <div class="fw-bold">Link your products</div>
+                                <div class="text-muted">Links every Shopify variant to its Odoo product by SKU or barcode (Products tab). Nothing is created.</div>
+                            </div>
+                            <button name="action_luumos_shopify_import_products" type="object" string="Link Existing Products"
+                                    class="btn-secondary btn-sm" invisible="luumos_shopify_setup_products or state != 'active'"
+                                    groups="shopify_connector_by_luumos.group_luumos_shopify_manager"/>
+                        </div>
+                        <div class="d-flex align-items-start gap-2 py-2 border-top">
+                            <i class="fa fa-fw fa-check-circle text-success fs-5" title="Done"
+                               invisible="not luumos_shopify_setup_syncs"/>
+                            <i class="fa fa-fw fa-circle-o text-muted fs-5" title="To do"
+                               invisible="luumos_shopify_setup_syncs"/>
+                            <div class="flex-grow-1">
+                                <div class="fw-bold">Choose what to sync</div>
+                                <div class="text-muted">Switch on the flows you want in Settings: orders, fulfillments, stock, products, customers.</div>
+                            </div>
+                            <button name="action_luumos_shopify_open_settings" type="object" string="Open Settings"
+                                    class="btn-secondary btn-sm" invisible="luumos_shopify_setup_syncs"
+                                    groups="shopify_connector_by_luumos.group_luumos_shopify_manager"/>
+                        </div>
+                        <div class="d-flex align-items-start gap-2 py-2 border-top">
+                            <i class="fa fa-fw fa-check-circle text-success fs-5" title="Done"
+                               invisible="not luumos_shopify_setup_webhooks"/>
+                            <i class="fa fa-fw fa-circle-o text-muted fs-5" title="To do"
+                               invisible="luumos_shopify_setup_webhooks"/>
+                            <div class="flex-grow-1">
+                                <div class="fw-bold">Go live</div>
+                                <div class="text-muted">Register the webhooks, so Shopify tells Odoo about every change as it happens.</div>
+                            </div>
+                            <button name="action_luumos_shopify_register_webhooks" type="object" string="Register Webhooks"
+                                    class="btn-secondary btn-sm" invisible="luumos_shopify_setup_webhooks or state != 'active'"
+                                    groups="shopify_connector_by_luumos.group_luumos_shopify_manager"/>
+                        </div>
+                    </div>
                     <notebook>
                         <page string="Syncs" name="syncs">
                             <div class="text-muted mb-3">
@@ -497,7 +603,12 @@
         <field name="name">luumos.shopify.instance.list</field>
         <field name="model">luumos.shopify.instance</field>
         <field name="arch" type="xml">
-            <list decoration-muted="state in ('paused', 'uninstalled')">
+            <list decoration-muted="state in ('paused', 'uninstalled')" create="0">
+                <header>
+                    <button name="%(shopify_connector_by_luumos.action_luumos_shopify_store_add)d"
+                            type="action" string="Add a Store" class="btn-primary"
+                            display="always" groups="shopify_connector_by_luumos.group_luumos_shopify_manager"/>
+                </header>
                 <field name="sequence" widget="handle"/>
                 <field name="name"/>
                 <field name="luumos_shopify_shop_domain"/>
@@ -519,11 +630,13 @@
         <field name="name">luumos.shopify.instance.kanban</field>
         <field name="model">luumos.shopify.instance</field>
         <field name="arch" type="xml">
-            <kanban class="o_luumos_shopify_dashboard" create="1" can_open="1">
+            <kanban class="o_luumos_shopify_dashboard" can_open="1"
+                    on_create="shopify_connector_by_luumos.action_luumos_shopify_store_add">
                 <field name="state"/>
                 <field name="luumos_shopify_attention_count"/>
                 <field name="luumos_shopify_pending_jobs_count"/>
                 <field name="webhook_active_count"/>
+                <field name="luumos_shopify_setup_complete"/>
                 <templates>
                     <t t-name="card" class="p-3">
                         <div class="d-flex align-items-start justify-content-between gap-2">
@@ -559,6 +672,10 @@
                             <button name="action_luumos_shopify_open_install" type="object"
                                     class="btn btn-primary btn-sm">Connect to Shopify</button>
                         </div>
+                        <div class="mt-2 small" invisible="luumos_shopify_setup_complete or state in ('pending_install', 'uninstalled')">
+                            <i class="fa fa-list-ul text-warning" title="Setup"/>
+                            Setup: <field name="luumos_shopify_setup_progress"/>
+                        </div>
                         <footer class="pt-2" invisible="state in ('pending_install', 'uninstalled')">
                             <div class="small text-muted">
                                 Last webhook:
@@ -583,9 +700,10 @@
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Connect your first Shopify store</p>
             <p>
-                Create a store with its myshopify.com address, then press
-                <b>Connect to Shopify</b> to approve the app for that shop.
-                Each store gets a card here with what needs your attention.
+                Press <b>New</b> and enter the store's myshopify.com address.
+                Shopify asks you to approve the app; back in Odoo, the store's
+                setup checklist walks you through the rest. Each store then gets a card
+                here with what needs your attention.
             </p>
         </field>
     </record>
@@ -615,8 +733,9 @@
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Connect your first Shopify store</p>
             <p>
-                Create a store with its myshopify.com address, then press
-                <b>Connect to Shopify</b> to approve the app for that shop.
+                Press <b>Add a Store</b> and enter the store's myshopify.com address.
+                Shopify asks you to approve the app; back in Odoo, the store's
+                setup checklist walks you through the rest.
             </p>
         </field>
     </record>
