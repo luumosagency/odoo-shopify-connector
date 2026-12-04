@@ -368,7 +368,7 @@ class TestLuumosShopifyLocationMove(TransactionCase):
 
         self.assertFalse(self._move_lines(picking))
         self.assertEqual(picking.luumos_shopify_last_status, 'location_move_skipped')
-        self.assertIn('auto-sync', picking.luumos_shopify_last_error or '')
+        self.assertIn('"Send Fulfillments" is off', picking.luumos_shopify_last_error or '')
 
     def test_a_mirrored_switch_leaves_no_skip_note(self):
         """The note must not fire on the path that DOES mirror."""
