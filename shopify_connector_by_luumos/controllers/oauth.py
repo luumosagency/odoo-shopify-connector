@@ -157,6 +157,8 @@ class ShopifyOAuthController(http.Controller):
                        'click "Import Locations" on the store form to retry.') % exc,
             )
 
-        # Redirect merchant to the Odoo backend.
+        # Back to the store the merchant was connecting, with its setup checklist.
         base_url = Param.get_str('web.base.url', default='').rstrip('/')
-        return request.redirect(f'{base_url}/odoo')
+        return request.redirect(
+            f'{base_url}/odoo/action-shopify_connector_by_luumos.action_luumos_shopify_dashboard'
+            f'/{instance.id}')

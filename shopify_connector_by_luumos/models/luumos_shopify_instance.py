@@ -34,6 +34,40 @@ SHOPIFY_DEFAULT_RESTORE_RATE = 50.0
 LUUMOS_SHOPIFY_GAP_WATCH_WINDOW_DAYS = 3
 LUUMOS_SHOPIFY_ORDER_NAME_SEQ_RE = re.compile(r'(\d+)\s*$')
 
+# A store is addressed by its permanent myshopify.com domain: OAuth and the
+# Admin API only accept that one, never a custom storefront domain.
+LUUMOS_SHOPIFY_SHOP_DOMAIN_RE = re.compile(r'^[a-z0-9][a-z0-9-]*\.myshopify\.com$')
+_LUUMOS_SHOPIFY_ADMIN_URL_RE = re.compile(r'^admin\.shopify\.com/store/([a-z0-9][a-z0-9-]*)')
+
+# The setup checklist on the store form, in the order a merchant does it.
+LUUMOS_SHOPIFY_SETUP_STEPS = (
+    'app', 'connected', 'locations', 'payments', 'products', 'syncs', 'webhooks',
+)
+# The Settings switches that count as "something is switched on".
+LUUMOS_SHOPIFY_SETUP_SYNC_PARAMS = (
+    'sync_order', 'sync_fulfillment', 'sync_stock', 'sync_product', 'sync_customer',
+)
+
+
+def luumos_shopify_normalize_shop_domain(value):
+    """Whatever a merchant pastes, as ``my-shop.myshopify.com``.
+
+    Accepts the bare handle (``my-shop``), a URL with protocol and path, and
+    the admin URL (``admin.shopify.com/store/my-shop``). Anything else is
+    returned cleaned but unchanged, for the constraint to explain.
+    """
+    if not value:
+        return value
+    value = value.strip().lower()
+    value = re.sub(r'^[a-z][a-z0-9+.-]*://', '', value)
+    admin = _LUUMOS_SHOPIFY_ADMIN_URL_RE.match(value)
+    if admin:
+        return f'{admin.group(1)}.myshopify.com'
+    value = re.split(r'[/?#]', value, maxsplit=1)[0]
+    if value and '.' not in value:
+        value = f'{value}.myshopify.com'
+    return value
+
 
 class ShopifyInstance(models.Model):
     _name = 'luumos.shopify.instance'
@@ -357,6 +391,27 @@ class ShopifyInstance(models.Model):
         help='Jobs of this store that keep failing or gave up, across every queue.',
     )
 
+    # Setup checklist: each step is read from the store's real state, so it
+    # ticks itself off however the merchant did it.
+    luumos_shopify_setup_app = fields.Boolean(
+        compute='_luumos_shopify_compute_setup', string='Shopify App Added')
+    luumos_shopify_setup_connected = fields.Boolean(
+        compute='_luumos_shopify_compute_setup', string='Store Connected')
+    luumos_shopify_setup_locations = fields.Boolean(
+        compute='_luumos_shopify_compute_setup', string='Locations Mapped')
+    luumos_shopify_setup_payments = fields.Boolean(
+        compute='_luumos_shopify_compute_setup', string='Payment Methods Mapped')
+    luumos_shopify_setup_products = fields.Boolean(
+        compute='_luumos_shopify_compute_setup', string='Products Linked')
+    luumos_shopify_setup_syncs = fields.Boolean(
+        compute='_luumos_shopify_compute_setup', string='Syncs Switched On')
+    luumos_shopify_setup_webhooks = fields.Boolean(
+        compute='_luumos_shopify_compute_setup', string='Webhooks Registered')
+    luumos_shopify_setup_complete = fields.Boolean(
+        compute='_luumos_shopify_compute_setup', string='Setup Complete')
+    luumos_shopify_setup_progress = fields.Char(
+        compute='_luumos_shopify_compute_setup', string='Setup Progress')
+
     location_mapping_ids = fields.One2many(
         'luumos.shopify.location.mapping', 'luumos_shopify_instance_id', string='Location Mappings',
     )
@@ -463,17 +518,18 @@ class ShopifyInstance(models.Model):
 
     _luumos_shopify_shop_domain_uniq = models.Constraint(
         'unique(company_id, luumos_shopify_shop_domain)',
-        'A Shopify instance with this shop domain already exists for this company.',
+        'This Shopify store is already added for this company.',
     )
 
     @api.constrains('luumos_shopify_shop_domain')
     def _luumos_shopify_check_shop_domain(self):
         for rec in self:
-            if rec.luumos_shopify_shop_domain:
-                if rec.luumos_shopify_shop_domain.startswith(('http://', 'https://')):
-                    raise ValidationError(_('Shop domain must not include the protocol.'))
-                if rec.luumos_shopify_shop_domain.endswith('/'):
-                    raise ValidationError(_('Shop domain must not end with a slash.'))
+            domain = rec.luumos_shopify_shop_domain
+            if domain and not LUUMOS_SHOPIFY_SHOP_DOMAIN_RE.match(domain):
+                raise ValidationError(_(
+                    '"%s" is not a Shopify store address. Use the address that '
+                    'ends in .myshopify.com, for example my-shop.myshopify.com. '
+                    'Shopify shows it under Settings > Domains.') % domain)
 
     @api.onchange('luumos_shopify_api_version_id')
     def _luumos_shopify_onchange_api_version_id(self):
@@ -508,6 +564,49 @@ class ShopifyInstance(models.Model):
                     'list': ', '.join(sorted(known)) or '—',
                 })
 
+    @api.depends('state', 'location_mapping_ids.warehouse_id',
+                 'location_mapping_ids.stock_location_id',
+                 'payment_gateway_ids.journal_id', 'webhook_subscription_ids.is_active')
+    def _luumos_shopify_compute_setup(self):
+        Param = self.env['ir.config_parameter'].sudo()
+        app = bool(Param.get_param('shopify_connector_by_luumos.oauth_client_id')
+                   and Param.get_param('shopify_connector_by_luumos.oauth_client_secret'))
+        syncs = any(
+            str(Param.get_param(f'shopify_connector_by_luumos.{key}', '')).lower()
+            in ('1', 'true')
+            for key in LUUMOS_SHOPIFY_SETUP_SYNC_PARAMS)
+        stored = self.filtered('id')
+        linked = {
+            instance.id: count
+            for instance, count in self.env['luumos.shopify.external.id'].sudo()._read_group(
+                [('luumos_shopify_instance_id', 'in', stored.ids),
+                 ('external_type', 'in', ('product', 'variant'))],
+                ['luumos_shopify_instance_id'], ['__count'])
+        } if stored else {}
+        for rec in self:
+            gateways = rec.payment_gateway_ids
+            steps = {
+                'app': app,
+                'connected': rec.state in ('active', 'paused'),
+                'locations': any(m.warehouse_id or m.stock_location_id
+                                 for m in rec.location_mapping_ids),
+                'payments': bool(gateways) and all(g.journal_id for g in gateways),
+                'products': bool(linked.get(rec.id)),
+                'syncs': syncs,
+                'webhooks': any(rec.webhook_subscription_ids.mapped('is_active')),
+            }
+            for step, done in steps.items():
+                rec[f'luumos_shopify_setup_{step}'] = done
+            done = sum(steps.values())
+            rec.luumos_shopify_setup_complete = done == len(LUUMOS_SHOPIFY_SETUP_STEPS)
+            rec.luumos_shopify_setup_progress = _('%(done)s of %(total)s done') % {
+                'done': done, 'total': len(LUUMOS_SHOPIFY_SETUP_STEPS)}
+
+    def action_luumos_shopify_open_settings(self):
+        """Shopify Settings, from a setup step."""
+        return self.env['ir.actions.act_window']._for_xml_id(
+            'shopify_connector_by_luumos.action_luumos_shopify_settings')
+
     @api.depends()
     def _luumos_shopify_compute_job_counts(self):
         stored = self.filtered('id')
@@ -529,7 +628,16 @@ class ShopifyInstance(models.Model):
         for vals in vals_list:
             if not vals.get('luumos_shopify_webhook_secret'):
                 vals['luumos_shopify_webhook_secret'] = secrets.token_urlsafe(32)
+            if vals.get('luumos_shopify_shop_domain'):
+                vals['luumos_shopify_shop_domain'] = luumos_shopify_normalize_shop_domain(
+                    vals['luumos_shopify_shop_domain'])
         return super().create(vals_list)
+
+    def write(self, vals):
+        if vals.get('luumos_shopify_shop_domain'):
+            vals = dict(vals, luumos_shopify_shop_domain=luumos_shopify_normalize_shop_domain(
+                vals['luumos_shopify_shop_domain']))
+        return super().write(vals)
 
     def _luumos_shopify_hmac_secret(self):
         """Return the secret Shopify signs THIS shop's webhooks with.
@@ -573,13 +681,13 @@ class ShopifyInstance(models.Model):
         self.ensure_one()
         Param = self.env['ir.config_parameter'].sudo()
         client_id = Param.get_str('shopify_connector_by_luumos.oauth_client_id')
-        if not client_id:
+        if not client_id or not Param.get_str('shopify_connector_by_luumos.oauth_client_secret'):
             raise UserError(_(
-                'Configure the Partner-dashboard app credentials first '
-                '(Settings → Shopify Connector → OAuth client ID).'
+                'Add your Shopify app first: its Client ID and Client Secret go '
+                'in Shopify > Configuration > Settings, under Shopify App.'
             ))
         if not self.luumos_shopify_shop_domain:
-            raise UserError(_('Set the shop domain before initiating install.'))
+            raise UserError(_('Enter the store\'s myshopify.com address first.'))
 
         scopes = Param.get_str(
             'shopify_connector_by_luumos.oauth_scopes',
@@ -616,10 +724,12 @@ class ShopifyInstance(models.Model):
             f'&redirect_uri={redirect_uri}'
             f'&state={flow.state_nonce}'
         )
+        # Same tab: Shopify asks for approval, then the callback brings the
+        # merchant straight back to this store.
         return {
             'type': 'ir.actions.act_url',
             'url': install_url,
-            'target': 'new',
+            'target': 'self',
         }
 
     def _luumos_shopify_notify_and_reload(self, title, message, ntype='success'):
