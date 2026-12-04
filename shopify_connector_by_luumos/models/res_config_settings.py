@@ -12,112 +12,145 @@ LUUMOS_SHOPIFY_SYNC_ENTITIES = [
     'order_removal', 'order_replacement', 'order_cancel',
 ]
 
+# Housekeeping switch (a config parameter the purge reads) -> the cron(s) that
+# do the purging. Without the cron the switch would do nothing.
+LUUMOS_SHOPIFY_PURGE_SWITCHES = {
+    'is_luumos_shopify_queue_delete': ('ir_cron_luumos_shopify_purge_done_lines',
+                                       'ir_cron_luumos_shopify_gc_dedup_window'),
+    'is_luumos_shopify_logs_delete': ('ir_cron_luumos_shopify_purge_logs',),
+    'is_luumos_shopify_execution_log_delete': ('ir_cron_luumos_shopify_purge_execution_log',),
+    'is_luumos_shopify_changelog_delete': ('ir_cron_luumos_shopify_purge_changelog',),
+}
+
+# Switches that ARE their crons: on when every listed cron is active.
+LUUMOS_SHOPIFY_CRON_SWITCHES = {
+    'luumos_shopify_import_payouts': ('ir_cron_luumos_shopify_payout_import',
+                                      'ir_cron_luumos_shopify_payout_reconcile'),
+    'luumos_shopify_reconcile_webhooks': ('ir_cron_luumos_shopify_webhook_reconcile',),
+    'luumos_shopify_watch_order_gaps': ('ir_cron_luumos_shopify_order_gap_watch',),
+}
+
 
 class ResConfigSettings(models.TransientModel):
     _inherit = 'res.config.settings'
 
-    # OAuth app credentials (Partner Dashboard custom-distribution app).
-    # System-wide; one app installs into many shops via OAuth.
+    # ---- Connection: the Shopify app (one app, installed into many stores) -- #
     luumos_shopify_oauth_client_id = fields.Char(
-        string='Shopify Client ID',
+        string='Client ID',
         config_parameter='shopify_connector_by_luumos.oauth_client_id',
+        help='Client ID of your Shopify app (Shopify Partner Dashboard or the store '
+             'admin, under the app\'s "Client credentials").',
     )
     luumos_shopify_oauth_client_secret = fields.Char(
-        string='Shopify Client Secret',
+        string='Client Secret',
         config_parameter='shopify_connector_by_luumos.oauth_client_secret',
+        help='Client secret of the same app. It also signs every webhook Shopify '
+             'sends, so Odoo can verify them.',
     )
     luumos_shopify_oauth_scopes = fields.Char(
-        string='Requested Scopes',
+        string='Access Scopes',
         config_parameter='shopify_connector_by_luumos.oauth_scopes',
+        help='Comma-separated Admin API scopes requested when a store is connected. '
+             'After changing them, reconnect each store so Shopify grants the new '
+             'ones.',
     )
 
-    # ---- Global sync activation toggles (one per queue) ----------------- #
-    # Each gates both the enqueue hooks/webhook AND the per-entity drain cron.
-    # Off by default — enable a sync explicitly before it runs. Combined with
-    # the per-instance luumos_shopify_auto_sync_* flags (a sync runs only if both allow).
+    # ---- Syncs: one switch per data flow ---------------------------------- #
+    # Each switch gates the webhooks and hooks that queue work AND the drain
+    # cron that processes it (set_values turns the cron on and off). A store
+    # can still opt out per flow on its own form; a flow runs only when both
+    # allow it.
     luumos_shopify_sync_order = fields.Boolean(
-        string='Sync Orders', config_parameter='shopify_connector_by_luumos.sync_order',
+        string='Orders', config_parameter='shopify_connector_by_luumos.sync_order',
+        help='Import new and changed Shopify orders as sales orders, then confirm, '
+             'invoice and register the payment as each store is configured.',
     )
     luumos_shopify_sync_fulfillment = fields.Boolean(
-        string='Sync Fulfillments', config_parameter='shopify_connector_by_luumos.sync_fulfillment',
+        string='Fulfillments',
+        config_parameter='shopify_connector_by_luumos.sync_fulfillment',
+        help='Send each validated delivery to Shopify with its tracking number, '
+             'which marks the items fulfilled and notifies the customer if the '
+             'store says so.',
     )
     luumos_shopify_sync_return = fields.Boolean(
-        string='Sync Returns', config_parameter='shopify_connector_by_luumos.sync_return',
+        string='Returns', config_parameter='shopify_connector_by_luumos.sync_return',
         # The import only. The push back is gated per instance by
         # its "Send Returns to Shopify" settings and runs whatever this says,
         # so the return drain cron stays active with the toggle off.
-        help='Import returns created in Shopify. Returns going to Shopify '
-             'follow the shop\'s "Send Returns to Shopify" settings instead.',
+        help='Import returns opened in Shopify as return transfers. Returns going '
+             'the other way (refund and close in Shopify once the goods are back) '
+             'follow each store\'s "Finish Returns in Shopify" setting instead.',
     )
     luumos_shopify_sync_refund = fields.Boolean(
-        string='Sync Refunds', config_parameter='shopify_connector_by_luumos.sync_refund',
+        string='Refunds', config_parameter='shopify_connector_by_luumos.sync_refund',
+        help='Import refunds made in Shopify as credit notes, with the refund '
+             'payment registered and reconciled.',
     )
     luumos_shopify_sync_payment = fields.Boolean(
-        string='Sync Payments', config_parameter='shopify_connector_by_luumos.sync_payment',
+        # No switch in the view: payouts run from "Import Payouts" (a daily
+        # pull), not from this queue. Kept so the queue can still be gated.
+        string='Payments', config_parameter='shopify_connector_by_luumos.sync_payment',
     )
     luumos_shopify_sync_stock = fields.Boolean(
-        string='Sync Stock', config_parameter='shopify_connector_by_luumos.sync_stock',
+        string='Stock', config_parameter='shopify_connector_by_luumos.sync_stock',
+        help='Send stock changes in Odoo to Shopify, per mapped location, so the '
+             'shop never sells what the warehouse does not have.',
     )
     luumos_shopify_sync_product = fields.Boolean(
-        string='Sync Products', config_parameter='shopify_connector_by_luumos.sync_product',
+        string='Products', config_parameter='shopify_connector_by_luumos.sync_product',
+        help='Import products created or changed in Shopify, and send changes to '
+             'linked products (title, prices, images) back to Shopify.',
     )
     luumos_shopify_sync_customer = fields.Boolean(
-        string='Sync Customers', config_parameter='shopify_connector_by_luumos.sync_customer',
+        string='Customers', config_parameter='shopify_connector_by_luumos.sync_customer',
+        help='Import Shopify customers and their addresses as contacts, matched by '
+             'email so nobody is created twice, and send changes back.',
     )
     luumos_shopify_sync_metafield = fields.Boolean(
-        string='Sync Metafields', config_parameter='shopify_connector_by_luumos.sync_metafield',
+        string='Metafields', config_parameter='shopify_connector_by_luumos.sync_metafield',
+        help='Copy metafields between Shopify and Odoo fields, as set up in each '
+             'store\'s metafield mappings.',
     )
     luumos_shopify_sync_order_removal = fields.Boolean(
-        string='Sync Order Removals',
+        string='Item Removals',
         config_parameter='shopify_connector_by_luumos.sync_order_removal',
+        help='When items are removed from an order in Odoo (Remove Items), refund '
+             'them in Shopify too. Off: the Odoo credit note is the only refund '
+             'record and nothing is sent to Shopify.',
     )
     luumos_shopify_sync_order_replacement = fields.Boolean(
-        string='Sync Order Replacements',
+        string='Replacements',
         config_parameter='shopify_connector_by_luumos.sync_order_replacement',
+        help='When free replacement items are added to an order in Odoo (Replace '
+             'Items), add them to the Shopify order too, at no charge.',
     )
     luumos_shopify_sync_order_cancel = fields.Boolean(
-        string='Sync Order Cancels',
+        string='Cancellations',
         config_parameter='shopify_connector_by_luumos.sync_order_cancel',
+        help='Enables "Cancel in Shopify" on orders: cancels the order in Odoo, '
+             'refunds and restocks it in Shopify, and books the refund against '
+             'the credit note. Off: the button refuses, and Odoo\'s own Cancel '
+             'only cancels in Odoo.',
     )
     luumos_shopify_process_cancel_requests = fields.Boolean(
-        string='Process Cancel Requests',
+        string='Customer Cancel Requests',
         config_parameter='shopify_connector_by_luumos.process_cancel_requests',
-        help='Customers ask to cancel an order, or to remove items, in their '
-             'Shopify account. ON: Odoo checks each request (warehouse first) and '
-             'cancels the order or removes the items, then marks the request '
-             'resolved in Shopify. Needs Sync Order Cancels and Sync Order '
-             'Removals on.',
+        help='Customers can ask to cancel an order, or to remove items, from their '
+             'Shopify account. Every 10 minutes Odoo checks each request with the '
+             'warehouse first, then cancels or removes the items and closes the '
+             'request in Shopify. Too late to stop the parcel: nothing changes and '
+             'the users below get a To-Do. Needs Cancellations and Item Removals on.',
     )
     # Several users: Many2many has no config_parameter support, so get_values /
     # set_values keep the ids comma-separated in the former one-user parameter
     # (an existing single id reads the same).
     luumos_shopify_cancel_activity_user_ids = fields.Many2many(
         'res.users', 'luumos_shopify_settings_cancel_todo_user_rel', 'config_id', 'user_id',
-        string='Cancel To-Dos For',
-        help='Each gets the To-Do when a cancellation or a lower quantity could not '
-             'be applied because the warehouse is already picking the delivery (or '
-             'could not be reached). Empty: the salesperson of the order.',
+        string='To-Dos For',
+        help='Who gets the To-Do when a cancellation or a lower quantity could not be '
+             'applied because the warehouse is already picking the delivery, or '
+             'could not be reached. Empty: the salesperson of the order.',
     )
-
-    # ---- Per-sync readiness (drives the UI lock; see LUUMOS_SHOPIFY_READY_SYNCS) --- #
-    # Readiness is STATIC (a code constant), so it's a `default` rather than a
-    # compute: default_get populates it reliably every time the Settings form
-    # opens. A context-only computed field did NOT reliably populate on the
-    # transient settings record, so every toggle rendered locked as "not built".
-    # A sync whose handler is not yet implemented cannot be enabled (its lines
-    # would only dead-letter); the view binds each toggle's readonly state here.
-    luumos_shopify_order_ready = fields.Boolean(default=lambda self: 'order' in LUUMOS_SHOPIFY_READY_SYNCS)
-    luumos_shopify_fulfillment_ready = fields.Boolean(default=lambda self: 'fulfillment' in LUUMOS_SHOPIFY_READY_SYNCS)
-    luumos_shopify_return_ready = fields.Boolean(default=lambda self: 'return' in LUUMOS_SHOPIFY_READY_SYNCS)
-    luumos_shopify_refund_ready = fields.Boolean(default=lambda self: 'refund' in LUUMOS_SHOPIFY_READY_SYNCS)
-    luumos_shopify_payment_ready = fields.Boolean(default=lambda self: 'payment' in LUUMOS_SHOPIFY_READY_SYNCS)
-    luumos_shopify_stock_ready = fields.Boolean(default=lambda self: 'stock' in LUUMOS_SHOPIFY_READY_SYNCS)
-    luumos_shopify_product_ready = fields.Boolean(default=lambda self: 'product' in LUUMOS_SHOPIFY_READY_SYNCS)
-    luumos_shopify_customer_ready = fields.Boolean(default=lambda self: 'customer' in LUUMOS_SHOPIFY_READY_SYNCS)
-    luumos_shopify_metafield_ready = fields.Boolean(default=lambda self: 'metafield' in LUUMOS_SHOPIFY_READY_SYNCS)
-    luumos_shopify_order_removal_ready = fields.Boolean(default=lambda self: 'order_removal' in LUUMOS_SHOPIFY_READY_SYNCS)
-    luumos_shopify_order_replacement_ready = fields.Boolean(default=lambda self: 'order_replacement' in LUUMOS_SHOPIFY_READY_SYNCS)
-    luumos_shopify_order_cancel_ready = fields.Boolean(default=lambda self: 'order_cancel' in LUUMOS_SHOPIFY_READY_SYNCS)
 
     # ---- Order-import service products (make CREATE totals EXACT) ------- #
     # Instance-level "service" products the order-create handler uses to turn
@@ -188,107 +221,91 @@ class ResConfigSettings(models.TransientModel):
              'discount (the order total stays correct) and logs a warning.',
     )
 
-    # Payout / finance. Bank journal where imported Shopify payout
-    # statements are posted; the payout importer raises if it's unset.
+    # ---- Payouts ------------------------------------------------------- #
     luumos_shopify_settlement_journal_id = fields.Many2one(
         'account.journal',
-        string='Payout Settlement Journal',
+        string='Payout Journal',
         config_parameter='shopify_connector_by_luumos.settlement_journal_id',
         domain="[('type', '=', 'bank')]",
-        help='Bank journal where imported Shopify Payments payout statements are '
-             'posted and reconciled. Required before running the payout import.',
+        help='Bank journal that receives the Shopify Payments payouts. Each payout '
+             'becomes a bank statement whose lines are matched to the order '
+             'invoices and refunds.',
+    )
+    # Switches whose whole effect is a scheduled action: they read and write
+    # the cron's ``active`` flag directly (see LUUMOS_SHOPIFY_CRON_SWITCHES), so the
+    # setting can never disagree with what actually runs.
+    luumos_shopify_import_payouts = fields.Boolean(
+        string='Import Payouts',
+        help='Every day, import the Shopify Payments payouts of the last days as '
+             'bank statements in the payout journal, then match their lines to '
+             'invoices and refunds. Needs the payout journal and the '
+             '"read_shopify_payments_payouts" scope.',
     )
 
-    # Auto-purge config.
+    # ---- Monitoring ---------------------------------------------------- #
+    luumos_shopify_reconcile_webhooks = fields.Boolean(
+        string='Repair Webhooks Daily',
+        help='Once a day, compare the webhooks each store should have with the ones '
+             'Shopify has, and re-create any that went missing. Only stores with '
+             '"Subscribe Webhooks Automatically" on are checked.',
+    )
+    luumos_shopify_watch_order_gaps = fields.Boolean(
+        string='Fetch Missing Orders Daily',
+        help='Once a day, look for holes in the order numbers imported over the last '
+             'three days and fetch each missing order again. A safety net for '
+             'webhooks Shopify never delivered.',
+    )
+
+    # ---- Housekeeping -------------------------------------------------- #
     is_luumos_shopify_queue_delete = fields.Boolean(
-        string='Auto-Purge Done Queue Lines',
+        string='Delete Finished Queue Lines',
         config_parameter='shopify_connector_by_luumos.is_queue_delete',
+        help='Every day, delete queue lines that finished successfully and are '
+             'older than the retention below. Failed and waiting lines are never '
+             'deleted.',
     )
-    luumos_shopify_product_queue_dlt = fields.Integer(
-        string='Product Queue Retention (days)',
-        config_parameter='shopify_connector_by_luumos.shopify_product_queue_dlt',
+    luumos_shopify_queue_retention_days = fields.Integer(
+        string='Keep Queue Lines (days)',
+        config_parameter='shopify_connector_by_luumos.queue_retention_days',
         default=30,
+        help='Applies to every queue.',
     )
-    luumos_shopify_order_queue_dlt = fields.Integer(
-        string='Order Queue Retention (days)',
-        config_parameter='shopify_connector_by_luumos.shopify_order_queue_dlt',
-        default=30,
-    )
-    luumos_shopify_inventory_queue_dlt = fields.Integer(
-        string='Inventory Queue Retention (days)',
-        config_parameter='shopify_connector_by_luumos.shopify_inventory_queue_dlt',
-        default=30,
-    )
-    luumos_shopify_fulfillment_queue_dlt = fields.Integer(
-        string='Fulfillment Queue Retention (days)',
-        config_parameter='shopify_connector_by_luumos.shopify_fulfillment_queue_dlt',
-        default=30,
-    )
-    luumos_shopify_return_queue_dlt = fields.Integer(
-        string='Return Queue Retention (days)',
-        config_parameter='shopify_connector_by_luumos.shopify_return_queue_dlt',
-        default=30,
-    )
-    luumos_shopify_metafield_queue_dlt = fields.Integer(
-        string='Metafield Queue Retention (days)',
-        config_parameter='shopify_connector_by_luumos.shopify_metafield_queue_dlt',
-        default=30,
-    )
-    luumos_shopify_customer_queue_dlt = fields.Integer(
-        string='Customer Queue Retention (days)',
-        config_parameter='shopify_connector_by_luumos.shopify_customer_queue_dlt',
-        default=30,
-    )
-    luumos_shopify_refund_queue_dlt = fields.Integer(
-        string='Refund Queue Retention (days)',
-        config_parameter='shopify_connector_by_luumos.shopify_refund_queue_dlt',
-        default=30,
-    )
-    luumos_shopify_payment_queue_dlt = fields.Integer(
-        string='Payment Queue Retention (days)',
-        config_parameter='shopify_connector_by_luumos.shopify_payment_queue_dlt',
-        default=30,
-    )
-
     is_luumos_shopify_logs_delete = fields.Boolean(
-        string='Auto-Purge Logs',
+        string='Delete Old Logs',
         config_parameter='shopify_connector_by_luumos.is_logs_delete',
+        help='Every day, delete connector log entries older than the retention below.',
     )
     luumos_shopify_logs_dlt = fields.Integer(
-        string='Logs Retention (days)',
+        string='Keep Logs (days)',
         config_parameter='shopify_connector_by_luumos.shopify_logs_dlt',
         default=60,
     )
-
+    is_luumos_shopify_execution_log_delete = fields.Boolean(
+        string='Delete Old API Call Records',
+        config_parameter='shopify_connector_by_luumos.is_execution_log_delete',
+        help='Every day, delete the records of individual Shopify API calls older than '
+             'the retention below. They grow fast: one row per call.',
+    )
+    luumos_shopify_execution_log_dlt = fields.Integer(
+        string='Keep API Call Records (days)',
+        config_parameter='shopify_connector_by_luumos.shopify_execution_log_dlt',
+        default=14,
+    )
     is_luumos_shopify_changelog_delete = fields.Boolean(
-        string='Auto-Purge Changelog Entries',
+        string='Delete Old Changelog Entries',
         config_parameter='shopify_connector_by_luumos.is_changelog_delete',
-        help='When enabled, the daily purge cron deletes changelog entries '
-             'older than the configured retention. Starred, unread, '
-             'breaking-change, and entries affecting a pinned API version '
-             'are never auto-deleted regardless of age.',
+        help='Every day, delete Shopify developer changelog entries older than the '
+             'retention below. Starred, unread and breaking-change entries, and '
+             'entries about the API version a store uses, are always kept.',
     )
     luumos_shopify_changelog_dlt = fields.Integer(
-        string='Changelog Retention (days)',
+        string='Keep Changelog Entries (days)',
         config_parameter='shopify_connector_by_luumos.shopify_changelog_dlt',
         default=90,
     )
 
-    is_luumos_shopify_execution_log_delete = fields.Boolean(
-        string='Auto-Purge Execution Log',
-        config_parameter='shopify_connector_by_luumos.is_execution_log_delete',
-        help='When enabled, the daily purge cron deletes execution-log entries '
-             '(per-API-call records) older than the configured retention. '
-             'These accumulate fast — one row per Shopify call.',
-    )
-    luumos_shopify_execution_log_dlt = fields.Integer(
-        string='Execution Log Retention (days)',
-        config_parameter='shopify_connector_by_luumos.shopify_execution_log_dlt',
-        default=14,
-    )
-
     # ------------------------------------------------------------------ #
-    #  Sync activation: single switch + readiness guard                   #
+    #  Loading and saving                                                 #
     # ------------------------------------------------------------------ #
 
     @api.model
@@ -296,24 +313,31 @@ class ResConfigSettings(models.TransientModel):
         res = super().get_values()
         users = self.env['sale.order']._luumos_shopify_cancel_todo_users_setting()
         res['luumos_shopify_cancel_activity_user_ids'] = [Command.set(users.ids)]
+        for fname, xmlids in LUUMOS_SHOPIFY_CRON_SWITCHES.items():
+            crons = self._luumos_shopify_switch_crons(xmlids)
+            res[fname] = bool(crons) and all(crons.mapped('active'))
         return res
 
     def set_values(self):
-        """Persist settings, guard unbuilt syncs, and drive the drain crons.
+        """Save the settings, then make the scheduled actions follow them.
 
-        The per-entity Settings toggle is the single source of truth for that
-        sync: enabling it activates the entity's drain cron, disabling it stops
-        the cron. A sync whose handler is not implemented (not in
-        LUUMOS_SHOPIFY_READY_SYNCS) cannot be turned on — its lines would only
-        dead-letter — so we refuse it here as a backstop to the UI lock.
+        * A sync switch turns its drain cron on or off.
+        * A housekeeping switch turns its purge cron on or off.
+        * A cron switch (payouts, webhook repair, missing orders) is nothing but
+          its crons' ``active`` flag.
+
+        A sync whose handler is not implemented (not in
+        LUUMOS_SHOPIFY_READY_SYNCS) cannot be turned on: its lines would only
+        fail.
         """
         for entity in LUUMOS_SHOPIFY_SYNC_ENTITIES:
             if self['luumos_shopify_sync_%s' % entity] and entity not in LUUMOS_SHOPIFY_READY_SYNCS:
                 raise UserError(_(
-                    "The '%s' sync can't be enabled yet — its queue handler "
-                    "isn't implemented, so lines would dead-letter. It unlocks "
-                    "once its handler is available.", entity,
-                ))
+                    'The "%s" sync cannot be switched on: it is not available yet.', entity))
+        if self.luumos_shopify_import_payouts and not self.luumos_shopify_settlement_journal_id:
+            raise UserError(_('Choose the payout journal before switching on Import Payouts.'))
+        if self.luumos_shopify_queue_retention_days < 1 and self.is_luumos_shopify_queue_delete:
+            raise UserError(_('Keep queue lines for at least one day.'))
         res = super().set_values()
         self.env['ir.config_parameter'].sudo().set_param(
             self.env['sale.order']._LUUMOS_SHOPIFY_CANCEL_ACTIVITY_PARAM,
@@ -327,6 +351,25 @@ class ResConfigSettings(models.TransientModel):
                 continue
             desired = bool(self['luumos_shopify_sync_%s' % entity]) or bool(
                 self.env[cron.model_id.model]._luumos_shopify_toggle_gates_inbound_only)
-            if cron.active != desired:
-                cron.sudo().write({'active': desired})
+            self._luumos_shopify_set_crons_active(cron, desired)
+        for fname, xmlids in LUUMOS_SHOPIFY_PURGE_SWITCHES.items():
+            self._luumos_shopify_set_crons_active(
+                self._luumos_shopify_switch_crons(xmlids), bool(self[fname]))
+        for fname, xmlids in LUUMOS_SHOPIFY_CRON_SWITCHES.items():
+            self._luumos_shopify_set_crons_active(
+                self._luumos_shopify_switch_crons(xmlids), bool(self[fname]))
         return res
+
+    @api.model
+    def _luumos_shopify_switch_crons(self, xmlids):
+        crons = self.env['ir.cron']
+        for xmlid in xmlids:
+            crons |= self.env.ref('shopify_connector_by_luumos.%s' % xmlid,
+                                  raise_if_not_found=False) or crons.browse()
+        return crons.sudo().with_context(active_test=False)
+
+    @api.model
+    def _luumos_shopify_set_crons_active(self, crons, active):
+        stale = crons.sudo().filtered(lambda cron: cron.active != active)
+        if stale:
+            stale.write({'active': active})

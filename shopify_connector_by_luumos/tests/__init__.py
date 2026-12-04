@@ -94,3 +94,4 @@ from . import test_order_edits
 from . import test_cancel_requests
 from . import test_queue_view_speed
 from . import test_routes
+from . import test_settings

@@ -171,7 +171,7 @@ class TestLuumosShopifyStockAdjustmentSkipReasons(_AdjustmentCase):
         self.instance.luumos_shopify_auto_sync_inventory = False
         self._adjust(6)
         log = self._assert_skipped('auto_sync_off')
-        self.assertIn('Auto Sync Inventory', log.message)
+        self.assertIn('Syncs tab', log.message)
 
     def test_inactive_instance_is_reported(self):
         self.instance.state = 'paused'
