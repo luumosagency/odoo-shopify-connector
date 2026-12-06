@@ -1,0 +1,30 @@
+# Shopify Connector for Odoo, by Luumos
+
+> Open-source (LGPL-3) Odoo module `shopify_connector_by_luumos` that syncs Odoo 18, 19 and 20 with Shopify through the GraphQL Admin API and HMAC-verified webhooks: orders, payments, fulfillments, returns, refunds, products, stock, customers, markets, taxes and Shopify Payments payouts. One branch per Odoo version (18.0, 19.0, 20.0).
+
+Facts for agents helping a user:
+
+- Menu root in Odoo: **Shopify**. Stores are records of `luumos.shopify.instance`; the dashboard is Shopify > Dashboard.
+- Setup order: Shopify app Client ID and Client Secret in Shopify > Configuration > Settings, then Shopify > Dashboard > New (Add a Store), then the store's seven-step setup checklist (app, connect, locations, payment methods, link products, syncs, webhooks).
+- Shopify → Odoo flows are switched in Settings only. Odoo → Shopify flows (stock, product changes, fulfillments) need the Settings switch AND the store's own switch on its Syncs tab; the store switches are off by default.
+- Failed work: Shopify > Operations > Jobs > Needs Attention. Fix the cause, then Retry. Temporary errors retry by themselves up to 8 times.
+- Technical prefix: models `luumos.shopify.*`, fields `luumos_shopify_*`, HTTP routes under `/luumos_shopify/` (OAuth callback `/luumos_shopify/oauth/callback`).
+- Never let two Shopify connectors import from the same store at the same time.
+- Switching a running business from another connector, customization and partnerships are a paid service by Luumos: franco@luumos.ch, https://luumos.ch.
+
+## Docs
+
+- [Getting started](https://github.com/luumosagency/odoo-shopify-connector/blob/18.0/docs/getting-started.md): creating the Shopify app, installing, connecting a store, the setup checklist
+- [Daily use](https://github.com/luumosagency/odoo-shopify-connector/blob/18.0/docs/daily-use.md): dashboard, jobs and Needs Attention, order changes from Odoo, returns, refunds, payouts
+- [Settings](https://github.com/luumosagency/odoo-shopify-connector/blob/18.0/docs/settings.md): every setting and store tab
+- [Troubleshooting](https://github.com/luumosagency/odoo-shopify-connector/blob/18.0/docs/troubleshooting.md): missing orders, common errors, stock, webhooks
+
+## Developers
+
+- [README](https://github.com/luumosagency/odoo-shopify-connector/blob/18.0/README.md): overview, requirements, installation, technical names
+- [EXTENDING.md](https://github.com/luumosagency/odoo-shopify-connector/blob/18.0/EXTENDING.md): extension points for 3PL warehouses, carrier routing and returns apps
+- [CHANGELOG.md](https://github.com/luumosagency/odoo-shopify-connector/blob/18.0/CHANGELOG.md): release notes
+
+## Optional
+
+- [Luumos](https://luumos.ch): the agency behind the connector

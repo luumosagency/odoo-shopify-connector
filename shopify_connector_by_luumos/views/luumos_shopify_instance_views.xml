@@ -87,6 +87,8 @@
                         <div class="d-flex align-items-baseline gap-3 mb-2">
                             <h3 class="mb-0">Set up this store</h3>
                             <field name="luumos_shopify_setup_progress" class="text-muted"/>
+                            <widget name="documentation_link" path="https://github.com/luumosagency/odoo-shopify-connector/blob/18.0/docs/getting-started.md#5-work-through-the-setup-checklist"
+                                    label="Setup guide" icon="fa-book" class="ms-auto"/>
                         </div>
                         <div class="d-flex align-items-start gap-2 py-2 border-top">
                             <i class="fa fa-fw fa-check-circle text-success fs-5" title="Done"
@@ -160,7 +162,7 @@
                                invisible="luumos_shopify_setup_syncs"/>
                             <div class="flex-grow-1">
                                 <div class="fw-bold">Choose what to sync</div>
-                                <div class="text-muted">Switch on the flows you want in Settings: orders, fulfillments, stock, products, customers.</div>
+                                <div class="text-muted">Switch on the flows you want in Settings. What Odoo sends to this store (stock, product changes, fulfillments) is also switched on here, on the Syncs tab.</div>
                             </div>
                             <button name="action_luumos_shopify_open_settings" type="object" string="Open Settings"
                                     class="btn-secondary btn-sm" invisible="luumos_shopify_setup_syncs"

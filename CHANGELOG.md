@@ -54,6 +54,9 @@ All notable changes to this project are documented here. Versions follow Odoo's
   payment methods, products, syncs and webhooks, each ticked from the
   store's real state, with the button for the next step.
 - Help text on every list that is still empty.
+- **User documentation** in `docs/`: getting started, daily use, settings
+  and troubleshooting, plus `llms.txt` for AI agents. Settings and the setup
+  checklist link to the matching page.
 
 ### Changed
 - Settings grouped by area; every switch says what it does, and the
@@ -66,6 +69,9 @@ All notable changes to this project are documented here. Versions follow Odoo's
   renamed on upgrade.
 - Shop domains are cleaned when saved and must be the store's
   myshopify.com address.
+- Settings and the checklist say that what Odoo sends to a store (stock,
+  product changes, fulfillments) also needs the store's own switch on its
+  Syncs tab.
 
 ### Removed
 - The Shopify-green button style: buttons follow Odoo's own styles.
