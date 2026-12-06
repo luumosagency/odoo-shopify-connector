@@ -3,29 +3,7 @@
 All notable changes to this project are documented here. Versions follow Odoo's
 `<odoo series>.<major>.<minor>.<patch>` scheme.
 
-## [Unreleased] — 18.0.1.1.0
-
-### Changed
-- Ported to Odoo 19.0 (`19.0.1.0.0`): unique constraints as `models.Constraint`
-  (same database names as on 18.0), groups under a `res.groups.privilege`,
-  `odoo.fields.Domain` instead of `odoo.osv.expression`, sale order line fields
-  `tax_ids`, `product_uom_id` and `route_ids`, transfers linked to their order
-  through `sale_id` (procurement groups are gone), the picking form's
-  `move_ids` list, the renamed quotation send buttons, search view groups
-  without `string`, settings action without `target="inline"`, the
-  `Product Unit` precision, and no `res.partner.mobile`. Stock moves carry no
-  `name`, `_apply_inventory` takes the inventory `date`, controller messages
-  are translated through `instance.env._`, and the test-runner check uses
-  `odoo.modules.module.current_test`.
-- Odoo 19 writes the address of a `contact`-type child, and its VAT, on to the
-  parent. A Shopify address that lands on such a child (a customer matched by
-  email to a contact of a company or dance school) now turns the child into an
-  `other` address in the same write, and GDPR redaction of a child blanks its
-  own address but leaves the parent's address and VAT alone.
-- Odoo 19 links a transfer to its sale order only through its moves' sale
-  lines. A return imported from Shopify now puts each move on the order line it
-  was sold on (`sale_line_id`), never `to_refund`, so the return shows on its
-  order while `qty_delivered` and invoicing stay untouched.
+## [Unreleased] — 19.0.1.1.0
 
 ### Added
 - **Dashboard:** one card per store with its jobs that need attention, the
@@ -59,6 +37,30 @@ All notable changes to this project are documented here. Versions follow Odoo's
 
 ### Removed
 - The Shopify-green button style: buttons follow Odoo's own styles.
+
+## [19.0.1.0.0] — 2026-12-04
+
+### Changed
+- Ported to Odoo 19.0 (`19.0.1.0.0`): unique constraints as `models.Constraint`
+  (same database names as on 18.0), groups under a `res.groups.privilege`,
+  `odoo.fields.Domain` instead of `odoo.osv.expression`, sale order line fields
+  `tax_ids`, `product_uom_id` and `route_ids`, transfers linked to their order
+  through `sale_id` (procurement groups are gone), the picking form's
+  `move_ids` list, the renamed quotation send buttons, search view groups
+  without `string`, settings action without `target="inline"`, the
+  `Product Unit` precision, and no `res.partner.mobile`. Stock moves carry no
+  `name`, `_apply_inventory` takes the inventory `date`, controller messages
+  are translated through `instance.env._`, and the test-runner check uses
+  `odoo.modules.module.current_test`.
+- Odoo 19 writes the address of a `contact`-type child, and its VAT, on to the
+  parent. A Shopify address that lands on such a child (a customer matched by
+  email to a contact of a company or dance school) now turns the child into an
+  `other` address in the same write, and GDPR redaction of a child blanks its
+  own address but leaves the parent's address and VAT alone.
+- Odoo 19 links a transfer to its sale order only through its moves' sale
+  lines. A return imported from Shopify now puts each move on the order line it
+  was sold on (`sale_line_id`), never `to_refund`, so the return shows on its
+  order while `qty_delivered` and invoicing stay untouched.
 
 ## [18.0.1.0.0] — 2026-12-04
 

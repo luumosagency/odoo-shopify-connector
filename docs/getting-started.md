@@ -5,7 +5,7 @@ first store.
 
 ## What you need
 
-- Odoo 18 (Community or Enterprise) with Sales, Inventory and Invoicing.
+- Odoo 19 (Community or Enterprise) with Sales, Inventory and Invoicing.
 - The Python package `httpx` on the Odoo server.
 - Odoo reachable from the internet over HTTPS. Shopify sends webhooks to it and
   redirects you back to it when you connect a store.
