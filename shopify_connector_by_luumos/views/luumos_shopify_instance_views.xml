@@ -654,17 +654,17 @@
                         <div class="row g-0 mt-3 text-center" invisible="state in ('pending_install', 'uninstalled')">
                             <a class="col py-2" name="action_luumos_shopify_view_attention" type="object">
                                 <div t-attf-class="fs-2 #{record.luumos_shopify_attention_count.raw_value ? 'text-danger' : 'text-success'}">
-                                    <t t-esc="record.luumos_shopify_attention_count.value"/>
+                                    <t t-out="record.luumos_shopify_attention_count.value"/>
                                 </div>
                                 <div class="small text-muted">Needs Attention</div>
                             </a>
                             <a class="col py-2" name="action_luumos_shopify_view_pending_jobs" type="object">
-                                <div class="fs-2"><t t-esc="record.luumos_shopify_pending_jobs_count.value"/></div>
+                                <div class="fs-2"><t t-out="record.luumos_shopify_pending_jobs_count.value"/></div>
                                 <div class="small text-muted">Waiting</div>
                             </a>
                             <a class="col py-2" name="action_luumos_shopify_view_webhook_subscriptions" type="object">
                                 <div t-attf-class="fs-2 #{record.webhook_active_count.raw_value ? '' : 'text-warning'}">
-                                    <t t-esc="record.webhook_active_count.value"/>
+                                    <t t-out="record.webhook_active_count.value"/>
                                 </div>
                                 <div class="small text-muted">Webhooks</div>
                             </a>

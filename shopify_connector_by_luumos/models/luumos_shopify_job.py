@@ -11,6 +11,7 @@ which keeps every rule about what may be retried in one place (the queue line
 mixin).
 """
 from odoo import _, api, fields, models
+from odoo.tools import SQL
 from odoo.exceptions import UserError
 
 from .mixins.luumos_shopify_queue_constants import LUUMOS_SHOPIFY_QUEUE_LINE_MODELS
@@ -90,7 +91,15 @@ class LuumosShopifyJob(models.Model):
     create_date = fields.Datetime(string='Queued', readonly=True)
 
     @property
-    def _table_query(self):
+    def _table_sql(self):
+        # Odoo 20 reads a query-backed model from _table_sql; the flush list
+        # keeps the queue lines' pending writes visible to every search.
+        to_flush = [self.env[model]._fields[name]
+                    for model, names in self._depends.items() if model in self.env
+                    for name in names]
+        return SQL("(%s)", SQL(self._luumos_shopify_jobs_query()), to_flush=to_flush)
+
+    def _luumos_shopify_jobs_query(self):
         selects = []
         for position, (model_name, (queue, _label)) in enumerate(
                 zip(LUUMOS_SHOPIFY_QUEUE_LINE_MODELS, LUUMOS_SHOPIFY_JOB_QUEUES)):
