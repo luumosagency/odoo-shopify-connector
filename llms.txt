@@ -14,16 +14,16 @@ Facts for agents helping a user:
 
 ## Docs
 
-- [Getting started](https://github.com/luumosagency/odoo-shopify-connector/blob/19.0/docs/getting-started.md): creating the Shopify app, installing, connecting a store, the setup checklist
-- [Daily use](https://github.com/luumosagency/odoo-shopify-connector/blob/19.0/docs/daily-use.md): dashboard, jobs and Needs Attention, order changes from Odoo, returns, refunds, payouts
-- [Settings](https://github.com/luumosagency/odoo-shopify-connector/blob/19.0/docs/settings.md): every setting and store tab
-- [Troubleshooting](https://github.com/luumosagency/odoo-shopify-connector/blob/19.0/docs/troubleshooting.md): missing orders, common errors, stock, webhooks
+- [Getting started](https://github.com/luumosagency/odoo-shopify-connector/blob/20.0/docs/getting-started.md): creating the Shopify app, installing, connecting a store, the setup checklist
+- [Daily use](https://github.com/luumosagency/odoo-shopify-connector/blob/20.0/docs/daily-use.md): dashboard, jobs and Needs Attention, order changes from Odoo, returns, refunds, payouts
+- [Settings](https://github.com/luumosagency/odoo-shopify-connector/blob/20.0/docs/settings.md): every setting and store tab
+- [Troubleshooting](https://github.com/luumosagency/odoo-shopify-connector/blob/20.0/docs/troubleshooting.md): missing orders, common errors, stock, webhooks
 
 ## Developers
 
-- [README](https://github.com/luumosagency/odoo-shopify-connector/blob/19.0/README.md): overview, requirements, installation, technical names
-- [EXTENDING.md](https://github.com/luumosagency/odoo-shopify-connector/blob/19.0/EXTENDING.md): extension points for 3PL warehouses, carrier routing and returns apps
-- [CHANGELOG.md](https://github.com/luumosagency/odoo-shopify-connector/blob/19.0/CHANGELOG.md): release notes
+- [README](https://github.com/luumosagency/odoo-shopify-connector/blob/20.0/README.md): overview, requirements, installation, technical names
+- [EXTENDING.md](https://github.com/luumosagency/odoo-shopify-connector/blob/20.0/EXTENDING.md): extension points for 3PL warehouses, carrier routing and returns apps
+- [CHANGELOG.md](https://github.com/luumosagency/odoo-shopify-connector/blob/20.0/CHANGELOG.md): release notes
 
 ## Optional
 

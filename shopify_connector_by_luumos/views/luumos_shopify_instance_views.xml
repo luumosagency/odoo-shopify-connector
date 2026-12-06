@@ -87,7 +87,7 @@
                         <div class="d-flex align-items-baseline gap-3 mb-2">
                             <h3 class="mb-0">Set up this store</h3>
                             <field name="luumos_shopify_setup_progress" class="text-muted"/>
-                            <widget name="documentation_link" path="https://github.com/luumosagency/odoo-shopify-connector/blob/19.0/docs/getting-started.md#5-work-through-the-setup-checklist"
+                            <widget name="documentation_link" path="https://github.com/luumosagency/odoo-shopify-connector/blob/20.0/docs/getting-started.md#5-work-through-the-setup-checklist"
                                     label="Setup guide" icon="fa-book" class="ms-auto"/>
                         </div>
                         <div class="d-flex align-items-start gap-2 py-2 border-top">

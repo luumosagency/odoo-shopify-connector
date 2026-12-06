@@ -40,8 +40,8 @@ class LuumosShopifyStoreAddWizard(models.TransientModel):
     @api.depends_context('uid')
     def _compute_app_ready(self):
         Param = self.env['ir.config_parameter'].sudo()
-        ready = bool(Param.get_param('shopify_connector_by_luumos.oauth_client_id')
-                     and Param.get_param('shopify_connector_by_luumos.oauth_client_secret'))
+        ready = bool(Param.get_str('shopify_connector_by_luumos.oauth_client_id')
+                     and Param.get_str('shopify_connector_by_luumos.oauth_client_secret'))
         for wizard in self:
             wizard.app_ready = ready
 

@@ -569,12 +569,10 @@ class ShopifyInstance(models.Model):
                  'payment_gateway_ids.journal_id', 'webhook_subscription_ids.is_active')
     def _luumos_shopify_compute_setup(self):
         Param = self.env['ir.config_parameter'].sudo()
-        app = bool(Param.get_param('shopify_connector_by_luumos.oauth_client_id')
-                   and Param.get_param('shopify_connector_by_luumos.oauth_client_secret'))
-        syncs = any(
-            str(Param.get_param(f'shopify_connector_by_luumos.{key}', '')).lower()
-            in ('1', 'true')
-            for key in LUUMOS_SHOPIFY_SETUP_SYNC_PARAMS)
+        app = bool(Param.get_str('shopify_connector_by_luumos.oauth_client_id')
+                   and Param.get_str('shopify_connector_by_luumos.oauth_client_secret'))
+        syncs = any(Param.get_bool(f'shopify_connector_by_luumos.{key}')
+                    for key in LUUMOS_SHOPIFY_SETUP_SYNC_PARAMS)
         stored = self.filtered('id')
         linked = {
             instance.id: count

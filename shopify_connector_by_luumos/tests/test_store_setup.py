@@ -30,12 +30,12 @@ class TestLuumosShopifyStoreSetup(TransactionCase):
         cls.Wizard = cls.env['luumos.shopify.store.add.wizard']
         for key in ('sync_order', 'sync_fulfillment', 'sync_stock', 'sync_product',
                     'sync_customer'):
-            cls.Param.set_param(PARAM % key, False)
-        cls.Param.set_param('web.base.url', 'https://odoo.example.com')
+            cls.Param.set_bool(PARAM % key, False)
+        cls.Param.set_str('web.base.url', 'https://odoo.example.com')
 
     def _app(self, ready=True):
-        self.Param.set_param(PARAM % 'oauth_client_id', 'client-id' if ready else False)
-        self.Param.set_param(PARAM % 'oauth_client_secret', 'client-secret' if ready else False)
+        self.Param.set_str(PARAM % 'oauth_client_id', 'client-id' if ready else False)
+        self.Param.set_str(PARAM % 'oauth_client_secret', 'client-secret' if ready else False)
 
     # -- the store address ------------------------------------------------- #
 
@@ -139,7 +139,7 @@ class TestLuumosShopifyStoreSetup(TransactionCase):
         })
         self.assertIn('products', done())
 
-        self.Param.set_param(PARAM % 'sync_order', 'True')
+        self.Param.set_bool(PARAM % 'sync_order', True)
         self.assertIn('syncs', done())
 
         self.env['luumos.shopify.webhook.subscription'].create({

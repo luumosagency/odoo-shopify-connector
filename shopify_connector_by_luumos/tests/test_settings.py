@@ -77,7 +77,7 @@ class TestLuumosShopifySettings(TransactionCase):
         self.assertFalse(reconciler.active)
 
     def test_import_payouts_needs_the_payout_journal(self):
-        self.Param.set_param('shopify_connector_by_luumos.settlement_journal_id', False)
+        self.Param.set_str('shopify_connector_by_luumos.settlement_journal_id', False)
         with self.assertRaises(UserError):
             self._save(luumos_shopify_import_payouts=True)
         self.assertFalse(self._cron('ir_cron_luumos_shopify_payout_import').active)
@@ -100,14 +100,14 @@ class TestLuumosShopifySettings(TransactionCase):
         # The removal queue never had a retention of its own: it used to be
         # kept forever.
         Removal = self.env['luumos.shopify.order.removal.queue.line']
-        self.Param.set_param(Removal._luumos_shopify_purge_param, False)
-        self.Param.set_param('shopify_connector_by_luumos.queue_retention_days', '7')
+        self.Param.set_str(Removal._luumos_shopify_purge_param, False)
+        self.Param.set_str('shopify_connector_by_luumos.queue_retention_days', '7')
         self.assertEqual(Removal._luumos_shopify_retention_days(), 7)
 
     def test_a_queue_own_retention_wins(self):
         Order = self.env['luumos.shopify.order.queue.line']
-        self.Param.set_param('shopify_connector_by_luumos.queue_retention_days', '7')
-        self.Param.set_param(Order._luumos_shopify_purge_param, '90')
+        self.Param.set_str('shopify_connector_by_luumos.queue_retention_days', '7')
+        self.Param.set_str(Order._luumos_shopify_purge_param, '90')
         self.assertEqual(Order._luumos_shopify_retention_days(), 90)
 
     def test_the_purge_keeps_failed_lines_and_recent_ones(self):
@@ -138,9 +138,9 @@ class TestLuumosShopifySettings(TransactionCase):
         new_done = line('done', 2)
         old_dead = line('dead_letter', 40)
         Line.invalidate_model(['create_date'])
-        self.Param.set_param('shopify_connector_by_luumos.is_queue_delete', 'True')
-        self.Param.set_param(Line._luumos_shopify_purge_param, False)
-        self.Param.set_param('shopify_connector_by_luumos.queue_retention_days', '30')
+        self.Param.set_bool('shopify_connector_by_luumos.is_queue_delete', True)
+        self.Param.set_str(Line._luumos_shopify_purge_param, False)
+        self.Param.set_str('shopify_connector_by_luumos.queue_retention_days', '30')
         Line._luumos_shopify_cron_purge_done()
         self.assertFalse(old_done.exists())
         self.assertTrue(new_done.exists())

@@ -10,7 +10,7 @@
                      groups="shopify_connector_by_luumos.group_luumos_shopify_manager">
                     <block title="Shopify App"
                            help="The Shopify app Odoo connects through. One app can be installed in several stores. Add stores under Shopify &gt; Stores.">
-                        <setting help="From your app's client credentials in Shopify." documentation="https://github.com/luumosagency/odoo-shopify-connector/blob/19.0/docs/getting-started.md#1-create-the-shopify-app">
+                        <setting help="From your app's client credentials in Shopify." documentation="https://github.com/luumosagency/odoo-shopify-connector/blob/20.0/docs/getting-started.md#1-create-the-shopify-app">
                             <field name="luumos_shopify_oauth_client_id"/>
                         </setting>
                         <setting help="Also used to verify that webhooks really come from Shopify.">
@@ -22,7 +22,7 @@
                     </block>
                     <block title="What to Sync"
                            help="Each switch starts or stops one data flow for all stores. What Odoo sends to a store (stock, product changes, fulfillments) also needs the store's own switch, on its Syncs tab.">
-                        <setting help="Import Shopify orders as sales orders, then confirm, invoice and register the payment." documentation="https://github.com/luumosagency/odoo-shopify-connector/blob/19.0/docs/settings.md#what-to-sync">
+                        <setting help="Import Shopify orders as sales orders, then confirm, invoice and register the payment." documentation="https://github.com/luumosagency/odoo-shopify-connector/blob/20.0/docs/settings.md#what-to-sync">
                             <field name="luumos_shopify_sync_order"/>
                         </setting>
                         <setting help="Send validated deliveries to Shopify with their tracking numbers.">
@@ -49,7 +49,7 @@
                     </block>
                     <block title="Order Changes Made in Odoo"
                            help="Changes to Shopify orders that start in Odoo, and customer requests that Odoo answers.">
-                        <setting help="Cancel in Shopify from Odoo: refunds and restocks the order there." documentation="https://github.com/luumosagency/odoo-shopify-connector/blob/19.0/docs/daily-use.md#changing-an-order-from-odoo">
+                        <setting help="Cancel in Shopify from Odoo: refunds and restocks the order there." documentation="https://github.com/luumosagency/odoo-shopify-connector/blob/20.0/docs/daily-use.md#changing-an-order-from-odoo">
                             <field name="luumos_shopify_sync_order_cancel"/>
                         </setting>
                         <setting help="Refund removed items in Shopify too. Off: only the Odoo credit note.">
@@ -58,7 +58,7 @@
                         <setting help="Add free replacement items to the Shopify order too.">
                             <field name="luumos_shopify_sync_order_replacement"/>
                         </setting>
-                        <setting help="Answer cancel requests customers send from their Shopify account, after checking the warehouse first. Needs Cancellations and Item Removals." documentation="https://github.com/luumosagency/odoo-shopify-connector/blob/19.0/docs/daily-use.md#customer-cancel-requests">
+                        <setting help="Answer cancel requests customers send from their Shopify account, after checking the warehouse first. Needs Cancellations and Item Removals." documentation="https://github.com/luumosagency/odoo-shopify-connector/blob/20.0/docs/daily-use.md#customer-cancel-requests">
                             <field name="luumos_shopify_process_cancel_requests"/>
                         </setting>
                         <setting help="Get a To-Do when a cancellation came too late for the warehouse. Empty: the order's salesperson.">
@@ -67,7 +67,7 @@
                     </block>
                     <block title="Order Lines for Extra Amounts"
                            help="Service products for the amounts on a Shopify order that are not products, so the Odoo total matches Shopify to the cent. Leave one empty and that amount becomes a note line instead.">
-                        <setting help="Shipping charged to the customer." documentation="https://github.com/luumosagency/odoo-shopify-connector/blob/19.0/docs/settings.md#order-lines-for-extra-amounts">
+                        <setting help="Shipping charged to the customer." documentation="https://github.com/luumosagency/odoo-shopify-connector/blob/20.0/docs/settings.md#order-lines-for-extra-amounts">
                             <field name="luumos_shopify_shipping_product_id" string="Shipping"/>
                         </setting>
                         <setting help="Order discounts, as a separate negative line with the same taxes. Empty: a percentage discount on the product lines.">
@@ -88,7 +88,7 @@
                     </block>
                     <block title="Shopify Payments Payouts"
                            help="Shopify Payments pays out in batches. Import each payout as a bank statement and match it to the orders it covers.">
-                        <setting help="Every day, import new payouts into the journal below and match their lines." documentation="https://github.com/luumosagency/odoo-shopify-connector/blob/19.0/docs/daily-use.md#payouts">
+                        <setting help="Every day, import new payouts into the journal below and match their lines." documentation="https://github.com/luumosagency/odoo-shopify-connector/blob/20.0/docs/daily-use.md#payouts">
                             <field name="luumos_shopify_import_payouts"/>
                             <div class="content-group mt-2">
                                 <div class="row">
@@ -101,7 +101,7 @@
                     </block>
                     <block title="Safety Nets"
                            help="Daily checks that catch what Shopify failed to deliver.">
-                        <setting help="Re-create webhooks that went missing in Shopify." documentation="https://github.com/luumosagency/odoo-shopify-connector/blob/19.0/docs/troubleshooting.md#webhooks-fail">
+                        <setting help="Re-create webhooks that went missing in Shopify." documentation="https://github.com/luumosagency/odoo-shopify-connector/blob/20.0/docs/troubleshooting.md#webhooks-fail">
                             <field name="luumos_shopify_reconcile_webhooks"/>
                         </setting>
                         <setting help="Fetch orders whose number is missing from the last three days.">

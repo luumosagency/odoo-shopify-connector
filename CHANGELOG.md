@@ -3,7 +3,42 @@
 All notable changes to this project are documented here. Versions follow Odoo's
 `<odoo series>.<major>.<minor>.<patch>` scheme.
 
-## [Unreleased] — 18.0.1.1.0
+## [Unreleased] — 20.0.1.1.0
+
+### Added
+- **Dashboard:** one card per store with its jobs that need attention, the
+  jobs waiting to run, its webhooks and its setup progress.
+- **Needs Attention:** one list of the jobs of every queue that keep failing
+  or gave up, with the error, Retry and Dismiss. All Jobs lists every job.
+- **Add a Store:** paste the store address in any form; Odoo creates the
+  store and opens Shopify's approval page. Shopify brings you back to it.
+- **Setup checklist** on every store: Shopify app, connection, locations,
+  payment methods, products, syncs and webhooks, each ticked from the
+  store's real state, with the button for the next step.
+- Help text on every list that is still empty.
+- **User documentation** in `docs/`: getting started, daily use, settings
+  and troubleshooting, plus `llms.txt` for AI agents. Settings and the setup
+  checklist link to the matching page.
+
+### Changed
+- Settings grouped by area; every switch says what it does, and the
+  scheduled actions behind a switch follow it.
+- The store form is organised by area, says "store" everywhere and drops
+  switches that had no effect.
+- Menus by task: Dashboard, Operations (jobs and queues), Records and
+  Configuration (settings, stores, mappings, tools, technical).
+- Queue jobs read "Order 1001" instead of a Shopify GID; existing jobs are
+  renamed on upgrade.
+- Shop domains are cleaned when saved and must be the store's
+  myshopify.com address.
+- Settings and the checklist say that what Odoo sends to a store (stock,
+  product changes, fulfillments) also needs the store's own switch on its
+  Syncs tab.
+
+### Removed
+- The Shopify-green button style: buttons follow Odoo's own styles.
+
+## [20.0.1.0.0] — 2026-12-04
 
 ### Changed
 - Ported to Odoo 20.0 (`20.0.1.0.0`), on top of the 19.0 port: access rights
@@ -42,39 +77,6 @@ All notable changes to this project are documented here. Versions follow Odoo's
   lines. A return imported from Shopify now puts each move on the order line it
   was sold on (`sale_line_id`), never `to_refund`, so the return shows on its
   order while `qty_delivered` and invoicing stay untouched.
-
-### Added
-- **Dashboard:** one card per store with its jobs that need attention, the
-  jobs waiting to run, its webhooks and its setup progress.
-- **Needs Attention:** one list of the jobs of every queue that keep failing
-  or gave up, with the error, Retry and Dismiss. All Jobs lists every job.
-- **Add a Store:** paste the store address in any form; Odoo creates the
-  store and opens Shopify's approval page. Shopify brings you back to it.
-- **Setup checklist** on every store: Shopify app, connection, locations,
-  payment methods, products, syncs and webhooks, each ticked from the
-  store's real state, with the button for the next step.
-- Help text on every list that is still empty.
-- **User documentation** in `docs/`: getting started, daily use, settings
-  and troubleshooting, plus `llms.txt` for AI agents. Settings and the setup
-  checklist link to the matching page.
-
-### Changed
-- Settings grouped by area; every switch says what it does, and the
-  scheduled actions behind a switch follow it.
-- The store form is organised by area, says "store" everywhere and drops
-  switches that had no effect.
-- Menus by task: Dashboard, Operations (jobs and queues), Records and
-  Configuration (settings, stores, mappings, tools, technical).
-- Queue jobs read "Order 1001" instead of a Shopify GID; existing jobs are
-  renamed on upgrade.
-- Shop domains are cleaned when saved and must be the store's
-  myshopify.com address.
-- Settings and the checklist say that what Odoo sends to a store (stock,
-  product changes, fulfillments) also needs the store's own switch on its
-  Syncs tab.
-
-### Removed
-- The Shopify-green button style: buttons follow Odoo's own styles.
 
 ## [18.0.1.0.0] — 2026-12-04
 
