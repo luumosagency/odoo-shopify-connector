@@ -29,6 +29,8 @@ adapted to your business? See [Work with Luumos](#work-with-luumos).
 - **Run it from one place:** a dashboard per store, one Needs Attention list
   across every queue with Retry and Dismiss, and a setup checklist that walks a
   new store from connection to go-live.
+- **In your language:** English, German (also Swiss German), French and
+  Italian.
 - **Reliability:**
   - every sync goes through a queue with priorities, retries and a dead-letter state;
   - webhooks are verified (HMAC-SHA256) and processed exactly once;

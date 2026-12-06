@@ -486,7 +486,7 @@ class ShopifyInstance(models.Model):
              'tax-inclusive this yields a price-included Odoo tax, so the gross '
              'price imports verbatim and the order total matches Shopify to the '
              'cent with no rounding drift.\n\n'
-             '"Odoo\'s own tax rules" keeps the product\'s default sale taxes '
+             '"Odoo\'s own tax and fiscal-position rules" keeps the product\'s default sale taxes '
              'remapped by the fiscal position, ignoring what Shopify actually '
              'charged. Use it only when Odoo is the tax authority; expect '
              'per-unit rounding drift on tax-inclusive shops.',
@@ -1425,7 +1425,7 @@ class ShopifyInstance(models.Model):
         self._luumos_shopify_import_discounts()
         return self._luumos_shopify_notify_and_reload(
             title=_('Discounts Imported'),
-            message=_('Check the Discounts tab, or Records > Discounts.'),
+            message=_('See the Discounts section of the Markets tab, or Records > Discounts.'),
         )
 
     # ------------------------------------------------------------------ #
@@ -1524,7 +1524,7 @@ class ShopifyInstance(models.Model):
         self._luumos_shopify_import_metafield_definitions()
         return self._luumos_shopify_notify_and_reload(
             title=_('Metafield Definitions Imported'),
-            message=_('Check the Metafield Mappings tab. Pick the Odoo Field and tick Active for each.'),
+            message=_('Check the Metafields tab. Pick the Odoo Field and tick Active for each.'),
         )
 
     # ------------------------------------------------------------------ #
@@ -1609,7 +1609,7 @@ class ShopifyInstance(models.Model):
         self._luumos_shopify_import_payment_gateways()
         return self._luumos_shopify_notify_and_reload(
             title=_('Payment Gateways Imported'),
-            message=_('Check the Payment Gateways tab. Configure each gateway\'s journal and payment method.'),
+            message=_('Check the Payments tab. Configure each gateway\'s journal and payment method.'),
         )
 
     # ------------------------------------------------------------------ #
