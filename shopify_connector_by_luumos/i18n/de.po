@@ -6442,8 +6442,8 @@ msgid "Shopify Customer Cancel Request Item"
 msgstr "Position einer Shopify-Stornoanfrage des Kunden"
 
 #. module: shopify_connector_by_luumos
-msgid "Shopify Customer Dedup / Match Migration"
-msgstr "Shopify-Kunden: Deduplizierung / Abgleichsmigration"
+msgid "Shopify Customer Duplicates and Links"
+msgstr "Shopify-Kunden: Duplikate und Verknüpfungen"
 
 #. module: shopify_connector_by_luumos
 msgid "Shopify Customer Email on an Order"
