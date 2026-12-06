@@ -181,7 +181,7 @@ class ShopifyWebhookSubscription(models.Model):
     @api.model
     def _luumos_shopify_cron_reconcile_all(self):
         # Only instances that opted into auto-subscription are reconciled — an
-        # instance with Auto-subscribe Webhooks OFF is left dormant so the cron
+        # instance with Automatic Webhooks OFF is left dormant so the cron
         # never resurrects webhooks the operator has deliberately kept off
         # during the rollout phase. Deliberate re-subscription still goes through
         # the manual Reconcile/Register buttons, which are not gated.

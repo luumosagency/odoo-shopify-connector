@@ -142,7 +142,7 @@ class ShopifyOAuthController(http.Controller):
                 )
         else:
             instance.message_post(
-                body=_('Auto-subscribe Webhooks is off — no webhooks were '
+                body=_('Automatic Webhooks is off — no webhooks were '
                        'subscribed on install. Enable it, or use the Register '
                        'Webhooks button, when this shop is ready to go live.'),
             )
