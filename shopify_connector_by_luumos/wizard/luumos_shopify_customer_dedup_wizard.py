@@ -94,7 +94,7 @@ _CHILD_ADDRESS_TYPES = ('delivery', 'invoice')
 
 class LuumosShopifyCustomerDedupWizard(models.TransientModel):
     _name = 'luumos.shopify.customer.dedup.wizard'
-    _description = 'Shopify Customer Dedup / Match Migration'
+    _description = 'Shopify Customer Duplicates and Links'
 
     only_customers = fields.Boolean(
         string='Only Customers', default=True,

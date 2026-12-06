@@ -9857,7 +9857,7 @@ msgstr ""
 
 #. module: shopify_connector_by_luumos
 #: model:ir.model,name:shopify_connector_by_luumos.model_luumos_shopify_customer_dedup_wizard
-msgid "Shopify Customer Dedup / Match Migration"
+msgid "Shopify Customer Duplicates and Links"
 msgstr ""
 
 #. module: shopify_connector_by_luumos

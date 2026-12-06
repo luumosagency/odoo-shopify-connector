@@ -6398,8 +6398,8 @@ msgid "Shopify Customer Cancel Request Item"
 msgstr "Articolo della richiesta di annullamento cliente Shopify"
 
 #. module: shopify_connector_by_luumos
-msgid "Shopify Customer Dedup / Match Migration"
-msgstr "Clienti Shopify: deduplicazione / migrazione abbinamenti"
+msgid "Shopify Customer Duplicates and Links"
+msgstr "Clienti Shopify: duplicati e collegamenti"
 
 #. module: shopify_connector_by_luumos
 msgid "Shopify Customer Email on an Order"
