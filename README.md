@@ -3,8 +3,11 @@
 An open-source connector between **Odoo 18** and **Shopify**, built on Shopify's
 GraphQL Admin API and HMAC-verified webhooks.
 
-> **Status: pre-release.** The code is being prepared for its first public release
-> (`18.0.1.0.0`). Until that tag exists, expect breaking changes and do not install it
+Moving from another connector while your store keeps selling, or need it
+adapted to your business? See [Work with Luumos](#work-with-luumos).
+
+> **Status: pre-release.** The code is being prepared for its first tagged
+> release. Until that tag exists, expect breaking changes and do not install it
 > on a production database.
 
 ## What it does
@@ -56,6 +59,11 @@ Then, in Odoo:
 3. Back on the store, the setup checklist shows what is left: locations, payment
    methods, products, the syncs to switch on, and the webhooks that take it live.
 
+The full guide, written for people and for AI agents, is in [docs/](docs/README.md):
+[getting started](docs/getting-started.md), [daily use](docs/daily-use.md),
+[settings](docs/settings.md) and [troubleshooting](docs/troubleshooting.md).
+Agents can start from [llms.txt](llms.txt).
+
 ### Technical names
 
 Every model, field and method of this module carries the `luumos_shopify`
@@ -73,23 +81,39 @@ None of these names clash with other Shopify connectors, so
 another connector's data can stay in the database during a migration. Never
 let two connectors import from the same store at the same time.
 
-## Migrating from another connector
-
-Moving an existing Odoo database from another Shopify connector touches orders,
-payments, deliveries and returns that already exist. Luumos does this as a service:
-audit, data mapping, a dry run on a copy, cutover and hypercare.
-See [luumos.ch](https://luumos.ch).
-
 ## Extending
 
 Warehouses (3PL), carrier routing and returns apps connect through extension
 points with safe defaults. See [EXTENDING.md](EXTENDING.md).
 
-## Customization and support
+## Work with Luumos
 
-Luumos builds bridges to 3PLs, carriers and tracking services, B2B flows and other
-custom processes on top of this connector, and offers support retainers.
-Contact: hello@luumos.ch
+The connector is free and stays free. When you want the people who built it at
+your side, talk to us directly.
+
+### Switching connectors in a running business
+
+Your store keeps selling while you move. The orders, payments, deliveries and
+returns already in Odoo stay consistent with Shopify, and nothing is imported
+twice. We plan the switch with you, rehearse it on a copy of your database, run
+the cutover and stay with you through the first weeks live.
+
+### Customization
+
+Bridges to your warehouse (3PL), carriers and tracking services, B2B and
+wholesale flows, marketplaces, reports, or a process only your business has.
+Built on the connector's extension points, so your changes survive updates.
+Support retainers are available.
+
+### Looking for a partner
+
+Need an implementation partner for Odoo and Shopify, or are you an Odoo partner
+or agency who wants to offer this connector to your clients? We work with you on
+projects, as a second line behind your support team, or hand in hand on the
+whole rollout.
+
+**Contact:** Franco Steiner, [franco@luumos.ch](mailto:franco@luumos.ch),
+[luumos.ch](https://luumos.ch)
 
 ## Contributing
 
