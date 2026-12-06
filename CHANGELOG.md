@@ -19,6 +19,8 @@ All notable changes to this project are documented here. Versions follow Odoo's
 - **User documentation** in `docs/`: getting started, daily use, settings
   and troubleshooting, plus `llms.txt` for AI agents. Settings and the setup
   checklist link to the matching page.
+- **Translations:** German, French and Italian, plus Swiss German (`ss`
+  instead of `ß`).
 
 ### Changed
 - Settings grouped by area; every switch says what it does, and the
@@ -34,6 +36,9 @@ All notable changes to this project are documented here. Versions follow Odoo's
 - Settings and the checklist say that what Odoo sends to a store (stock,
   product changes, fulfillments) also needs the store's own switch on its
   Syncs tab.
+- Help texts and messages name the tabs, settings and buttons as they are
+  labelled now (for example "Automatic Webhooks", "Send Returns to
+  Shopify", the Locations and Payments tabs).
 
 ### Removed
 - The Shopify-green button style: buttons follow Odoo's own styles.

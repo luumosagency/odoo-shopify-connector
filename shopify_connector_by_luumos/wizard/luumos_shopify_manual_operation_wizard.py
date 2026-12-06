@@ -104,7 +104,7 @@ query luumosShopifyManualSearch($cursor: String, $query: String) {
 }
 """
 
-_LUUMOS_SHOPIFY_SEARCH_MAX_PAGES = 20  # 100/page → 2000 records; use Bulk Backfill beyond this.
+_LUUMOS_SHOPIFY_SEARCH_MAX_PAGES = 20  # 100/page → 2000 records; beyond this, Import Next Batch.
 
 _LUUMOS_SHOPIFY_METAFIELD_MODELS = {
     'product.template': 'metafield_product_tmpl_ids',
@@ -147,8 +147,8 @@ class LuumosShopifyManualOperationWizard(models.TransientModel):
         ('date_range', 'By Date Range'),
     ], default='ids', required=True,
         help='"By Date Range" runs a live GraphQL search and queues one line '
-             'per match found (capped at %d records — use Bulk Backfill Products '
-             'for a full catalog export instead).' % (_LUUMOS_SHOPIFY_SEARCH_MAX_PAGES * 100))
+             'per match found (capped at %d records). For the whole catalog, use '
+             '"Import Next Batch" on the store\'s Products tab instead.' % (_LUUMOS_SHOPIFY_SEARCH_MAX_PAGES * 100))
 
     external_ids = fields.Text(
         string='Shopify ID(s) / GID(s)',
@@ -392,7 +392,7 @@ class LuumosShopifyManualOperationWizard(models.TransientModel):
         """Live GraphQL search for `operation` between date_from/date_to.
 
         Returns (gids, truncated) — `truncated` is True when the result set
-        was capped by `_LUUMOS_SHOPIFY_SEARCH_MAX_PAGES` (suggest Bulk Backfill instead).
+        was capped by `_LUUMOS_SHOPIFY_SEARCH_MAX_PAGES` (suggest Import Next Batch instead).
         """
         self.ensure_one()
         if not self.date_from and not self.date_to:

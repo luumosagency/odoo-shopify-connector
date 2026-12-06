@@ -79,7 +79,7 @@ class ResConfigSettings(models.TransientModel):
         # so the return drain cron stays active with the toggle off.
         help='Import returns opened in Shopify as return transfers. Returns going '
              'the other way (refund and close in Shopify once the goods are back) '
-             'follow each store\'s "Finish Returns in Shopify" setting instead.',
+             'follow each store\'s "Send Returns to Shopify" setting instead.',
     )
     luumos_shopify_sync_refund = fields.Boolean(
         string='Refunds', config_parameter='shopify_connector_by_luumos.sync_refund',
@@ -247,7 +247,7 @@ class ResConfigSettings(models.TransientModel):
         string='Repair Webhooks Daily',
         help='Once a day, compare the webhooks each store should have with the ones '
              'Shopify has, and re-create any that went missing. Only stores with '
-             '"Subscribe Webhooks Automatically" on are checked.',
+             '"Automatic Webhooks" on are checked.',
     )
     luumos_shopify_watch_order_gaps = fields.Boolean(
         string='Fetch Missing Orders Daily',

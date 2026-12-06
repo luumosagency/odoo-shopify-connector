@@ -1,0 +1,198 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# * shopify_connector_by_luumos
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 04:26+0000\n"
+"PO-Revision-Date: 2026-12-06 04:26+0000\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Language: de_CH\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.10.3\n"
+
+#. module: shopify_connector_by_luumos
+msgid ""
+"<i class=\"fa fa-info-circle me-1\" title=\"Information\" role=\"img\" aria-label=\"Information\"/>\n"
+"                        Shopify is the master for discounts. This is a mirror the\n"
+"                        import refreshes — edit the discount in Shopify, then press\n"
+"                        Import Discounts on the store."
+msgstr ""
+"<i class=\"fa fa-info-circle me-1\" title=\"Information\" role=\"img\" aria-label=\"Information\"/>\n"
+"                        Shopify ist für Rabatte massgeblich. Dies ist eine Kopie, die der\n"
+"                        Import aktualisiert — bearbeiten Sie den Rabatt in Shopify und klicken Sie dann\n"
+"                        im Shop auf „Rabatte importieren“."
+
+#. module: shopify_connector_by_luumos
+msgid ""
+"<span class=\"text-muted\">\n"
+"                                    A read-only copy of every discount of the store. Shopify\n"
+"                                    stays the master: a discount removed there is archived\n"
+"                                    here on the next import.\n"
+"                                </span>"
+msgstr ""
+"<span class=\"text-muted\">\n"
+"                                    Eine schreibgeschützte Kopie aller Rabatte des Shops. Shopify\n"
+"                                    bleibt massgeblich: Ein dort entfernter Rabatt wird hier\n"
+"                                    beim nächsten Import archiviert.\n"
+"                                </span>"
+
+#. module: shopify_connector_by_luumos
+msgid "Any sellable storable product — the replacement may be a different size or variant than the original item."
+msgstr "Jedes verkaufbare, lagerfähige Produkt – der Ersatz darf eine andere Grösse oder Variante als der ursprüngliche Artikel haben."
+
+#. module: shopify_connector_by_luumos
+msgid "Automatically create, finish and close this shop's returns on Shopify when a return transfer is validated or a return credit note is posted. Off = only the manual buttons queue them."
+msgstr "Retouren dieses Shops in Shopify automatisch erstellen, fertigstellen und schliessen, sobald ein Retourentransfer validiert oder eine Retourengutschrift gebucht wird. Aus = nur die manuellen Schaltflächen stellen sie in die Warteschlange."
+
+#. module: shopify_connector_by_luumos
+#. odoo-python
+#: code:addons/shopify_connector_by_luumos/models/luumos_shopify_order_edit_request.py
+msgid "Cancel request done in Odoo: resolve it in Shopify"
+msgstr "Stornoanfrage in Odoo erledigt: in Shopify abschliessen"
+
+#. module: shopify_connector_by_luumos
+msgid "Close"
+msgstr "Schliessen"
+
+#. module: shopify_connector_by_luumos
+msgid "Close and Refund"
+msgstr "Abschliessen und erstatten"
+
+#. module: shopify_connector_by_luumos
+msgid "Copy metafields as set up in each store's metafield mappings."
+msgstr "Metafelder gemäss den Metafeld-Zuordnungen jedes Shops kopieren."
+
+#. module: shopify_connector_by_luumos
+msgid "Customers can ask to cancel an order, or to remove items, from their Shopify account. Every 10 minutes Odoo checks each request with the warehouse first, then cancels or removes the items and closes the request in Shopify. Too late to stop the parcel: nothing changes and the users below get a To-Do. Needs Cancellations and Item Removals on."
+msgstr "Kunden können in ihrem Shopify-Konto die Stornierung eines Auftrags oder das Entfernen von Artikeln anfragen. Alle 10 Minuten prüft Odoo jede Anfrage zuerst mit dem Lager, storniert dann den Auftrag bzw. entfernt die Artikel und schliesst die Anfrage in Shopify. Ist es zu spät, um das Paket aufzuhalten, ändert sich nichts und die unten aufgeführten Benutzer erhalten eine To-do-Aktivität. Erfordert, dass „Stornierungen“ und „Artikelentfernungen“ aktiviert sind."
+
+#. module: shopify_connector_by_luumos
+msgid "Done in Odoo, resolve in Shopify"
+msgstr "In Odoo erledigt, in Shopify abschliessen"
+
+#. module: shopify_connector_by_luumos
+msgid "Every stock change in a mapped location sends the new figure to this store. Also needs \"Stock\" on in Settings > Shopify and Export Stock ticked on the location in the Locations tab."
+msgstr "Jede Bestandsänderung an einem zugeordneten Standort sendet den neuen Wert an diesen Shop. Erfordert ausserdem, dass „Bestand“ unter Einstellungen > Shopify aktiviert und „Bestand exportieren“ beim Standort im Reiter „Standorte“ angehakt ist."
+
+#. module: shopify_connector_by_luumos
+msgid "Format: my-shop.myshopify.com — without protocol or trailing slash"
+msgstr "Format: my-shop.myshopify.com — ohne Protokoll oder abschliessenden Schrägstrich"
+
+#. module: shopify_connector_by_luumos
+msgid ""
+"How an imported order line gets its tax.\n"
+"\n"
+"\"Use the tax Shopify charged\" (the default) reads the rate AND the tax-inclusion flag off the Shopify order, then finds the matching Odoo sale tax — creating one only when nothing matches. When Shopify prices are tax-inclusive this yields a price-included Odoo tax, so the gross price imports verbatim and the order total matches Shopify to the cent with no rounding drift.\n"
+"\n"
+"\"Odoo's own tax and fiscal-position rules\" keeps the product's default sale taxes remapped by the fiscal position, ignoring what Shopify actually charged. Use it only when Odoo is the tax authority; expect per-unit rounding drift on tax-inclusive shops."
+msgstr ""
+"Wie eine importierte Auftragszeile ihre Steuer erhält.\n"
+"\n"
+"„Von Shopify erhobene Steuer verwenden“ (Standard) liest den Satz UND das Kennzeichen für im Preis enthaltene Steuer aus dem Shopify-Auftrag und sucht dann die passende Odoo-Verkaufssteuer — eine neue wird nur angelegt, wenn nichts passt. Sind die Shopify-Preise inklusive Steuer, ergibt das eine im Preis enthaltene Odoo-Steuer: Der Bruttopreis wird unverändert importiert und die Auftragssumme stimmt centgenau mit Shopify überein, ohne Rundungsabweichung.\n"
+"\n"
+"„Eigene Steuer- und Steuerpositionsregeln von Odoo“ behält die Standard-Verkaufssteuern des Produkts bei, umgeschlüsselt durch die Steuerposition, und ignoriert, was Shopify tatsächlich berechnet hat. Verwenden Sie dies nur, wenn Odoo für die Steuer massgeblich ist; bei Shops mit Bruttopreisen ist mit Rundungsabweichungen pro Einheit zu rechnen."
+
+#. module: shopify_connector_by_luumos
+msgid "How the store is called in Odoo lists and on orders. Empty: taken from the address."
+msgstr "Wie der Shop in Odoo-Listen und auf Aufträgen heisst. Leer: aus der Adresse übernommen."
+
+#. module: shopify_connector_by_luumos
+#, python-format
+msgid ""
+"Identity of the Shopify tax line this Odoo tax stands for, as \"title|rate|incl\" or \"title|rate|excl\" — e.g. \"mwst|8.1|incl\" for a Shopify line titled MwSt at 8.1%% on a tax-inclusive order.\n"
+"\n"
+"Set this when the company has more than one sale tax at the same rate and inclusion, so the order importer knows which one Shopify means instead of picking whichever sorts first. Leave it empty to let the importer match on rate and inclusion alone.\n"
+"\n"
+"Stored lower-case with whitespace collapsed; matching ignores case. The tax NAME plays no part in matching, so renaming taxes is safe."
+msgstr ""
+"Identität der Shopify-Steuerzeile, für die diese Odoo-Steuer steht, als „title|rate|incl“ oder „title|rate|excl“ — z. B. „mwst|8.1|incl“ für eine Shopify-Zeile mit dem Titel MwSt zu 8.1%% bei einem Auftrag mit im Preis enthaltener Steuer.\n"
+"\n"
+"Setzen Sie dies, wenn das Unternehmen mehr als eine Verkaufssteuer mit demselben Satz und derselben Preisinklusion hat, damit der Auftragsimport weiss, welche Shopify meint, statt die zu nehmen, die zuerst sortiert wird. Leer lassen, damit der Import nur nach Satz und Preisinklusion abgleicht.\n"
+"\n"
+"Wird in Kleinbuchstaben mit zusammengefassten Leerzeichen gespeichert; beim Abgleich wird die Gross-/Kleinschreibung ignoriert. Der NAME der Steuer spielt beim Abgleich keine Rolle, Steuern können also gefahrlos umbenannt werden."
+
+#. module: shopify_connector_by_luumos
+msgid "If checked, an invoice is auto-created for orders via this gateway. On by default: mapping a gateway normally means you want its paid orders invoiced. (Auto-validate Picking stays off by default because it ships inventory.)"
+msgstr "Wenn aktiviert, wird für Aufträge über dieses Gateway automatisch eine Rechnung erstellt. Standardmässig aktiv: Wer ein Gateway zuordnet, möchte dessen bezahlte Aufträge in der Regel abrechnen. („Transfer automatisch validieren“ bleibt standardmässig deaktiviert, da dabei Ware versendet wird.)"
+
+#. module: shopify_connector_by_luumos
+#. odoo-python
+#: code:addons/shopify_connector_by_luumos/models/luumos_shopify_stock_comparison.py
+msgid "It runs in the background on every active store. Each location gets its own CSV in the chatter; the result also shows on the Locations tab of the store and on each location mapping."
+msgstr "Läuft im Hintergrund für jeden aktiven Shop. Jeder Standort erhält eine eigene CSV-Datei im Chatter; das Ergebnis erscheint ausserdem im Reiter „Standorte“ des Shops und bei jeder Standortzuordnung."
+
+#. module: shopify_connector_by_luumos
+msgid "Link back to the canonical entry on shopify.dev."
+msgstr "Link zum massgeblichen Eintrag auf shopify.dev."
+
+#. module: shopify_connector_by_luumos
+msgid "Listen to inventory_levels webhooks for this location. NOTE: inbound stock (Shopify -> Odoo) is hard-disabled in the stock queue because Odoo is the stock master, so ticking this has no effect on on-hand today; it defaults off to reflect that. See LuumosShopifyStockQueueLine._LUUMOS_SHOPIFY_INBOUND_STOCK_DISABLED."
+msgstr "Auf inventory_levels-Webhooks für diesen Standort hören. HINWEIS: Eingehender Bestand (Shopify -> Odoo) ist in der Bestandswarteschlange fest deaktiviert, da Odoo das führende System für den Bestand ist; das Ankreuzen wirkt sich daher derzeit nicht auf den vorrätigen Bestand aus. Deshalb ist die Option standardmässig deaktiviert. Siehe LuumosShopifyStockQueueLine._LUUMOS_SHOPIFY_INBOUND_STOCK_DISABLED."
+
+#. module: shopify_connector_by_luumos
+msgid "Luumos Shopify Can Close Return"
+msgstr "Luumos Shopify Retoure abschliessbar"
+
+#. module: shopify_connector_by_luumos
+msgid "Mappings are inactive by default — they only sync once you set the Odoo Field and tick this checkbox."
+msgstr "Zuordnungen sind standardmässig inaktiv — sie werden erst synchronisiert, wenn Sie das Odoo-Feld festlegen und dieses Kontrollkästchen aktivieren."
+
+#. module: shopify_connector_by_luumos
+msgid "Posted credit note with at least one line Shopify still holds open as a return. Shows \"Close and Refund\"."
+msgstr "Gebuchte Gutschrift mit mindestens einer Position, die Shopify noch als offene Retoure führt. Zeigt „Abschliessen und erstatten“ an."
+
+#. module: shopify_connector_by_luumos
+msgid "Pre-filled order products start at 0 — set a quantity on the row(s) to replace. Rows you add manually default to 1."
+msgstr "Vorausgefüllte Auftragsprodukte beginnen bei 0 — geben Sie bei den zu ersetzenden Zeilen eine Menge an. Manuell hinzugefügte Zeilen haben standardmässig 1."
+
+#. module: shopify_connector_by_luumos
+msgid "Product edits made in Odoo are sent to this store. Also needs \"Products\" on in Settings > Shopify."
+msgstr "In Odoo vorgenommene Produktänderungen werden an diesen Shop gesendet. Dazu muss ausserdem „Produkte“ unter Einstellungen > Shopify aktiviert sein."
+
+#. module: shopify_connector_by_luumos
+msgid "Returns opened in Shopify become return receipts in Odoo. Once the goods are in and the credit note is posted, Shopify is told to refund and close the return."
+msgstr "In Shopify eröffnete Retouren werden in Odoo zu Retoureneingängen. Sobald die Ware eingegangen und die Gutschrift gebucht ist, wird Shopify angewiesen, zu erstatten und die Retoure abzuschliessen."
+
+#. module: shopify_connector_by_luumos
+msgid "Shopify's order risk recommendation (accept / investigate / cancel / none). Anything other than accept/none holds the order out of the auto invoice/payment workflow for manual review."
+msgstr "Risikoempfehlung von Shopify für den Auftrag (akzeptieren / prüfen / stornieren / keine). Alles ausser akzeptieren/keine nimmt den Auftrag zur manuellen Prüfung aus dem automatischen Rechnungs-/Zahlungsablauf."
+
+#. module: shopify_connector_by_luumos
+#. odoo-python
+#: code:addons/shopify_connector_by_luumos/models/queues/luumos_shopify_return_sync_queue.py
+msgid "The Shopify return was never created for these lines — they carry no Shopify return id at all, so there is nothing to close. Create the return in Shopify first, then queue the close again."
+msgstr "Die Shopify-Retoure wurde für diese Zeilen nie erstellt – sie tragen überhaupt keine Shopify-Retouren-ID, daher gibt es nichts abzuschliessen. Erstellen Sie die Retoure zuerst in Shopify und reihen Sie den Abschluss dann erneut ein."
+
+#. module: shopify_connector_by_luumos
+msgid "The order line these goods were sold on, as Shopify named it. The move also carries it as stock.move.sale_line_id, which links the return to its order, but is never to_refund, so it feeds neither qty_delivered nor invoicing. Lets the outbound return queue walk credit note line -> sale line -> ReturnLineItem GID."
+msgstr "Die Auftragszeile, auf der diese Waren verkauft wurden, wie Shopify sie benannt hat. Die Lagerbuchung trägt sie auch als stock.move.sale_line_id, das die Retoure mit ihrem Auftrag verknüpft, aber nie to_refund ist und daher weder in qty_delivered noch in die Fakturierung einfliesst. Ermöglicht der ausgehenden Retouren-Warteschlange den Weg Gutschriftzeile -> Verkaufszeile -> ReturnLineItem-GID."
+
+#. module: shopify_connector_by_luumos
+#. odoo-python
+#: code:addons/shopify_connector_by_luumos/models/stock_picking.py
+#, python-format
+msgid "The source location is now \"%s\", which no active Shopify location mapping covers, so Shopify was not told to fulfil from there. Add the mapping under Shopify → Configuration → Mappings → Locations, then touch the operation type again."
+msgstr "Der Quelllagerort ist jetzt „%s“, der von keiner aktiven Shopify-Standortzuordnung abgedeckt wird. Shopify wurde daher nicht angewiesen, von dort auszuführen. Fügen Sie die Zuordnung unter Shopify → Konfiguration → Zuordnungen → Standorte hinzu und speichern Sie den Vorgangstyp anschliessend erneut."
+
+#. module: shopify_connector_by_luumos
+msgid "Use this row only for orders carrying at least one of these Shopify tags (matched by name, case-insensitive). Leave empty for the default row of the gateway code, used when no tagged row matches."
+msgstr "Diese Zeile nur für Aufträge verwenden, die mindestens eines dieser Shopify-Tags tragen (Abgleich nach Name, ohne Berücksichtigung der Gross-/Kleinschreibung). Leer lassen für die Standardzeile des Gateway-Codes, die verwendet wird, wenn keine Zeile mit Tags passt."
+
+#. module: shopify_connector_by_luumos
+msgid "Validating the delivery of a Shopify order fulfills it on this store, with carrier and tracking number. Also needs \"Fulfillments\" on in Settings > Shopify."
+msgstr "Durch das Validieren der Lieferung eines Shopify-Auftrags wird dieser in diesem Shop mit Versanddienstleister und Sendungsnummer ausgeführt. Erfordert ausserdem, dass „Ausführungen“ unter Einstellungen > Shopify aktiviert ist."
+
+#. module: shopify_connector_by_luumos
+msgid ""
+"What Shopify sends to Odoo is switched for every store in\n"
+"                                Settings &gt; Shopify. The switches below decide what this\n"
+"                                store gets from Odoo; each one also needs its flow on in\n"
+"                                Settings."
+msgstr "Was Shopify an Odoo sendet, wird für alle Shops unter Einstellungen &gt; Shopify geschaltet. Die Schalter unten legen fest, was dieser Shop von Odoo erhält; für jeden muss ausserdem der zugehörige Ablauf in den Einstellungen aktiviert sein."
+

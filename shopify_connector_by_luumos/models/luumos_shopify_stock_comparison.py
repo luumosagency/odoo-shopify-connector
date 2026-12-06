@@ -272,6 +272,6 @@ class LuumosShopifyInstanceStockComparison(models.Model):
             title=_('Stock comparison queued'),
             message=_('It runs in the background on every active store. Each '
                       'location gets its own CSV in the chatter; the result also '
-                      'shows on the Health Checks tab of the store and on each location mapping.'),
+                      'shows on the Locations tab of the store and on each location mapping.'),
             ntype='info',
         )
