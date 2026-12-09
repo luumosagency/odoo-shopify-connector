@@ -61,7 +61,10 @@ class TestLuumosShopifyCarrierChoice(TransactionCase):
         self.assertEqual(vals.get('client_order_ref'), 'PINNED')
 
     def test_no_pin_without_a_routing_module(self):
-        self.assertEqual(self.Queue._luumos_shopify_carrier_lock_vals(), {})
+        # The connector's own implementation, whatever routing bridge is installed.
+        from odoo.addons.shopify_connector_by_luumos.models.queues.luumos_shopify_order_queue \
+            import LuumosShopifyOrderQueueLine
+        self.assertEqual(LuumosShopifyOrderQueueLine._luumos_shopify_carrier_lock_vals(self.Queue), {})
 
     def test_unmapped_choice_writes_nothing(self):
         vals = self._apply('Standardversand')
