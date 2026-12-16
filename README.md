@@ -3,6 +3,11 @@
 An open-source connector between **Odoo 18** and **Shopify**, built on Shopify's
 GraphQL Admin API and HMAC-verified webhooks.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.png">
+  <img src="docs/banner-light.png" alt="Shopify, connected to Odoo by Luumos" width="100%">
+</picture>
+
 Moving from another connector while your store keeps selling, or need it
 adapted to your business? See [Work with Luumos](#work-with-luumos).
 
