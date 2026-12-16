@@ -1,7 +1,7 @@
 # Shopify Connector for Odoo, by Luumos
 
-An open-source connector between **Odoo 18** and **Shopify**, built on Shopify's
-GraphQL Admin API and HMAC-verified webhooks.
+An open-source connector between **Odoo 18, 19 and 20** and **Shopify**, built on
+Shopify's GraphQL Admin API and HMAC-verified webhooks.
 
 <p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.png">
@@ -14,6 +14,19 @@ adapted to your business? See [Work with Luumos](#work-with-luumos).
 > **Status: pre-release.** The code is being prepared for its first tagged
 > release. Until that tag exists, expect breaking changes and do not install it
 > on a production database.
+
+## Versions
+
+The connector is available for Odoo 18, 19 and 20, with the same features.
+Each Odoo version has its own branch. You are on the branch for **Odoo 18**.
+
+| Odoo | Branch | Python | PostgreSQL |
+|------|--------|--------|------------|
+| 18.0 | [`18.0`](https://github.com/luumosagency/odoo-shopify-connector/tree/18.0) | 3.10 to 3.14 | 12 or newer |
+| 19.0 | [`19.0`](https://github.com/luumosagency/odoo-shopify-connector/tree/19.0) | 3.10 to 3.14 | 13 or newer |
+| 20.0 | [`20.0`](https://github.com/luumosagency/odoo-shopify-connector/tree/20.0) | 3.12 to 3.14 | 16 or newer |
+
+Python and PostgreSQL versions are those Odoo itself requires.
 
 ## What it does
 
@@ -43,11 +56,9 @@ adapted to your business? See [Work with Luumos](#work-with-luumos).
 
 ## Requirements
 
-- Odoo 18.0 (Community or Enterprise)
+- Odoo 18.0 (Community or Enterprise) with Sales, Inventory and Invoicing
 - Python package `httpx`
 - A Shopify store, and a custom app with the Admin API scopes the connector needs
-
-Each Odoo version has its own branch: [`18.0`](https://github.com/luumosagency/odoo-shopify-connector/tree/18.0), [`19.0`](https://github.com/luumosagency/odoo-shopify-connector/tree/19.0) and [`20.0`](https://github.com/luumosagency/odoo-shopify-connector/tree/20.0). Use the branch that matches your Odoo.
 
 ## Installation
 
